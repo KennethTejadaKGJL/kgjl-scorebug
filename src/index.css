@@ -1,0 +1,27 @@
+/* Google Sans Flex - True variable font (all axes: wght, wdth, opsz, slnt, GRAD, ROND) */
+@import '@fontsource-variable/google-sans-flex/full.css';
+
+:root {
+  --font-sports: 'Google Sans Flex Variable', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-sports);
+  background-color: transparent; /* For OBS */
+  overflow: hidden;
+}
+
+/* Control Panel body style override */
+body.control-panel-mode {
+  background-color: #0f1117;
+  color: #e8e9ed;
+  overflow: auto;
+  font-family: var(--font-sports);
+}
+
