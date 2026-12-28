@@ -8,8 +8,9 @@ Update these 5 files (plus `Cargo.lock` via `cargo test` and example tag in `rel
 4. `src-tauri/tauri.conf.json` (`"version"`)
 5. `src/Launcher.jsx` (`version: '<NEW>'` default state)
 
-## 2. Update `README.md` (Strict)
+## 2. Update Markdown Docs (`README.md` & `docs/ai/`) (Strict)
 - Replace `## 🆕 What's New in v<OLD>` directly under the main description with a **short, concise** `## 🆕 What's New in v<NEW>` (4–6 one-line bullets) matching the GitHub Release notes.
+- Update `docs/ai/ARCHITECTURE.md`, `docs/ai/STATE_SCHEMA.md`, and `docs/ai/RELEASE_RUNBOOK.md` to reflect any changed files, fields, protocols, or workflows.
 - Preserve **KGJL Scorebug** branding (never `SKBL`) and the **NBA on NBC** inspiration disclaimer.
 
 ## 3. Local Verification (Mandatory Before Commit)
