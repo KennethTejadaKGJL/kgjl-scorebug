@@ -6,6 +6,16 @@
 
 ---
 
+## 🆕 What's New in v0.2.1
+
+- **Lightweight Desktop GUI Launcher (Tauri v2 + Rust + React)**: Launches directly into a clean native desktop window on **Windows (`x64`)** and **macOS (Apple Silicon)** — no terminal window popping up or closing silently.
+- **Embedded Rust HTTP & WebSocket Server**: Start, Stop, and Restart the server from the GUI with live status, connected-client count, configurable port (`5173` default), and clear port-in-use (`EADDRINUSE`) error banners.
+- **Live Cropped Scorebug Preview & LAN QR Code**: Monitor the live scorebug directly inside the launcher and scan the offline QR code from any phone or tablet on the same Wi-Fi to open the mobile Control Panel.
+- **Live Log Viewer, Quick Actions & System Tray**: Filter/search/copy/clear live server & game logs, open Control Panel or `Logs/`/`Data` folders in one click, and optionally minimize to the system tray while live.
+- **Mobile Web Dashboard & CLI Fixes**: Stacked Away/Home team cards vertically on narrow phones (`<= 640px`) to prevent horizontal overflow, and added graceful `EADDRINUSE` error handling to `server.cjs`.
+
+---
+
 ## ✨ Features
 
 - **1920×1080 Broadcast Overlay**: Clean, transparent OBS Browser Source (`/?overlay=true`) with smooth score flip animations, dynamic team-name fitting, tabular numerals, customizable team colors, and a bottom ticker banner.
