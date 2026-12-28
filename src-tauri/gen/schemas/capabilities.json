@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capabilities for KGJL Scorebug desktop launcher","local":true,"windows":["main"],"permissions":["core:default","opener:default"]}}

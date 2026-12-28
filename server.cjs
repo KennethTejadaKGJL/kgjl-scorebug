@@ -260,6 +260,16 @@ if (require.main === module) {
   const port = Number(process.env.PORT) || 5173;
   const { server, localIp, close } = createServer();
 
+  server.on('error', (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      console.error(`[ERROR] Port ${port} is already in use by another process.`);
+      console.error(`[INFO] Stop the other app or restart with a different port (e.g. PORT=5174 npm run server).`);
+    } else {
+      console.error('[ERROR] Server failed to start:', err);
+    }
+    process.exit(1);
+  });
+
   server.listen(port, '0.0.0.0', () => {
     console.log('====================================================');
     console.log(`🏆 KGJL SCOREBUG Version ${version} STARTED`);

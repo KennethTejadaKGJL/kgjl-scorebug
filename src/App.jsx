@@ -1,21 +1,31 @@
 import React, { useState, useEffect } from 'react';
 import Overlay from './Overlay';
 import ControlPanel from './ControlPanel';
+import Launcher from './Launcher';
 
 function App() {
-  const [isOverlay] = useState(() => {
+  const [mode] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('overlay') === 'true';
+    if (params.get('overlay') === 'true') return 'overlay';
+    if (params.get('launcher') === 'true' || '__TAURI_INTERNALS__' in window) {
+      return 'launcher';
+    }
+    return 'control-panel';
   });
+
+  const isOverlay = mode === 'overlay';
+  const isLauncher = mode === 'launcher';
+
   const [localIp, setLocalIp] = useState(window.location.hostname);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (isLauncher) return;
     document.title = isOverlay ? 'KGJL Scorebug — Overlay' : 'KGJL Scorebug — Control Panel';
-  }, [isOverlay]);
+  }, [isOverlay, isLauncher]);
 
   useEffect(() => {
-    if (isOverlay) return undefined;
+    if (isOverlay || isLauncher) return undefined;
 
     let cancelled = false;
     fetch('/api/ip')
@@ -32,10 +42,14 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [isOverlay]);
+  }, [isOverlay, isLauncher]);
 
   if (isOverlay) {
     return <Overlay />;
+  }
+
+  if (isLauncher) {
+    return <Launcher />;
   }
 
   const portSuffix = window.location.port ? `:${window.location.port}` : '';

@@ -1,4 +1,4 @@
-name: Build and Upload Release Executables
+name: Build and Upload Desktop App Releases
 
 on:
   push:
@@ -7,9 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to attach executables to (e.g. v0.2.0)'
+        description: 'Existing release tag to attach installers/executables to (e.g. v0.2.1)'
         required: true
-        default: 'v0.2.0'
         type: string
 
 permissions:
@@ -17,11 +16,12 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Windows x64
-    runs-on: ubuntu-latest
+    name: Build Windows (x64) Desktop App
+    runs-on: windows-latest
     steps:
       - name: Resolve tag
         id: meta
+        shell: bash
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
@@ -38,21 +38,28 @@ jobs:
           node-version: 20
           cache: npm
 
+      - uses: dtolnay/rust-toolchain@stable
+
       - run: npm ci
       - run: npm run build
-      - run: |
-          mkdir -p release
-          npx pkg . --no-bytecode --public --targets node20-win-x64 --output release/kgjl-scorebug-win-x64.exe
-          ls -lh release/
+      - run: npx tauri build --bundles nsis
 
-      - name: Upload Windows executable to Release
+      - name: Prepare and Upload Windows Assets
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" release/kgjl-scorebug-win-x64.exe --clobber
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p release
+          cp src-tauri/target/release/kgjl-scorebug.exe "release/kgjl-scorebug-${TAG}-win-x64.exe"
+          for f in src-tauri/target/release/bundle/nsis/*-setup.exe; do
+            cp "$f" "release/kgjl-scorebug-${TAG}-win-x64-setup.exe"
+          done
+          ls -lh release/
+          gh release upload "$TAG" "release/kgjl-scorebug-${TAG}-win-x64.exe" "release/kgjl-scorebug-${TAG}-win-x64-setup.exe" --clobber
 
   build-macos:
-    name: Build macOS (Apple Silicon)
+    name: Build macOS (Apple Silicon) Desktop App
     runs-on: macos-latest
     steps:
       - name: Resolve tag
@@ -73,16 +80,22 @@ jobs:
           node-version: 20
           cache: npm
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
       - run: npm ci
       - run: npm run build
-      - run: |
-          mkdir -p release
-          npx pkg . --no-bytecode --public --targets node20-macos-arm64 --output release/kgjl-scorebug-macos-arm64
-          codesign --sign - --force release/kgjl-scorebug-macos-arm64
-          ls -lh release/
+      - run: npx tauri build --target aarch64-apple-darwin --bundles dmg
 
-      - name: Upload macOS Apple Silicon executable to Release
+      - name: Prepare and Upload macOS Apple Silicon Asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" release/kgjl-scorebug-macos-arm64 --clobber
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p release
+          for f in src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg; do
+            cp "$f" "release/kgjl-scorebug-${TAG}-macos-arm64.dmg"
+          done
+          ls -lh release/
+          gh release upload "$TAG" "release/kgjl-scorebug-${TAG}-macos-arm64.dmg" --clobber
