@@ -5,6 +5,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const http = require('http');
+const { version } = require('./package.json');
 const { GameEngine } = require('./server/gameEngine.cjs');
 
 // In a packaged environment, process.cwd() is the directory where the user runs the executable.
@@ -261,7 +262,7 @@ if (require.main === module) {
 
   server.listen(port, '0.0.0.0', () => {
     console.log('====================================================');
-    console.log('🏆 KGJL SCOREBUG Version 0.1.0 STARTED');
+    console.log(`🏆 KGJL SCOREBUG Version ${version} STARTED`);
     console.log('----------------------------------------------------');
     console.log('Access the Control Panel from this device:');
     console.log(`👉 http://localhost:${port}/`);
