@@ -8,7 +8,7 @@
   overflow: hidden;
 }
 
-.SKBLScoreBug {
+.KGJLScoreBug {
   background: transparent;
   width: 3840px;
   height: 2160px;
@@ -28,7 +28,7 @@
   z-index: 40;
 }
 
-.SKBLScoreBug .middle-elements {
+.KGJLScoreBug .middle-elements {
   height: 244px;
   left: 1778px;
   position: absolute;
@@ -36,7 +36,7 @@
   width: 284px;
 }
 
-.SKBLScoreBug .main-box {
+.KGJLScoreBug .main-box {
   background: linear-gradient(180deg,
       rgba(78, 78, 78, 1) 0%,
       rgba(22, 22, 22, 1) 100%);
@@ -48,7 +48,7 @@
   width: 284px;
 }
 
-.SKBLScoreBug .logo {
+.KGJLScoreBug .logo {
   height: 127px;
   left: 79px;
   object-fit: cover;
@@ -57,7 +57,7 @@
   width: 126px;
 }
 
-.SKBLScoreBug .GAME-CLOCK {
+.KGJLScoreBug .GAME-CLOCK {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -72,7 +72,7 @@
   width: 58px;
 }
 
-.SKBLScoreBug .game-clock-text {
+.KGJLScoreBug .game-clock-text {
   align-items: center;
   color: #efefef;
   display: flex;
@@ -80,6 +80,7 @@
   font-size: 58px;
   font-weight: 803;
   font-stretch: 126%;
+  font-variant-numeric: tabular-nums;
   height: 50px;
   justify-content: center;
   letter-spacing: -1px;
@@ -93,7 +94,7 @@
   width: 208px;
 }
 
-.SKBLScoreBug .QUARTER-TEXT {
+.KGJLScoreBug .QUARTER-TEXT {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -108,7 +109,7 @@
   width: 32px;
 }
 
-.SKBLScoreBug .quarter-text {
+.KGJLScoreBug .quarter-text {
   align-items: center;
   color: #efefef;
   display: flex;
@@ -129,7 +130,7 @@
   width: 86px;
 }
 
-.SKBLScoreBug .shot-clock-text {
+.KGJLScoreBug .shot-clock-text {
   align-items: center;
   color: #efefef;
   display: flex;
@@ -137,6 +138,7 @@
   font-size: 35px;
   font-weight: 744;
   font-stretch: 120%;
+  font-variant-numeric: tabular-nums;
   height: 32px;
   justify-content: center;
   letter-spacing: -0.50px;
@@ -146,11 +148,20 @@
   position: relative;
   text-align: center;
   transform: rotate(-90deg);
+  transition: color 0.15s ease;
   white-space: nowrap;
   width: 86px;
 }
 
-.SKBLScoreBug .SHOTCLOCK {
+.KGJLScoreBug .shot-clock-text.is-warning {
+  color: #fb923c;
+}
+
+.KGJLScoreBug .shot-clock-text.is-expired {
+  color: #ef4444;
+}
+
+.KGJLScoreBug .SHOTCLOCK {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -174,7 +185,7 @@
   z-index: 30;
 }
 
-.SKBLScoreBug .left-box-main {
+.KGJLScoreBug .left-box-main {
   background-color: #ffecae;
   border-radius: 20px 0px 0px 0px;
   height: 184px;
@@ -185,7 +196,7 @@
   opacity: 0.95;
 }
 
-.SKBLScoreBug .left-box-sub {
+.KGJLScoreBug .left-box-sub {
   background-color: #73110a;
   border-radius: 80px;
   height: 160px;
@@ -195,7 +206,7 @@
   width: 570px;
 }
 
-.SKBLScoreBug .left-LG-slot {
+.KGJLScoreBug .left-LG-slot {
   aspect-ratio: 1;
   background-color: #ffecae;
   border-radius: 70px;
@@ -206,7 +217,7 @@
   width: 140px;
 }
 
-.SKBLScoreBug .left-line {
+.KGJLScoreBug .left-line {
   background-color: #efefef;
   height: 128px;
   left: 1548px;
@@ -215,7 +226,7 @@
   width: 5px;
 }
 
-.SKBLScoreBug .TEAM-LEFT {
+.KGJLScoreBug .TEAM-LEFT {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -229,7 +240,7 @@
   width: 92px;
 }
 
-.SKBLScoreBug .team-name-left {
+.KGJLScoreBug .team-name-left {
   align-items: center;
   color: #73110a;
   display: flex;
@@ -250,7 +261,7 @@
   width: 152px;
 }
 
-.SKBLScoreBug .SCORE-LEFT {
+.KGJLScoreBug .SCORE-LEFT {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -265,7 +276,7 @@
   width: 128px;
 }
 
-.SKBLScoreBug .score-left {
+.KGJLScoreBug .score-left {
   align-items: center;
   color: #efefef;
   display: flex;
@@ -287,7 +298,7 @@
   overflow: hidden;
 }
 
-.SKBLScoreBug .left-team-logo {
+.KGJLScoreBug .left-team-logo {
   position: absolute;
   width: 132px;
   height: 132px;
@@ -309,7 +320,7 @@
   z-index: 20;
 }
 
-.SKBLScoreBug .right-box-main {
+.KGJLScoreBug .right-box-main {
   background-color: #0a285b;
   border-radius: 0px 20px 0px 0px;
   height: 184px;
@@ -320,7 +331,7 @@
   opacity: 0.95;
 }
 
-.SKBLScoreBug .right-box-sub {
+.KGJLScoreBug .right-box-sub {
   background-color: #e9e9e9;
   border-radius: 80px;
   height: 160px;
@@ -330,7 +341,7 @@
   width: 570px;
 }
 
-.SKBLScoreBug .right-LG-slot {
+.KGJLScoreBug .right-LG-slot {
   aspect-ratio: 1;
   background-color: #0a285b;
   border-radius: 70px;
@@ -341,7 +352,7 @@
   width: 140px;
 }
 
-.SKBLScoreBug .right-line {
+.KGJLScoreBug .right-line {
   background-color: #0a285b;
   height: 128px;
   left: 2287px;
@@ -350,7 +361,7 @@
   width: 5px;
 }
 
-.SKBLScoreBug .SCORE-RIGHT {
+.KGJLScoreBug .SCORE-RIGHT {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -365,7 +376,7 @@
   width: 128px;
 }
 
-.SKBLScoreBug .score-right {
+.KGJLScoreBug .score-right {
   align-items: center;
   color: #0a285b;
   display: flex;
@@ -387,7 +398,7 @@
   overflow: hidden;
 }
 
-.SKBLScoreBug .TEAM-RIGHT {
+.KGJLScoreBug .TEAM-RIGHT {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -402,7 +413,7 @@
   width: 92px;
 }
 
-.SKBLScoreBug .team-name-right {
+.KGJLScoreBug .team-name-right {
   align-items: center;
   color: #e9e9e9;
   display: flex;
@@ -423,7 +434,7 @@
   width: 152px;
 }
 
-.SKBLScoreBug .right-team-logo {
+.KGJLScoreBug .right-team-logo {
   position: absolute;
   width: 132px;
   height: 132px;
@@ -445,7 +456,7 @@
   z-index: 10;
 }
 
-.SKBLScoreBug .ticker-box {
+.KGJLScoreBug .ticker-box {
   background-color: #303030;
   height: 80px;
   left: 1258px;
@@ -455,7 +466,7 @@
   opacity: 0.95;
 }
 
-.SKBLScoreBug .TICKER-TEXT {
+.KGJLScoreBug .TICKER-TEXT {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -470,7 +481,7 @@
   width: 58px;
 }
 
-.SKBLScoreBug .banner-text {
+.KGJLScoreBug .banner-text {
   align-items: center;
   color: #efefef;
   display: flex;
