@@ -1,6 +1,6 @@
-# 🏆 SKBL Scorebug - Version 0.1.0 alpha 1
+# 🏆 KGJL Scorebug - Version 0.1.0 alpha 1
 
-SKBL Scorebug is a standalone web-based basketball scorebug application designed for live sports broadcasts. It provides a real-time control panel and a dynamic 1920×1080 overlay built for OBS or any browser-source broadcast software.
+KGJL Scorebug is a standalone web-based basketball scorebug application designed for live sports broadcasts. It provides a real-time control panel and a dynamic 1920×1080 overlay built for OBS or any browser-source broadcast software.
 
 ## 🚀 Features
 
@@ -16,7 +16,7 @@ SKBL Scorebug is a standalone web-based basketball scorebug application designed
 
 1. **Download the Executable** for your platform (Windows/macOS) from the [Releases](https://github.com/KennethTejadaKGJL/skbl-scorebug/releases) page.
 2. **Run the file**:
-   - **Windows**: Double-click `scorebug-win-x64.exe`.
+   - **Windows**: Double-click `kgjl-scorebug-win-x64.exe`.
    - **macOS**: Run the binary in your terminal (requires ad-hoc signing if transferred from another device: `codesign --sign - <executable>`).
 3. **Access the Application**:
    - **Control Panel**: Open `http://localhost:5173/` in your browser.

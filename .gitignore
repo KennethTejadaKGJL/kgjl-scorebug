@@ -20,6 +20,7 @@ release
 *.local
 *.exe
 scorebug-macos-*
+kgjl-scorebug-macos-*
 
 # Editor directories and files
 .vscode/*

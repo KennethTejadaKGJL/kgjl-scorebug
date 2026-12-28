@@ -261,7 +261,7 @@ if (require.main === module) {
 
   server.listen(port, '0.0.0.0', () => {
     console.log('====================================================');
-    console.log('🏆 SKBL SCOREBUG Version 0.1.0 STARTED');
+    console.log('🏆 KGJL SCOREBUG Version 0.1.0 STARTED');
     console.log('----------------------------------------------------');
     console.log('Access the Control Panel from this device:');
     console.log(`👉 http://localhost:${port}/`);

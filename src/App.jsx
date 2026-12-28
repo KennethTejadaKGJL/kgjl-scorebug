@@ -11,7 +11,7 @@ function App() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    document.title = isOverlay ? 'SKBL Scorebug — Overlay' : 'SKBL Scorebug — Control Panel';
+    document.title = isOverlay ? 'KGJL Scorebug — Overlay' : 'KGJL Scorebug — Control Panel';
   }, [isOverlay]);
 
   useEffect(() => {

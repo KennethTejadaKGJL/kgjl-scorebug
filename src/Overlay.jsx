@@ -139,7 +139,7 @@ export function ScoreboardUI({ gameState }) {
 
   return (
     <div className="overlay-viewport">
-      <div className="SKBLScoreBug">
+      <div className="KGJLScoreBug">
         {/* Middle Elements (Z-Index: 40) */}
         <div className="group-middle" style={{ position: 'absolute', inset: 0, zIndex: 40 }}>
           <div className="middle-elements">

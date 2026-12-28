@@ -29,7 +29,7 @@ export const DEFAULT_GAME_STATE = Object.freeze({
   shotClock: '24',
   shotClockTenthsMode: 'under10',
   gameTitle: '',
-  banner: 'SKBL SCOREBUG BY KGJL',
+  banner: 'KGJL SCOREBUG',
   clockRunning: false,
   shotClockRunning: false,
   gameTimeMs: 10 * 60 * 1000,

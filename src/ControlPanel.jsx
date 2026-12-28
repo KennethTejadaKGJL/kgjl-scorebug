@@ -330,7 +330,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
       <header className="cp-header">
         <div className="cp-header-inner">
           <div className="cp-header-brand">
-            <h1 className="cp-title">SKBL Scorebug Control by kgjl</h1>
+            <h1 className="cp-title">KGJL Scorebug Control</h1>
             <span className="cp-subtitle">Changes sync live to overlay</span>
           </div>
           <div className="cp-header-actions">
