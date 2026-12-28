@@ -1,0 +1,74 @@
+# KGJL Scorebug — State Schema, WebSocket & Tauri IPC Reference
+
+> Exact field names and wire protocols so you don't need to scan `game_engine.rs`, `defaultState.js`, or `lib.rs` to check keys.
+
+## `GameState` JSON Schema (`camelCase` on wire ↔ `snake_case` in Rust)
+
+### Top-Level Fields
+| JSON Key | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `leftTeam` / `rightTeam` | `TeamState` | Away / Home | See below |
+| `mainLogo` | `string \| null` | `null` | Data URL (WebP/PNG) or `null` (uses bundled `src/assets/logo.png`) |
+| `clock` | `string` | `"10:00"` | Formatted game clock (computed by Rust engine) |
+| `gameTimeMs` | `number` | `600000` | Authoritative game clock in ms |
+| `clockRunning` | `boolean` | `false` | Game clock running state |
+| `shotClock` | `string` | `"24"` | Formatted shot clock (`""` when OFF) |
+| `shotClockMs` | `number` | `24000` | `-1` means OFF |
+| `shotClockRunning` | `boolean` | `false` | Strictly coupled to `clockRunning` |
+| `shotClockTenthsMode` | `"under10" \| "under5" \| "always"` | `"under10"` | Overlay shot clock tenths threshold |
+| `fullShotClockMs` | `number` | `24000` | Full reset duration (ms) |
+| `shortShotClockMs` | `number` | `14000` | Short reset duration (ms) |
+| `period` | `string` | `"1ST"` | e.g. `1ST`..`4TH`, `1ST`/`2ND`, `OT`, `2OT` |
+| `periodFormat` | `"4quarters" \| "2halves" \| "1period"` | `"4quarters"` | Period structure |
+| `defaultPeriodTimeMs` | `number` | `600000` | Default period length (ms) |
+| `isEndOfPeriod` | `boolean` | `false` | Shows `END OF 1ST` / `HALFTIME` / `END OF REG` |
+| `isFinal` | `boolean` | `false` | Shows `FINAL` / `FINAL/OT` |
+| `timeoutClock` | `string` | `"1:00"` | Formatted timeout/interval clock |
+| `timeoutClockMs` | `number` | `60000` | Independent countdown (ms) |
+| `timeoutClockRunning` | `boolean` | `false` | Runs independently of game clock |
+| `teamTimeoutDurationMs` | `number` | `60000` | Team timeout preset |
+| `officialTimeoutDurationMs` | `number` | `60000` | Official timeout preset |
+| `broadcastTimeoutDurationMs` | `number` | `60000` | Media/broadcast timeout preset |
+| `timeoutsFirstHalf` / `timeoutsSecondHalf` / `timeoutsOT` | `number` | `2` / `3` / `1` | Allocations per half/OT (`0..9`) |
+| `lastTwoMinTimeoutCap` | `number` | `2` | Cap in final 2:00 of regulation (`0` = disabled) |
+| `bonusFoulThreshold` | `number` | `4` | Opponent fouls required for `BONUS` (`1..20`) |
+| `showPossessionArrows` | `boolean` | `true` | Overlay possession arrow visibility |
+| `showTvSponsors` | `boolean` | `true` | TV Scoreboard sponsor boxes toggle |
+| `tvSponsorLeft` / `tvSponsorRight` | `string` | `"YOUR AD HERE"` | Sponsor text (max 60 chars) |
+| `gameTitle` | `string` | `""` | Header/log title (max 100 chars) |
+| `banner` | `string` | `"KGJL SCOREBUG"` | Bottom overlay ticker (max 200 chars) |
+| `isGameActive` | `boolean` | `false` | Enables `gameState.json` persistence & `logEntries` |
+| `logEntries` | `LogEntry[]` | `[]` | `{ systemTime, gameClock, event }` |
+
+### `TeamState` Fields
+| JSON Key | Type | Default (Away / Home) |
+| --- | --- | --- |
+| `name` | `string` | `"AWAY"` / `"HOME"` (max 20 chars) |
+| `score` | `number` | `0` (`0..999`) |
+| `fouls` | `number` | `0` (`0..99`) |
+| `timeouts` | `number` | `2` (`0..9`) |
+| `possession` | `boolean` | `false` |
+| `colorMain` / `colorSecondary` / `colorTertiary` / `colorQuaternary` | `string` | Hex strings (max 32 chars) |
+| `logo` | `string \| null` | `null` |
+
+## WebSocket Protocol (`/sync`, max message 2 MB)
+- **Client → Server**:
+  - `{ "type": "REQUEST_STATE" }` → Server replies directly with `{ "type": "LOAD_STATE", "state": GameState }`.
+  - `{ "type": "SAVE_STATE", "state": partialOrFullState }` → Starts game (`isGameActive = true`), persists, broadcasts `LOAD_STATE` to all clients.
+  - `{ "type": "RESET_STATE" }` → Exports `Logs/Game_Log_<timestamp>.txt`, deletes `gameState.json`, resets to defaults, broadcasts `{ "type": "RESET_STATE", "state": GameState }`.
+  - `{ "type": "LOG_EVENT", "message": "..." }` → Appends custom log entry if game active.
+  - **Any object without `type`**: Partial patch (`apply_patch`) → Sanitized diff broadcast to all *other* clients (ticks broadcast to *all* clients).
+
+## HTTP Endpoints (`http_server.rs`)
+- `GET /api/ip` → `{ "ip": "<lan-ip>" }`
+- `GET /api/health` → `{ "status": "ok", "isGameActive": bool, "clients": number }`
+- `GET /*` → Embedded `dist/` (`Cache-Control: public, max-age=31536000, immutable` for `/assets/*`, `no-cache` for `index.html`).
+
+## Tauri v2 IPC (`src-tauri/src/lib.rs` ↔ `src/Launcher.jsx`)
+- **Commands (`invoke`)**: `get_server_status`, `get_game_state`, `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
+- **Events (`listen`)**:
+  - `server-status` (`ServerStatus`)
+  - `server-log` (`{ id, timestamp, level, message }`)
+  - `game-state` (full `GameState` — startup, `SAVE_STATE`, `RESET_STATE` only)
+  - `game-patch` (partial JSON diff — ticks and partial patches)
+  - `client-count` (`number`)
