@@ -41,7 +41,7 @@
 | `components/SettingsModal.jsx` | Memoized 4-tab native `<dialog>` (`Appearance`, `Game`, `Timeouts`, `Controls`); inner DOM unmounts when `open === false`. |
 | `components/ColorPicker.jsx` | Pointer-event HSV color picker (`touch-action: none` for mobile). |
 | `components/ConfirmDialog.jsx` | Native `<dialog>` confirmation modal. |
-| `ControlPanel.jsx` / `.css` | Operator UI, Edit Mode (`✏ Edit ON/OFF`), guided period lifecycle, keyboard shortcuts, responsive mobile layout (`<= 640px`). |
+| `ControlPanel.jsx` / `.css` | Option A Broadcast Desk multi-column CSS Grid (`1440px` desktop, `840px+` tablet/foldable) with `@container` queries, Edit Mode (`✏ Edit ON/OFF`), guided period lifecycle, keyboard shortcuts, and mobile (`<= 640px`) merged sticky header+preview with compact side-by-side score cards + above-the-fold clocks. |
 | `Launcher.jsx` / `.css` | Desktop GUI, Tauri IPC (`game-state` + `game-patch`), offline QR (`qrcode`), memoized `LogStream`. |
 | `Scoreboard.jsx` / `.css` | 1920×1080 TV LED scoreboard (`ResizeObserver` viewport fit). |
 | `StatsPanel.jsx` / `.css` | Experimental court logger + roster + action log (sandbox by default). |

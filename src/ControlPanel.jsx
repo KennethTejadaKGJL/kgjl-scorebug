@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import './ControlPanel.css';
 import {
   formatGameClock,
@@ -74,11 +74,32 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
     localStorage.setItem('shortcutsEnabled', String(val));
   };
 
+  const cpRef = useRef(null);
+  const headerRef = useRef(null);
+
   useEffect(() => {
     document.body.classList.add('control-panel-mode');
     return () => {
       document.body.classList.remove('control-panel-mode');
     };
+  }, []);
+
+  useLayoutEffect(() => {
+    const headerEl = headerRef.current;
+    const rootEl = cpRef.current;
+    if (!headerEl || !rootEl) return undefined;
+
+    const syncHeight = () => {
+      const h = Math.round(headerEl.getBoundingClientRect().height);
+      if (h > 0) {
+        rootEl.style.setProperty('--cp-header-h', `${h}px`);
+      }
+    };
+
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
   }, []);
 
   const updateScore = (team, delta) => {
@@ -473,9 +494,9 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
   const lockedCardClass = isFinalLocked ? 'is-final-locked' : '';
 
   return (
-    <div className="cp">
+    <div className="cp" ref={cpRef}>
       {/* Header */}
-      <header className="cp-header">
+      <header className="cp-header" ref={headerRef}>
         <div className="cp-header-inner">
           <div className="cp-header-brand">
             <h1 className="cp-title">KGJL Scorebug Control</h1>
@@ -516,45 +537,9 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
         </div>
       </header>
 
-      <div className="cp-body">
-        {/* Game Session */}
-        <div className="cp-card cp-game-settings-card">
-          <div className="cp-game-title-field">
-            <div className="cp-card-label">Game Title</div>
-            <input
-              type="text"
-              name="gameTitle"
-              value={gameState.gameTitle || ''}
-              onChange={handleChange}
-              className="cp-input"
-              placeholder="e.g. SEMIFINALS"
-            />
-          </div>
-          <div className="cp-game-session-btns">
-            <button
-              type="button"
-              className={isGameActive ? 'cp-btn cp-btn-active-game' : 'cp-btn cp-btn-accent'}
-              onClick={startGame}
-              disabled={isGameActive}
-            >
-              {isGameActive ? '✓ Game Active' : 'Start Game'}
-            </button>
-            <button
-              type="button"
-              className="cp-btn cp-btn-sub"
-              onClick={() => setShowEndConfirm(true)}
-              disabled={!isGameActive}
-            >
-              End Game
-            </button>
-          </div>
-        </div>
-
-        {/* Live Cropped Scorebug Preview */}
-        <ScoreboardPreview gameState={gameState} />
-
-        {/* Finalized Lock Notice */}
-        {isFinalLocked && (
+      {/* Finalized Lock Notice */}
+      {isFinalLocked && (
+        <div className="cp-final-wrap">
           <div className="cp-card cp-final-banner">
             <div className="cp-final-banner-text">
               <strong>{periodInfo.finalStr}</strong>
@@ -574,12 +559,19 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
               </span>
             )}
           </div>
-        )}
+        </div>
+      )}
+
+      <div className="cp-body">
+        {/* Live Cropped Scorebug Preview (merges with sticky header on mobile) */}
+        <div className="cp-card cp-area-preview">
+          <ScoreboardPreview gameState={gameState} />
+        </div>
 
         {/* Teams Row */}
-        <div className={`cp-teams ${lockedCardClass}`}>
+        <div className={`cp-teams cp-area-teams ${lockedCardClass}`}>
           {/* Left Team (Away) */}
-          <div className="cp-card cp-team-card">
+          <div className="cp-card cp-team-card cp-team-away">
             <div className="cp-team-header-row">
               <div className="cp-card-label">Away</div>
               {leftInBonus && <span className="cp-bonus-pill">BONUS</span>}
@@ -762,7 +754,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
           </div>
 
           {/* Right Team (Home) */}
-          <div className="cp-card cp-team-card">
+          <div className="cp-card cp-team-card cp-team-home">
             <div className="cp-team-header-row">
               <div className="cp-card-label">Home</div>
               {rightInBonus && <span className="cp-bonus-pill">BONUS</span>}
@@ -911,7 +903,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
         </div>
 
         {/* Game Clock & Shot Clock Section */}
-        <div className={`cp-card cp-clock-card ${lockedCardClass}`}>
+        <div className={`cp-card cp-clock-card cp-area-clocks ${lockedCardClass}`}>
           <div className="cp-clock-top">
             <div className="cp-clock-left">
               <div className="cp-card-label">Game Clock</div>
@@ -1214,7 +1206,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
         </div>
 
         {/* Timeout / Interval Clock Section */}
-        <div className={`cp-card cp-timeout-card ${lockedCardClass}`}>
+        <div className={`cp-card cp-timeout-card cp-area-timeout ${lockedCardClass}`}>
           <div className="cp-timeout-clock">
             <div className="cp-shot-left">
               <div className="cp-card-label">Timeout / Interval Clock</div>
@@ -1299,8 +1291,41 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
           </div>
         </div>
 
+        {/* Game Session */}
+        <div className="cp-card cp-game-settings-card cp-area-session">
+          <div className="cp-game-title-field">
+            <div className="cp-card-label">Game Title</div>
+            <input
+              type="text"
+              name="gameTitle"
+              value={gameState.gameTitle || ''}
+              onChange={handleChange}
+              className="cp-input"
+              placeholder="e.g. SEMIFINALS"
+            />
+          </div>
+          <div className="cp-game-session-btns">
+            <button
+              type="button"
+              className={isGameActive ? 'cp-btn cp-btn-active-game' : 'cp-btn cp-btn-accent'}
+              onClick={startGame}
+              disabled={isGameActive}
+            >
+              {isGameActive ? '✓ Game Active' : 'Start Game'}
+            </button>
+            <button
+              type="button"
+              className="cp-btn cp-btn-sub"
+              onClick={() => setShowEndConfirm(true)}
+              disabled={!isGameActive}
+            >
+              End Game
+            </button>
+          </div>
+        </div>
+
         {/* Banner Section */}
-        <div className={`cp-card cp-banner-card ${lockedCardClass}`}>
+        <div className={`cp-card cp-banner-card cp-area-banner ${lockedCardClass}`}>
           <div className="cp-card-label">Bottom Banner Text</div>
           <input
             type="text"

@@ -1,7 +1,7 @@
 {
   "name": "kgjl-scorebug",
   "private": true,
-  "version": "0.3.2-beta.1",
+  "version": "0.3.2",
   "author": "Kenneth Tejada",
   "type": "module",
   "scripts": {

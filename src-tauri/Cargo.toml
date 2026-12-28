@@ -1,6 +1,6 @@
 [package]
 name = "kgjl-scorebug"
-version = "0.3.2-beta.1"
+version = "0.3.2"
 description = "KGJL Scorebug — Live Basketball Broadcast Scorebug & Server"
 authors = ["Kenneth Tejada"]
 edition = "2021"

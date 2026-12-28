@@ -8,9 +8,18 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
-- 2026-12-28 `23f7109` — docs: enforce always updating markdown docs on code/feature changes
-- 2026-12-28 `617ddbf` — docs: add on-demand AI context index (docs/ai/) and fire-and-forget CI release rule
 <!-- AUTO-COMMIT-LOG-END -->
+
+---
+
+## [v0.3.2] — 2026-12-28
+
+**Theme:** Native 4K OBS Overlay & Responsive Broadcast Desk Control Panel
+
+- **Native 4K (`3840×2160`) OBS Overlay**: Promoted `/?overlay=true` from `0.5×` downscaled 1080p to crisp native 1:1 4K (16:9) with zero design or proportional shift, automatic `ResizeObserver` scaling for 1080p/smaller viewports, updated `1364×364` 4K cropped previews, and `512px` WebP/PNG custom logo uploads.
+- **Broadcast Desk Wide-Screen Control Panel**: Redesigned desktop (`>= 1160px`, up to `1440px`) and tablet/unfolded foldable (`840px–1159px`) layouts into a 2-column CSS Grid (`Preview + Teams` left, `Game & Shot Clock` right, `Timeout + Session/Banner` below) with `@container` queries and aligned `BONUS` team headers — eliminating vertical scrolling during live games.
+- **Mobile Merged Sticky Preview & Compact Live Deck (`<= 640px`)**: Merged the live scorebug preview directly beneath the sticky header via `ResizeObserver` (`--cp-header-h`) so it stays visible while scrolling, and compacted Away/Home into side-by-side cards above a horizontal Game & Shot Clock card so all primary live controls stay above the fold.
+- **Project Docs & Automation**: Added on-demand AI context docs (`docs/ai/ARCHITECTURE.md`, `STATE_SCHEMA.md`, `RELEASE_RUNBOOK.md`), `CHANGELOG.md` with `.github/workflows/changelog.yml` auto-logging, and updated release screenshots.
 
 ---
 

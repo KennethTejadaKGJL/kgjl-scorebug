@@ -3,10 +3,10 @@
 .cp-topbar {
   background-color: #1a1d2e;
   color: #8ba3ff;
-  padding: 10px 16px;
+  padding: 7px 16px;
   text-align: center;
   font-family: var(--font-sports);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   font-stretch: 75%;
   letter-spacing: 1px;
@@ -15,13 +15,14 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 10px 18px;
+  gap: 8px 16px;
 }
 
 .cp-topbar-link {
   color: #8ba3ff;
   text-decoration: none;
   transition: color 0.15s ease;
+  white-space: nowrap;
 }
 
 .cp-topbar-link:hover {
@@ -33,12 +34,13 @@
   color: #a4b8ff;
   border: 1px solid rgba(99, 130, 255, 0.25);
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 3px 9px;
   font-family: var(--font-sports);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.8px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
@@ -49,19 +51,20 @@
 
 .cp-topbar-hint {
   color: #6b7280;
+  white-space: nowrap;
 }
 
 /* ===== CONTROL PANEL ===== */
 
 .cp {
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* Header */
 .cp-header {
   background: linear-gradient(135deg, #1a1d2e 0%, #0f1117 100%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  padding: 18px 0;
+  padding: 12px 0;
   position: sticky;
   top: 0;
   z-index: 100;
@@ -69,7 +72,7 @@
 }
 
 .cp-header-inner {
-  max-width: 820px;
+  max-width: 1440px;
   width: 100%;
   margin: 0 auto;
   padding: 0 24px;
@@ -206,14 +209,65 @@
   color: #86efac;
 }
 
-/* Body */
-.cp-body {
-  max-width: 820px;
+/* Final Banner Wrapper */
+.cp-final-wrap {
+  max-width: 1440px;
+  width: 100%;
   margin: 0 auto;
-  padding: 24px;
+  padding: 12px 24px 0;
+}
+
+/* Body — Option A: Broadcast Desk (Wide Desktop >= 1160px) */
+.cp-body {
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px 24px 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.78fr);
+  grid-template-areas:
+    "preview clocks"
+    "teams   clocks"
+    "timeout session"
+    "timeout banner";
+  gap: 14px;
+  align-items: stretch;
+}
+
+.cp-area-preview {
+  grid-area: preview;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-area-teams {
+  grid-area: teams;
+}
+
+.cp-area-clocks {
+  grid-area: clocks;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  justify-content: space-between;
+  container: clock-card / inline-size;
+}
+
+.cp-area-timeout {
+  grid-area: timeout;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  container: timeout-card / inline-size;
+}
+
+.cp-area-session {
+  grid-area: session;
+}
+
+.cp-area-banner {
+  grid-area: banner;
 }
 
 /* Cards */
@@ -221,7 +275,8 @@
   background: #16181f;
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 12px;
-  padding: 20px;
+  padding: 18px;
+  min-width: 0;
 }
 
 .cp-card-label {
@@ -245,7 +300,7 @@
   gap: 14px;
   background: rgba(239, 68, 68, 0.1);
   border-color: rgba(239, 68, 68, 0.28);
-  padding: 14px 18px;
+  padding: 12px 18px;
 }
 
 .cp-final-banner-text {
@@ -269,18 +324,21 @@
 /* Game Session Card */
 .cp-game-settings-card {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   align-items: flex-end;
   justify-content: space-between;
+  padding: 14px 18px;
 }
 
 .cp-game-title-field {
   flex: 1;
+  min-width: 0;
 }
 
 .cp-game-session-btns {
   display: flex;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .cp-btn-active-game {
@@ -298,8 +356,8 @@
 /* Preview */
 .cp-preview-shell {
   width: 100%;
-  max-width: 800px;
-  margin: 0 auto 4px auto;
+  max-width: 720px;
+  margin: 0 auto;
   position: relative;
   overflow: hidden;
   aspect-ratio: 1364 / 364;
@@ -329,8 +387,9 @@
 /* Teams Row */
 .cp-teams {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   align-items: stretch;
+  min-width: 0;
 }
 
 .cp-team-card {
@@ -340,10 +399,12 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
+  container: team-card / inline-size;
 }
 
 .cp-team-header-row {
   width: 100%;
+  min-height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1658,153 +1719,54 @@ dialog.cp-confirm-dialog {
   gap: 10px;
 }
 
-/* ===== MOBILE RESPONSIVE ===== */
-@media (max-width: 640px) {
-  .cp-topbar {
-    font-size: 11px;
-    gap: 8px 12px;
-    padding: 8px 12px;
+/* ===== CONTAINER QUERIES (COMPONENT-AWARE CARDS) ===== */
+@container clock-card (max-width: 520px) {
+  .cp-clock-top {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
   }
 
-  .cp-topbar-hint {
-    display: none;
+  .cp-clock-time {
+    font-size: clamp(36px, 11cqi, 52px);
   }
 
-  .cp-header-inner,
-  .cp-body {
-    padding-left: 12px;
-    padding-right: 12px;
+  .cp-btn-clock {
+    width: auto;
+    min-width: 132px;
+    padding: 10px 12px;
+    font-size: 13px;
   }
 
-  .cp-header-inner {
+  .cp-clock-controls {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .cp-set-clock-group {
+    flex: 1 1 130px;
+  }
+
+  .cp-divider {
+    margin: 14px 0;
+  }
+
+  .cp-shot-clock {
     flex-wrap: wrap;
     gap: 10px;
   }
 
-  .cp-header-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .cp-title {
-    font-size: 18px;
-  }
-
-  .cp-subtitle {
-    display: none;
-  }
-
-  .cp-game-settings-card {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .cp-game-session-btns {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .cp-final-banner {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .cp-card {
-    padding: 16px;
-  }
-
-  .cp-teams {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .cp-team-card {
-    min-width: 0;
-  }
-
-  .cp-possession-center {
-    flex-direction: row;
-    justify-content: center;
-    gap: 12px;
-    padding: 4px 0;
-  }
-
-  .cp-swap-btn {
-    margin-top: 0;
-  }
-
-  .cp-team-input {
-    font-size: 16px;
-    padding: 8px;
-    max-width: 180px;
-  }
-
-  .cp-score-input {
-    font-size: 44px;
-    width: 90px;
-    margin: 8px 0 12px;
-  }
-
-  .cp-btn {
-    padding: 9px 10px;
-    font-size: 13px;
-  }
-
-  .cp-clock-top {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
-  }
-
-  .cp-clock-left {
-    align-items: center;
-  }
-
-  .cp-clock-presets {
-    justify-content: center;
-  }
-
-  .cp-clock-time {
-    font-size: 52px;
-  }
-
-  .cp-btn-clock {
-    width: 100%;
-    padding: 14px;
-    font-size: 15px;
-  }
-
-  .cp-clock-controls {
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .cp-set-clock-group {
-    flex: 1;
-  }
-
-  .cp-shot-clock,
-  .cp-timeout-clock {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-  }
-
-  .cp-shot-left {
-    align-items: center;
+  .cp-shot-time {
+    font-size: clamp(28px, 8cqi, 36px);
   }
 
   .cp-shot-right {
+    flex: 1 1 200px;
     align-items: stretch;
-  }
-
-  .cp-shot-time {
-    font-size: 36px;
   }
 
   .cp-shot-btns {
     width: 100%;
-    justify-content: stretch;
   }
 
   .cp-shot-btns > * {
@@ -1812,8 +1774,556 @@ dialog.cp-confirm-dialog {
     min-width: 0;
   }
 
-  .cp-timeout-actions {
+  .cp-shot-btns .cp-btn {
+    min-width: 0;
+    padding: 8px 6px;
+  }
+}
+
+@container clock-card (max-width: 400px) {
+  .cp-clock-action-col {
+    flex-direction: row;
+    width: 100%;
+  }
+
+  .cp-clock-action-col .cp-btn-clock {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@container team-card (max-width: 300px) {
+  .cp-score-input {
+    font-size: clamp(32px, 18cqi, 46px);
+    width: 90px;
+    margin: 6px 0 10px;
+  }
+
+  .cp-score-btns {
+    gap: 5px;
+  }
+
+  .cp-score-btns .cp-btn {
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+
+  .cp-team-subrow {
+    margin-top: 8px;
+    padding-top: 8px;
+    gap: 6px;
+  }
+
+  .cp-mini-num {
+    width: 40px;
+    font-size: 13px;
+  }
+}
+
+@container timeout-card (max-width: 520px) {
+  .cp-timeout-clock {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .cp-timeout-clock .cp-shot-right {
+    flex: 1 1 220px;
+    align-items: stretch;
+  }
+
+  .cp-timeout-presets {
+    justify-content: stretch;
+  }
+
+  .cp-timeout-presets > * {
+    flex: 1 1 48px;
+    min-width: 0;
+  }
+}
+
+/* ===== TABLET & UNFOLDED FOLDABLE (840px – 1159px) ===== */
+@media (max-width: 1159px) and (min-width: 840px) {
+  .cp-header-inner,
+  .cp-final-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .cp-subtitle {
+    display: none;
+  }
+
+  .cp-body {
+    padding: 12px 16px 24px;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    grid-template-areas:
+      "preview clocks"
+      "teams   clocks"
+      "timeout timeout"
+      "session banner";
+    gap: 12px;
+  }
+
+  .cp-card {
+    padding: 14px;
+  }
+
+  .cp-area-preview {
+    padding: 10px 12px;
+  }
+
+  .cp-teams {
+    gap: 8px;
+  }
+}
+
+/* ===== PORTRAIT TABLET / LARGE PHABLET (641px – 839px) ===== */
+@media (max-width: 839px) and (min-width: 641px) {
+  .cp-header-inner,
+  .cp-final-wrap {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .cp-subtitle {
+    display: none;
+  }
+
+  .cp-body {
+    padding: 14px 16px 24px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "preview"
+      "teams"
+      "clocks"
+      "timeout"
+      "session"
+      "banner";
+    gap: 12px;
+  }
+}
+
+/* ===== MOBILE PHONE (<= 640px) — MERGED STICKY PREVIEW & COMPACT LIVE DECK ===== */
+@media (max-width: 640px) {
+  .cp-topbar {
+    font-size: 11px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 10px;
+    padding: 6px 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cp-topbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cp-topbar-hint {
+    display: none;
+  }
+
+  .cp-header {
+    padding: 7px 0 5px;
+    border-bottom: none;
+    background: #131622;
+    backdrop-filter: none;
+  }
+
+  .cp-header-inner {
+    padding: 0 10px;
+    flex-wrap: wrap;
+    gap: 5px 8px;
+  }
+
+  .cp-header-brand {
+    gap: 6px;
+  }
+
+  .cp-title {
+    font-size: 14px;
+    letter-spacing: -0.2px;
+  }
+
+  .cp-subtitle {
+    display: none;
+  }
+
+  .cp-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+
+  .cp-status-pill,
+  .cp-network-link,
+  .cp-edit-mode-btn,
+  .cp-settings-btn {
+    padding: 4px 8px;
+    font-size: 10px;
+    border-radius: 6px;
+  }
+
+  .cp-final-wrap {
+    padding: 8px 10px 0;
+  }
+
+  .cp-final-banner {
     flex-direction: column;
+    align-items: stretch;
+    padding: 10px 12px;
+  }
+
+  .cp-body {
+    padding: 0 10px 24px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "preview"
+      "teams"
+      "clocks"
+      "timeout"
+      "session"
+      "banner";
+    gap: 8px;
+  }
+
+  /* Merged Sticky Header + Live Scorebug Preview (always visible on mobile) */
+  .cp-area-preview {
+    position: sticky;
+    top: var(--cp-header-h, 54px);
+    z-index: 99;
+    margin: 0 -10px 2px -10px;
+    padding: 2px 10px 8px;
+    background: linear-gradient(180deg, #131622 0%, #0f1117 100%);
+    border: none;
+    border-radius: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  }
+
+  .cp-area-preview .cp-preview-shell {
+    max-width: 300px;
+  }
+
+  .cp-card {
+    padding: 10px 11px;
+    border-radius: 10px;
+  }
+
+  .cp-card-label {
+    font-size: 10px;
+    margin-bottom: 4px;
+    letter-spacing: 1px;
+  }
+
+  /* Compact Side-by-Side Away & Home Score Cards so Clocks stay above fold */
+  .cp-teams {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "away home"
+      "poss poss";
+    gap: 6px;
+  }
+
+  .cp-team-away {
+    grid-area: away;
+  }
+
+  .cp-team-home {
+    grid-area: home;
+  }
+
+  .cp-team-card {
+    padding: 8px 7px;
+    min-width: 0;
+  }
+
+  .cp-team-header-row {
+    min-height: 18px;
+    margin-bottom: 3px;
+    gap: 4px;
+  }
+
+  .cp-bonus-pill {
+    padding: 1px 5px;
+    font-size: 8px;
+  }
+
+  .cp-team-input {
+    font-size: 12px;
+    padding: 4px 6px;
+    max-width: 100%;
+    letter-spacing: 1px;
+    border-radius: 6px;
+  }
+
+  .cp-score-input {
+    font-size: 30px;
+    width: 68px;
+    margin: 3px 0 5px;
+    letter-spacing: -1px;
+  }
+
+  .cp-score-btns {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .cp-score-btns .cp-btn {
+    padding: 6px 1px;
+    font-size: 11px;
+    border-radius: 6px;
+    min-height: 30px;
+  }
+
+  .cp-team-subrow {
+    margin-top: 5px;
+    padding-top: 5px;
+    gap: 3px;
+  }
+
+  .cp-team-sublabel {
+    font-size: 9px;
+    letter-spacing: 0.4px;
+  }
+
+  .cp-team-subcontrols {
+    gap: 3px;
+  }
+
+  .cp-mini-num {
+    width: 30px;
+    padding: 3px 2px;
+    font-size: 11px;
+    border-radius: 5px;
+  }
+
+  .cp-team-subcontrols .cp-btn-xs {
+    padding: 4px 5px;
+    font-size: 10px;
+    min-height: 24px;
+  }
+
+  .cp-use-to-btn {
+    padding: 4px 5px;
+    font-size: 9px;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+  }
+
+  /* Slim Horizontal Possession & Swap Bar */
+  .cp-possession-center {
+    grid-area: poss;
+    flex-direction: row;
+    justify-content: center;
+    gap: 10px;
+    padding: 4px 8px;
+    background: #16181f;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 9px;
+  }
+
+  .cp-poss-arrow {
+    width: 38px;
+    height: 28px;
+    font-size: 14px;
+  }
+
+  .cp-swap-btn {
+    margin-top: 0;
+    margin-left: 6px;
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+
+  /* Compact Horizontal Game Clock + Shot Clock Card (accessible without scrolling!) */
+  .cp-clock-card {
+    padding: 10px 11px;
+  }
+
+  .cp-clock-top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .cp-clock-left {
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .cp-clock-time {
+    font-size: 32px;
+    letter-spacing: -1px;
+  }
+
+  .cp-clock-presets {
+    justify-content: flex-start;
+    gap: 3px;
+    margin-top: 2px;
+  }
+
+  .cp-clock-presets .cp-btn-xs {
+    padding: 4px 5px;
+    font-size: 10px;
+  }
+
+  .cp-inline-sep {
+    height: 14px;
+    margin: 0 1px;
+  }
+
+  .cp-clock-action-col {
+    flex-direction: column;
+    gap: 5px;
+    flex-shrink: 0;
+    width: 112px;
+  }
+
+  .cp-btn-clock {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 6px;
+    font-size: 11px;
+    border-radius: 7px;
+    gap: 4px;
+    letter-spacing: 0.4px;
+  }
+
+  .cp-clock-controls {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .cp-period-group {
+    flex: 1.2;
+    min-width: 0;
+  }
+
+  .cp-lock-hint {
+    display: none;
+  }
+
+  .cp-period-pill {
+    min-width: 48px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .cp-period-row .cp-btn-sm {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+
+  .cp-set-clock-group {
+    flex: 0 0 112px;
+  }
+
+  .cp-set-clock-group .cp-input {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .cp-divider {
+    margin: 9px 0;
+  }
+
+  .cp-shot-clock {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .cp-shot-left {
+    align-items: flex-start;
+    min-width: 62px;
+  }
+
+  .cp-shot-time {
+    font-size: 28px;
+  }
+
+  .cp-shot-right {
+    flex: 1;
+    min-width: 0;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .cp-shot-btns {
+    width: 100%;
+    gap: 4px;
+  }
+
+  .cp-shot-btns > * {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cp-shot-btns .cp-btn {
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+
+  .cp-shot-manual-input {
+    padding: 5px 5px;
+    font-size: 11px;
+  }
+
+  /* Secondary Cards Below Fold on Mobile */
+  .cp-timeout-clock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .cp-timeout-clock .cp-shot-left {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .cp-timeout-clock .cp-shot-right {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .cp-timeout-actions {
+    flex-direction: row;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .cp-timeout-actions .cp-btn {
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+
+  .cp-game-settings-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 11px;
+  }
+
+  .cp-game-session-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cp-btn {
+    padding: 8px 10px;
+    font-size: 12px;
   }
 
   .cp-tabs {
