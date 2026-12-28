@@ -6,13 +6,75 @@
 
 ---
 
-## 🆕 What's New in v0.2.1
+## 🆕 What's New in v0.3.0
 
-- **Lightweight Desktop GUI Launcher (Tauri v2 + Rust + React)**: Launches directly into a clean native desktop window on **Windows (`x64`)** and **macOS (Apple Silicon)** — no terminal window popping up or closing silently.
-- **Embedded Rust HTTP & WebSocket Server**: Start, Stop, and Restart the server from the GUI with live status, connected-client count, configurable port (`5173` default), and clear port-in-use (`EADDRINUSE`) error banners.
-- **Live Cropped Scorebug Preview & LAN QR Code**: Monitor the live scorebug directly inside the launcher and scan the offline QR code from any phone or tablet on the same Wi-Fi to open the mobile Control Panel.
-- **Live Log Viewer, Quick Actions & System Tray**: Filter/search/copy/clear live server & game logs, open Control Panel or `Logs/`/`Data` folders in one click, and optionally minimize to the system tray while live.
-- **Mobile Web Dashboard & Reliability**: Stacked Away/Home team cards vertically on narrow phones (`<= 640px`) to prevent horizontal overflow.
+- **Single Authoritative Rust Engine**: Consolidated desktop and headless server onto one high-precision Rust clock/game engine (`scorebug-server` + Tauri app).
+- **Fouls, BONUS, Timeouts & Possession**: Team fouls with automatic `BONUS`, animated timeout bars with the final 2-minute rule cap, and live possession arrows.
+- **Full-Screen TV Scoreboard (`/?scoreboard=true`)**: Classic 1920×1080 arena/LED scoreboard with fouls, `T.O.L.`, BONUS, possession, logos, and sponsor slots.
+- **Experimental Stats Panel (`/?stats=true`)**: Interactive court shot/event logger and play-by-play feed with opt-in live scorebug sync (OFF by default).
+- **Edit Mode, 4-Tab Settings & Guided Periods**: Safer live edits, live cropped preview, `Appearance / Game / Timeouts / Controls` tabs, and guided period flow with optional unlock.
+
+---
+
+## 📸 Screenshots
+
+### Broadcast Overlay (`/?overlay=true`)
+![OBS Broadcast Overlay](docs/screenshots/overlay.png)
+
+### TV / Arena Scoreboard (`/?scoreboard=true`)
+![TV / Arena Scoreboard](docs/screenshots/tv-scoreboard.png)
+
+### Control Panel (Desktop & Mobile LAN)
+| Desktop | Mobile (`<= 640px`) |
+| :---: | :---: |
+| ![Control Panel Desktop](docs/screenshots/control-panel.png) | ![Control Panel Mobile](docs/screenshots/control-panel-mobile.png) |
+
+### Desktop Launcher, Settings & Stats Panel (Beta)
+| Desktop Launcher (Tauri v2) | Settings (4 Tabs + Live Preview) |
+| :---: | :---: |
+| ![Desktop Launcher](docs/screenshots/launcher.png) | ![Settings Modal](docs/screenshots/settings.png) |
+
+![Experimental Stats Panel](docs/screenshots/stats-panel.png)
+
+---
+
+## 🏗 Architecture
+
+```mermaid
+flowchart LR
+  subgraph Host["Single Authoritative Rust Engine (src-tauri)"]
+    ENG["game_engine.rs\nClock · Fouls · Timeouts · 2-Min Rule"]
+    SRV["http_server.rs\nAxum HTTP + /sync WebSocket"]
+    FS[("gameState.json\nLogs/Game_Log_*.txt")]
+    ENG <--> SRV
+    ENG --> FS
+  end
+
+  subgraph Clients["Real-Time Synchronized Views"]
+    CP["Control Panel\nDesktop / Mobile / Tablet"]
+    OV["OBS Overlay\n1920×1080 Transparent"]
+    TV["TV Scoreboard\n1920×1080 LED"]
+    ST["Stats Panel (Beta)\nSandbox / Opt-in Sync"]
+    LN["Desktop Launcher\nTauri v2 · QR · Logs"]
+  end
+
+  SRV <-->|WebSocket /sync| CP
+  SRV -->|State Push| OV
+  SRV -->|State Push| TV
+  SRV <-->|Opt-in Sync| ST
+  SRV <-->|Status & Preview| LN
+```
+
+```mermaid
+flowchart LR
+  P1["1ST / 2ND / 3RD / 4TH"] -->|"Clock hits 0:00"| END["End of Period / Halftime"]
+  END -->|"Start Next Period"| P1
+  P1 -->|"Final Reg 0:00 (Tied)"| OT["Overtime (OT)"]
+  OT -->|"End of OT (Tied)"| OT
+  P1 -->|"Final Reg 0:00 (Lead)"| FIN["FINAL / FINAL/OT"]
+  OT -->|"End of OT (Lead)"| FIN
+  FIN -.->|"Unlock Period Controls"| P1
+```
 
 ---
 

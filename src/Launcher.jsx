@@ -28,7 +28,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.2.1',
+    version: '0.3.0',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
