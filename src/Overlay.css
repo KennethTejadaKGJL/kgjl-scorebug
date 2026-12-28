@@ -80,6 +80,7 @@
   font-size: 58px;
   font-weight: 803;
   font-stretch: 126%;
+  font-variant-numeric: tabular-nums;
   height: 50px;
   justify-content: center;
   letter-spacing: -1px;
@@ -137,6 +138,7 @@
   font-size: 35px;
   font-weight: 744;
   font-stretch: 120%;
+  font-variant-numeric: tabular-nums;
   height: 32px;
   justify-content: center;
   letter-spacing: -0.50px;
@@ -146,8 +148,17 @@
   position: relative;
   text-align: center;
   transform: rotate(-90deg);
+  transition: color 0.15s ease;
   white-space: nowrap;
   width: 86px;
+}
+
+.SKBLScoreBug .shot-clock-text.is-warning {
+  color: #fb923c;
+}
+
+.SKBLScoreBug .shot-clock-text.is-expired {
+  color: #ef4444;
 }
 
 .SKBLScoreBug .SHOTCLOCK {
