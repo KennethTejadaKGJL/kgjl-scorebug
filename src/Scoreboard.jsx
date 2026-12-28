@@ -29,7 +29,8 @@ export default function Scoreboard() {
     const updateScale = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setScale(Math.min(rect.width / 1920, rect.height / 1080));
+        const next = Math.min(rect.width / 1920, rect.height / 1080);
+        setScale((prev) => (Math.abs(prev - next) > 0.001 ? next : prev));
       }
     };
 

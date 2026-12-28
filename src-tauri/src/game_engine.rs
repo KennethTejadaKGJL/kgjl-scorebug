@@ -517,6 +517,12 @@ impl GameEngine {
         }
     }
 
+    pub fn is_any_clock_running(&self) -> bool {
+        self.state.clock_running
+            || self.state.shot_clock_running
+            || self.state.timeout_clock_running
+    }
+
     pub fn add_log_entry(&mut self, event: impl Into<String>) -> Option<String> {
         if !self.state.is_game_active {
             return None;
@@ -1470,5 +1476,23 @@ mod tests {
         assert!(text.contains("Away Team: EAGLES (Score: 2, Fouls: 1"));
         assert!(text.contains("Home Team: TIGERS (Score: 3, Fouls: 0"));
         assert!(text.contains("FINAL SCORE: EAGLES 2 - 3 TIGERS"));
+    }
+
+    #[test]
+    fn test_is_any_clock_running_transitions() {
+        let mut engine = GameEngine::new(None);
+        assert!(!engine.is_any_clock_running());
+
+        engine.apply_patch(&json!({ "clockRunning": true }), 0.0, true);
+        assert!(engine.is_any_clock_running());
+
+        engine.apply_patch(&json!({ "clockRunning": false }), 100.0, true);
+        assert!(!engine.is_any_clock_running());
+
+        engine.apply_patch(&json!({ "timeoutClockRunning": true }), 200.0, true);
+        assert!(engine.is_any_clock_running());
+
+        engine.apply_patch(&json!({ "timeoutClockRunning": false }), 300.0, true);
+        assert!(!engine.is_any_clock_running());
     }
 }

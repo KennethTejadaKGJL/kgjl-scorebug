@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 're
 import QRCode from 'qrcode';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ScoreboardUI } from './Overlay';
+import { ScoreboardUI } from './components/ScoreboardUI';
 import { createDefaultGameState, mergeGameState } from './constants/defaultState';
 import mainLogoAsset from './assets/logo.png';
 import './Launcher.css';
@@ -16,6 +16,27 @@ const LOG_FILTERS = [
   { id: 'errors', label: 'Errors' },
 ];
 
+const LogStream = React.memo(function LogStream({ filteredLogs, logEndRef }) {
+  return (
+    <div className="ln-log-stream" role="log" aria-live="polite">
+      {filteredLogs.length === 0 ? (
+        <div className="ln-log-empty">No log entries matching the current filter.</div>
+      ) : (
+        filteredLogs.map((entry) => (
+          <div key={entry.id} className={`ln-log-line is-${entry.level.toLowerCase()}`}>
+            <span className="ln-log-time">{entry.timestamp}</span>
+            <span className={`ln-log-level is-${entry.level.toLowerCase()}`}>
+              {entry.level}
+            </span>
+            <span className="ln-log-msg">{entry.message}</span>
+          </div>
+        ))
+      )}
+      <div ref={logEndRef} />
+    </div>
+  );
+});
+
 export default function Launcher() {
   const isTauri = isTauriRuntime();
 
@@ -28,7 +49,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.3.0',
+    version: '0.3.1',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
@@ -58,7 +79,10 @@ export default function Launcher() {
     if (!el) return undefined;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        setPreviewScale(entry.contentRect.width / 682);
+        if (entry.contentRect.width > 0) {
+          const next = entry.contentRect.width / 682;
+          setPreviewScale((prev) => (Math.abs(prev - next) > 0.001 ? next : prev));
+        }
       }
     });
     observer.observe(el);
@@ -104,7 +128,12 @@ export default function Launcher() {
               setGameState(mergeGameState(createDefaultGameState(), e.payload));
             }
           });
-          const u4 = await listen('client-count', (e) => {
+          const u4 = await listen('game-patch', (e) => {
+            if (e.payload && typeof e.payload === 'object') {
+              setGameState((prev) => mergeGameState(prev, e.payload));
+            }
+          });
+          const u5 = await listen('client-count', (e) => {
             if (typeof e.payload === 'number') {
               setStatus((prev) => ({ ...prev, clientCount: e.payload }));
             }
@@ -115,8 +144,9 @@ export default function Launcher() {
             u2();
             u3();
             u4();
+            u5();
           } else {
-            unlisteners.push(u1, u2, u3, u4);
+            unlisteners.push(u1, u2, u3, u4, u5);
           }
         } catch (err) {
           console.error('Launcher bootstrap failed:', err);
@@ -334,7 +364,7 @@ export default function Launcher() {
               <h1 className="ln-title">KGJL Scorebug</h1>
               <span className="ln-version">v{status.version}</span>
             </div>
-            <p className="ln-subtitle">Desktop Broadcast Server &amp; Live Monitor</p>
+            <p className="ln-subtitle">Desktop Broadcast Server &amp; Live Monitor · by Kenneth Tejada</p>
           </div>
         </div>
 
@@ -584,22 +614,7 @@ export default function Launcher() {
             </div>
           </div>
 
-          <div className="ln-log-stream" role="log" aria-live="polite">
-            {filteredLogs.length === 0 ? (
-              <div className="ln-log-empty">No log entries matching the current filter.</div>
-            ) : (
-              filteredLogs.map((entry) => (
-                <div key={entry.id} className={`ln-log-line is-${entry.level.toLowerCase()}`}>
-                  <span className="ln-log-time">{entry.timestamp}</span>
-                  <span className={`ln-log-level is-${entry.level.toLowerCase()}`}>
-                    {entry.level}
-                  </span>
-                  <span className="ln-log-msg">{entry.message}</span>
-                </div>
-              ))
-            )}
-            <div ref={logEndRef} />
-          </div>
+          <LogStream filteredLogs={filteredLogs} logEndRef={logEndRef} />
         </section>
       </main>
     </div>

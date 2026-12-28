@@ -14,7 +14,7 @@ const TABS = [
   { id: 'controls', label: 'Controls' },
 ];
 
-export default function SettingsModal({
+const SettingsModal = React.memo(function SettingsModal({
   open,
   onClose,
   gameState,
@@ -114,9 +114,11 @@ export default function SettingsModal({
       aria-labelledby="settings-modal-title"
       onClose={handleClose}
     >
-      <div className="cp-modal-header cp-modal-header-tabbed">
-        <div className="cp-modal-header-row">
-          <h1 id="settings-modal-title">Settings</h1>
+      {open && (
+        <>
+          <div className="cp-modal-header cp-modal-header-tabbed">
+            <div className="cp-modal-header-row">
+              <h1 id="settings-modal-title">Settings</h1>
           <button
             type="button"
             className="cp-modal-close"
@@ -654,6 +656,10 @@ export default function SettingsModal({
           </div>
         )}
       </div>
+        </>
+      )}
     </dialog>
   );
-}
+});
+
+export default SettingsModal;

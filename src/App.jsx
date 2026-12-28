@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import Overlay from './Overlay';
-import ControlPanel from './ControlPanel';
-import Launcher from './Launcher';
-import Scoreboard from './Scoreboard';
-import StatsPanel from './StatsPanel';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
+
+const Overlay = lazy(() => import('./Overlay'));
+const ControlPanel = lazy(() => import('./ControlPanel'));
+const Launcher = lazy(() => import('./Launcher'));
+const Scoreboard = lazy(() => import('./Scoreboard'));
+const StatsPanel = lazy(() => import('./StatsPanel'));
 
 const PAGE_TITLES = {
   overlay: 'KGJL Scorebug — Overlay',
@@ -53,19 +54,35 @@ function App() {
   }, [mode]);
 
   if (mode === 'overlay') {
-    return <Overlay />;
+    return (
+      <Suspense fallback={null}>
+        <Overlay />
+      </Suspense>
+    );
   }
 
   if (mode === 'scoreboard') {
-    return <Scoreboard />;
+    return (
+      <Suspense fallback={null}>
+        <Scoreboard />
+      </Suspense>
+    );
   }
 
   if (mode === 'stats') {
-    return <StatsPanel />;
+    return (
+      <Suspense fallback={null}>
+        <StatsPanel />
+      </Suspense>
+    );
   }
 
   if (mode === 'launcher') {
-    return <Launcher />;
+    return (
+      <Suspense fallback={null}>
+        <Launcher />
+      </Suspense>
+    );
   }
 
   const portSuffix = window.location.port ? `:${window.location.port}` : '';
@@ -103,7 +120,9 @@ function App() {
         </button>
         <span className="cp-topbar-hint">— Capture as 1920×1080 Browser Source in OBS</span>
       </div>
-      <ControlPanel localIp={localIp} />
+      <Suspense fallback={null}>
+        <ControlPanel localIp={localIp} />
+      </Suspense>
     </div>
   );
 }

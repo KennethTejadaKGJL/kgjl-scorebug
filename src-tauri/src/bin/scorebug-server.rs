@@ -13,6 +13,8 @@ impl ServerCallbacks for ConsoleCallbacks {
 
     fn on_state_changed(&self, _state: &GameState) {}
 
+    fn on_state_patch(&self, _patch: &serde_json::Value) {}
+
     fn on_clients_changed(&self, _count: usize) {}
 }
 

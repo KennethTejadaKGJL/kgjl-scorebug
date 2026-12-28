@@ -1,8 +1,8 @@
 [package]
 name = "kgjl-scorebug"
-version = "0.3.0"
+version = "0.3.1"
 description = "KGJL Scorebug — Live Basketball Broadcast Scorebug & Server"
-authors = ["KennethTejadaKGJL"]
+authors = ["Kenneth Tejada"]
 edition = "2021"
 default-run = "kgjl-scorebug"
 
@@ -18,10 +18,17 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "signal"] }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 rust-embed = "8"
 mime_guess = "2"
 local-ip-address = "0.6"
 chrono = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

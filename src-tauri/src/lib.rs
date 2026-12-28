@@ -173,6 +173,10 @@ impl AppManager {
         let existing = self.running.lock().await.take();
         if let Some(srv) = existing {
             let port = srv.port;
+            let final_state = srv.current_state().await;
+            if let Ok(mut latest) = self.latest_state.lock() {
+                *latest = final_state;
+            }
             srv.stop().await;
             self.push_log("WARN", &format!("Server on port {port} stopped."));
         }
@@ -203,6 +207,10 @@ impl ServerCallbacks for AppManager {
         let _ = self.app.emit("game-state", state);
     }
 
+    fn on_state_patch(&self, patch: &serde_json::Value) {
+        let _ = self.app.emit("game-patch", patch);
+    }
+
     fn on_clients_changed(&self, count: usize) {
         self.client_count.store(count, Ordering::Relaxed);
         let _ = self.app.emit("client-count", count);
@@ -215,7 +223,12 @@ async fn get_server_status(manager: State<'_, Arc<AppManager>>) -> Result<Server
 }
 
 #[tauri::command]
-fn get_game_state(manager: State<'_, Arc<AppManager>>) -> Result<GameState, String> {
+async fn get_game_state(manager: State<'_, Arc<AppManager>>) -> Result<GameState, String> {
+    let guard = manager.running.lock().await;
+    if let Some(srv) = guard.as_ref() {
+        return Ok(srv.current_state().await);
+    }
+    drop(guard);
     manager
         .latest_state
         .lock()

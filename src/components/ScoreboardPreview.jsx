@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { ScoreboardUI } from '../Overlay';
+import { ScoreboardUI } from './ScoreboardUI';
 
-export default function ScoreboardPreview({ gameState, className = '' }) {
+const ScoreboardPreview = React.memo(function ScoreboardPreview({ gameState, className = '' }) {
   const previewRef = useRef(null);
   const [previewScale, setPreviewScale] = useState(0.5);
 
@@ -12,7 +12,8 @@ export default function ScoreboardPreview({ gameState, className = '' }) {
       for (const entry of entries) {
         if (entry.contentRect.width > 0) {
           // Cropped scorebug is exactly 682px wide on the 1920x1080 canvas
-          setPreviewScale(entry.contentRect.width / 682);
+          const next = entry.contentRect.width / 682;
+          setPreviewScale((prev) => (Math.abs(prev - next) > 0.001 ? next : prev));
         }
       }
     });
@@ -29,4 +30,6 @@ export default function ScoreboardPreview({ gameState, className = '' }) {
       </div>
     </div>
   );
-}
+});
+
+export default ScoreboardPreview;

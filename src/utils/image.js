@@ -24,7 +24,10 @@ export const compressLogoFile = (file, maxSize = 256) =>
         ctx.clearRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
 
-        const dataUrl = canvas.toDataURL('image/png');
+        const webpUrl = canvas.toDataURL('image/webp', 0.88);
+        const dataUrl = webpUrl.startsWith('data:image/webp')
+          ? webpUrl
+          : canvas.toDataURL('image/png');
         resolve(dataUrl);
       } catch (err) {
         reject(err);

@@ -6,13 +6,12 @@
 
 ---
 
-## 🆕 What's New in v0.3.0
+## 🆕 What's New in v0.3.1
 
-- **Single Authoritative Rust Engine**: Consolidated desktop and headless server onto one high-precision Rust clock/game engine (`scorebug-server` + Tauri app).
-- **Fouls, BONUS, Timeouts & Possession**: Team fouls with automatic `BONUS`, animated timeout bars with the final 2-minute rule cap, and live possession arrows.
-- **Full-Screen TV Scoreboard (`/?scoreboard=true`)**: Classic 1920×1080 arena/LED scoreboard with fouls, `T.O.L.`, BONUS, possession, logos, and sponsor slots.
-- **Experimental Stats Panel (`/?stats=true`)**: Interactive court shot/event logger and play-by-play feed with opt-in live scorebug sync (OFF by default).
-- **Edit Mode, 4-Tab Settings & Guided Periods**: Safer live edits, live cropped preview, `Appearance / Game / Timeouts / Controls` tabs, and guided period flow with optional unlock.
+- **57% Smaller Embedded Web Bundle (`6.0 MB → 2.6 MB`)**: Kept full Google Sans Flex variable axes (`wght`, `wdth`, `opsz`, `slnt`, `GRAD`, `ROND`) for Latin + Latin-Ext while dropping unused non-Latin scripts, optimized the default logo (`-80%` size / `~42×` less RAM), and switched uploaded logos to WebP with PNG fallback.
+- **Lazy Per-View Code Splitting & Memoized Rendering**: Each view loads its own chunk (`/?overlay=true` now loads ~17 KB JS instead of 306 KB), closed `SettingsModal` unmounts its body, `ScoreboardUI` & Launcher `LogStream` are memoized, and possession arrows use crisp inline SVGs.
+- **Zero-Idle-CPU Rust Tick Loop & Patch-Based IPC**: Parks the tick loop completely while clocks are stopped, emits tiny ~200B `"game-patch"` events to the desktop launcher instead of full state clones, offloads compact JSON persistence to a background task, and adds `Cache-Control` + `Arc<str>` WebSocket fan-out.
+- **Smaller Release Binaries & Developer Attribution**: Tuned `[profile.release]` (`opt-level = "s"`, LTO, stripped symbols) with minimal `tokio` features, and embedded **Kenneth Tejada** as developer/publisher across app metadata and the desktop Launcher.
 
 ---
 
