@@ -6,12 +6,12 @@
 
 ---
 
-## 🆕 What's New in v0.3.1
+## 🆕 What's New in v0.3.2
 
-- **57% Smaller Embedded Web Bundle (`6.0 MB → 2.6 MB`)**: Kept full Google Sans Flex variable axes (`wght`, `wdth`, `opsz`, `slnt`, `GRAD`, `ROND`) for Latin + Latin-Ext while dropping unused non-Latin scripts, optimized the default logo (`-80%` size / `~42×` less RAM), and switched uploaded logos to WebP with PNG fallback.
-- **Lazy Per-View Code Splitting & Memoized Rendering**: Each view loads its own chunk (`/?overlay=true` now loads ~17 KB JS instead of 306 KB), closed `SettingsModal` unmounts its body, `ScoreboardUI` & Launcher `LogStream` are memoized, and possession arrows use crisp inline SVGs.
-- **Zero-Idle-CPU Rust Tick Loop & Patch-Based IPC**: Parks the tick loop completely while clocks are stopped, emits tiny ~200B `"game-patch"` events to the desktop launcher instead of full state clones, offloads compact JSON persistence to a background task, and adds `Cache-Control` + `Arc<str>` WebSocket fan-out.
-- **Smaller Release Binaries & Developer Attribution**: Tuned `[profile.release]` (`opt-level = "s"`, LTO, stripped symbols) with minimal `tokio` features, and embedded **Kenneth Tejada** as developer/publisher across app metadata and the desktop Launcher.
+- **Native 4K (`3840×2160`) OBS Overlay**: Promoted `/?overlay=true` from `0.5×` downscaled 1080p to crisp native 1:1 4K (16:9) with zero layout change, automatic fitting on smaller viewports, and `512px` supersampled custom logo uploads.
+- **Broadcast Desk Wide-Screen Control Panel**: Expanded desktop/tablet/foldable workspaces up to `1440px` using a 2-column CSS Grid + `@container` queries — fitting Live Preview, Away/Home Scores, Fouls, Timeouts, Possession, Game Clock, and Shot Clock together without scrolling.
+- **Merged Sticky Preview & Compact Mobile Deck (`<= 640px`)**: Pinned the live scorebug preview directly beneath the mobile header so it stays visible while scrolling, and placed compact Away/Home cards side-by-side so Game & Shot Clocks stay accessible above the fold.
+- **Developer & AI Workflow Docs**: Added on-demand `docs/ai/` context references and automated `CHANGELOG.md` commit tracking.
 
 ---
 
@@ -51,7 +51,7 @@ flowchart LR
 
   subgraph Clients["Real-Time Synchronized Views"]
     CP["Control Panel\nDesktop / Mobile / Tablet"]
-    OV["OBS Overlay\n1920×1080 Transparent"]
+    OV["OBS Overlay\n3840×2160 (4K) Transparent"]
     TV["TV Scoreboard\n1920×1080 LED"]
     ST["Stats Panel (Beta)\nSandbox / Opt-in Sync"]
     LN["Desktop Launcher\nTauri v2 · QR · Logs"]
@@ -79,7 +79,7 @@ flowchart LR
 
 ## ✨ Features
 
-- **1920×1080 Broadcast Overlay (`/?overlay=true`)**: Clean, transparent OBS Browser Source with:
+- **3840×2160 (4K) Broadcast Overlay (`/?overlay=true`)**: Native 4K 16:9 transparent OBS Browser Source (auto-fits smaller viewports cleanly) with:
   - Smooth score flip animations, dynamic team-name fitting, tabular numerals, customizable 4-slot team colors, and a bottom ticker banner
   - **Team Fouls & Automatic `BONUS` Indicator** with configurable foul threshold (default `4` FIBA)
   - **Animated Timeout Bars** with 4-second blink animation when used, dynamic slot sizing, half/OT resets, and automatic 4th-quarter / final-regulation 2-Minute Rule cap
@@ -93,7 +93,7 @@ flowchart LR
   - Configurable period formats (`4 Quarters`, `2 Halves`, `1 Period`), default period duration, and full/short shot clock (`24s` / `14s`)
   - Configurable overlay shot-clock tenths display: **Under 10.0s** (default), **Under 5.0s** (FIBA/NBA), or **Full Shot Clock Duration**
   - Automatic shot-clock warning/expired color alerts (`≤ 5.0s` amber, `0.0` red)
-- **Resilient Real-Time Sync & Mobile/Tablet LAN Control**: WebSocket synchronization with exponential-backoff reconnection, heartbeat monitoring, wake/online re-sync, responsive mobile layout, and touch-friendly color pickers.
+- **Resilient Real-Time Sync & Adaptive Broadcast Desk UI**: WebSocket synchronization with exponential-backoff reconnection, heartbeat monitoring, wake/online re-sync, wide-screen 2-column desktop/tablet/foldable workspace (`1440px` max-width) for zero-scroll live operation, and a compact mobile layout (`<= 640px`) featuring a merged sticky header + live scorebug preview and side-by-side score cards so clocks stay visible without scrolling.
 - **Operator Guardrails**:
   - **Edit Mode (`✏ Edit ON / OFF`)** protects manual score/clock/name typing from accidental live taps
   - **Guided Period Lifecycle** (`End of 1ST` / `Halftime` / `End of Reg` / `FINAL` → `Start Next Period`), plus an **Unlock Period Controls** option in Settings for manual period jumps and `Undo Final / Resume`
@@ -111,7 +111,7 @@ flowchart LR
 2. Launch **KGJL Scorebug** — the desktop GUI starts the embedded Rust scorebug server automatically (default port `5173`).
 3. From the launcher window:
    - Click **Open Control Panel** (or scan the **LAN QR Code** from a phone or tablet on the same Wi-Fi).
-   - Click **Copy OBS URL** and add a **Browser Source** in OBS pointing to `http://localhost:5173/?overlay=true` at resolution **1920 × 1080**.
+   - Click **Copy OBS URL** and add a **Browser Source** in OBS pointing to `http://localhost:5173/?overlay=true` at resolution **3840 × 2160** (4K, 16:9).
    - Optionally open **TV Scoreboard** (`/?scoreboard=true`) on an external monitor/projector or **Stats Panel (Beta)** (`/?stats=true`).
 
 ---
@@ -204,13 +204,14 @@ kgjl-scorebug/
 ├── src/
 │   ├── App.jsx                 # Mode router (Control Panel, Overlay, TV Scoreboard, Stats, Launcher)
 │   ├── ControlPanel.jsx        # Operator control panel UI, Edit Mode & keyboard shortcuts
-│   ├── Overlay.jsx             # 1920x1080 OBS overlay with fouls, timeouts, possession & animations
+│   ├── Overlay.jsx             # 3840x2160 (4K) OBS overlay viewport with auto-fit
 │   ├── Scoreboard.jsx          # 1920x1080 full-screen TV/arena LED scoreboard
 │   ├── StatsPanel.jsx          # Experimental court-based stats logger & play-by-play
 │   ├── Launcher.jsx            # Desktop GUI server launcher, QR code & live log monitor
 │   ├── components/
 │   │   ├── ColorPicker.jsx     # Pointer-event HSV color picker
-│   │   ├── ScoreboardPreview.jsx # Responsive cropped live scorebug preview
+│   │   ├── ScoreboardUI.jsx    # Memoized native 4K scorebug with fouls, timeouts & possession
+│   │   ├── ScoreboardPreview.jsx # Responsive cropped live scorebug preview (1364px 4K crop)
 │   │   ├── SettingsModal.jsx   # 4-tab native <dialog> settings modal
 │   │   └── ConfirmDialog.jsx   # Native <dialog> confirmation prompt
 │   ├── hooks/

@@ -118,7 +118,7 @@ function App() {
         <button type="button" className="cp-topbar-copy" onClick={handleCopyObsUrl}>
           {copied ? '✓ COPIED OBS URL' : '⎘ COPY OBS URL'}
         </button>
-        <span className="cp-topbar-hint">— Capture as 1920×1080 Browser Source in OBS</span>
+        <span className="cp-topbar-hint">— Capture as 3840×2160 (4K) Browser Source in OBS</span>
       </div>
       <Suspense fallback={null}>
         <ControlPanel localIp={localIp} />

@@ -16,7 +16,7 @@ Before grepping or reading multiple source files, read only the relevant doc bel
   - `kgjl-scorebug-v<version>-macos-arm64.dmg` (macOS Apple Silicon DMG)
 - **Do not** add or build Intel macOS (`macos-x64`) targets in `package.json`, `src-tauri/`, `.github/workflows/release.yml`, or release assets.
 - **Web dashboard**: Always maintain full **mobile and tablet device support** (responsive layouts, touch/pointer event support, and LAN multi-device usability) across the Control Panel web dashboard.
-- **OBS Overlay**: Maintain clean 1920×1080 transparent browser-source rendering at `/?overlay=true`.
+- **OBS Overlay**: Maintain clean 3840×2160 (4K, 16:9) transparent browser-source rendering at `/?overlay=true` (auto-fitting smaller preview viewports).
 
 ## Release & README Hygiene
 - **Update README on every version release (strict)**: Before committing and publishing any new version, update `README.md` with any relevant changes and include a **short, concise** What's New section (`## 🆕 What's New in v<version>`) directly under the main description that matches (or closely mirrors) the GitHub Releases page notes.

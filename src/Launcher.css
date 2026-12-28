@@ -238,7 +238,7 @@ body.launcher-mode {
   margin: 0 auto;
   position: relative;
   overflow: hidden;
-  aspect-ratio: 682 / 182;
+  aspect-ratio: 1364 / 364;
   border-radius: 8px;
   background:
     radial-gradient(circle at 50% 60%, rgba(99, 130, 255, 0.08), transparent 70%),
@@ -246,8 +246,8 @@ body.launcher-mode {
 }
 
 .ln-preview-stage {
-  width: 682px;
-  height: 182px;
+  width: 1364px;
+  height: 364px;
   position: absolute;
   top: 0;
   left: 0;
@@ -256,10 +256,10 @@ body.launcher-mode {
 
 .ln-preview-canvas {
   position: absolute;
-  top: -874px;
-  left: -619px;
-  width: 1920px;
-  height: 1080px;
+  top: -1748px;
+  left: -1238px;
+  width: 3840px;
+  height: 2160px;
 }
 
 /* Main 2-column Grid */
