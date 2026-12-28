@@ -1,0 +1,516 @@
+use crate::game_engine::{GameEngine, GameState};
+use axum::{
+    extract::{
+        ws::{Message, WebSocket, WebSocketUpgrade},
+        State,
+    },
+    http::{header, StatusCode, Uri},
+    response::{IntoResponse, Response},
+    routing::get,
+    Json, Router,
+};
+use chrono::Local;
+use futures_util::{SinkExt, StreamExt};
+use rust_embed::RustEmbed;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+use tokio::{
+    net::TcpListener,
+    sync::{broadcast, watch, Mutex},
+};
+
+#[derive(RustEmbed)]
+#[folder = "../dist"]
+struct DistAssets;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerLogEvent {
+    pub id: u64,
+    pub timestamp: String,
+    pub level: String,
+    pub message: String,
+}
+
+pub trait ServerCallbacks: Send + Sync + 'static {
+    fn on_log(&self, level: &str, message: &str);
+    fn on_state_changed(&self, state: &GameState);
+    fn on_clients_changed(&self, count: usize);
+}
+
+struct SharedState {
+    engine: Mutex<GameEngine>,
+    broadcast_tx: broadcast::Sender<(Option<u64>, String)>,
+    local_ip: String,
+    data_dir: PathBuf,
+    logs_dir: PathBuf,
+    state_file: PathBuf,
+    state_tmp_file: PathBuf,
+    client_count: AtomicUsize,
+    next_client_id: AtomicU64,
+    start_instant: Instant,
+    last_save: Mutex<Instant>,
+    callbacks: Arc<dyn ServerCallbacks>,
+}
+
+impl SharedState {
+    fn now_ms(&self) -> f64 {
+        self.start_instant.elapsed().as_secs_f64() * 1000.0
+    }
+
+    async fn persist_state_now(&self, state: &GameState) {
+        if !state.is_game_active {
+            return;
+        }
+        if let Err(e) = tokio::fs::create_dir_all(&self.data_dir).await {
+            self.callbacks
+                .on_log("ERROR", &format!("Failed to create data directory: {e}"));
+            return;
+        }
+        match serde_json::to_string_pretty(state) {
+            Ok(serialized) => {
+                if let Err(e) = tokio::fs::write(&self.state_tmp_file, serialized).await {
+                    self.callbacks
+                        .on_log("ERROR", &format!("Failed writing temp gameState: {e}"));
+                    return;
+                }
+                if let Err(e) = tokio::fs::rename(&self.state_tmp_file, &self.state_file).await {
+                    self.callbacks
+                        .on_log("ERROR", &format!("Failed renaming gameState.json: {e}"));
+                    return;
+                }
+                *self.last_save.lock().await = Instant::now();
+            }
+            Err(e) => {
+                self.callbacks
+                    .on_log("ERROR", &format!("Failed serializing game state: {e}"));
+            }
+        }
+    }
+
+    async fn maybe_persist_state(&self, state: &GameState, force: bool) {
+        if !state.is_game_active {
+            return;
+        }
+        let elapsed = self.last_save.lock().await.elapsed();
+        if force || elapsed >= Duration::from_secs(2) {
+            self.persist_state_now(state).await;
+        }
+    }
+
+    async fn write_session_log(&self, log_text: String) {
+        if let Err(e) = tokio::fs::create_dir_all(&self.logs_dir).await {
+            self.callbacks
+                .on_log("ERROR", &format!("Failed to create Logs directory: {e}"));
+            return;
+        }
+        let stamp = Local::now().format("%Y-%m-%dT%H-%M-%S").to_string();
+        let file_path = self.logs_dir.join(format!("Game_Log_{stamp}.txt"));
+        match tokio::fs::write(&file_path, log_text).await {
+            Ok(_) => {
+                self.callbacks.on_log(
+                    "INFO",
+                    &format!("Session log saved to {}", file_path.display()),
+                );
+            }
+            Err(e) => {
+                self.callbacks
+                    .on_log("ERROR", &format!("Failed to write session log: {e}"));
+            }
+        }
+    }
+}
+
+pub struct RunningServer {
+    pub port: u16,
+    pub local_ip: String,
+    shutdown_tx: watch::Sender<bool>,
+    shared: Arc<SharedState>,
+    server_task: tokio::task::JoinHandle<()>,
+    tick_task: tokio::task::JoinHandle<()>,
+}
+
+impl RunningServer {
+    pub async fn stop(self) {
+        let _ = self.shutdown_tx.send(true);
+        let state_snapshot = {
+            let guard = self.shared.engine.lock().await;
+            guard.state.clone()
+        };
+        self.shared.persist_state_now(&state_snapshot).await;
+        let _ = self.tick_task.await;
+        let _ = self.server_task.await;
+        self.shared.callbacks.on_clients_changed(0);
+    }
+
+    pub async fn current_state(&self) -> GameState {
+        self.shared.engine.lock().await.state.clone()
+    }
+
+    pub fn client_count(&self) -> usize {
+        self.shared.client_count.load(Ordering::Relaxed)
+    }
+}
+
+pub fn detect_local_ip() -> String {
+    local_ip_address::local_ip()
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|_| "localhost".to_string())
+}
+
+pub fn load_saved_state(data_dir: &Path) -> Option<Value> {
+    let state_file = data_dir.join("gameState.json");
+    if !state_file.exists() {
+        return None;
+    }
+    let content = std::fs::read_to_string(&state_file).ok()?;
+    serde_json::from_str(&content).ok()
+}
+
+pub async fn start_http_server(
+    port: u16,
+    data_dir: PathBuf,
+    callbacks: Arc<dyn ServerCallbacks>,
+) -> Result<RunningServer, String> {
+    let addr = format!("0.0.0.0:{port}");
+    let listener = TcpListener::bind(&addr).await.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AddrInUse {
+            format!(
+                "Port {port} is already in use by another application. Choose another port or stop the conflicting process."
+            )
+        } else {
+            format!("Failed to bind port {port}: {e}")
+        }
+    })?;
+
+    let local_ip = detect_local_ip();
+    let initial = load_saved_state(&data_dir);
+    if initial.is_some() {
+        callbacks.on_log(
+            "INFO",
+            &format!(
+                "Loaded saved game state from {}",
+                data_dir.join("gameState.json").display()
+            ),
+        );
+    }
+
+    let engine = GameEngine::new(initial);
+    let initial_snapshot = engine.state.clone();
+    let (broadcast_tx, _) = broadcast::channel::<(Option<u64>, String)>(256);
+
+    let shared = Arc::new(SharedState {
+        engine: Mutex::new(engine),
+        broadcast_tx,
+        local_ip: local_ip.clone(),
+        logs_dir: data_dir.join("Logs"),
+        state_file: data_dir.join("gameState.json"),
+        state_tmp_file: data_dir.join("gameState.json.tmp"),
+        data_dir,
+        client_count: AtomicUsize::new(0),
+        next_client_id: AtomicU64::new(1),
+        start_instant: Instant::now(),
+        last_save: Mutex::new(Instant::now() - Duration::from_secs(10)),
+        callbacks: callbacks.clone(),
+    });
+
+    callbacks.on_state_changed(&initial_snapshot);
+    callbacks.on_clients_changed(0);
+
+    let app = Router::new()
+        .route("/api/ip", get(api_ip))
+        .route("/api/health", get(api_health))
+        .route("/sync", get(ws_handler))
+        .fallback(get(static_handler))
+        .with_state(shared.clone());
+
+    let (shutdown_tx, mut shutdown_rx_server) = watch::channel(false);
+    let mut shutdown_rx_tick = shutdown_tx.subscribe();
+
+    let tick_shared = shared.clone();
+    let tick_task = tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(50));
+        loop {
+            tokio::select! {
+                _ = interval.tick() => {
+                    let now_ms = tick_shared.now_ms();
+                    let (result, snapshot) = {
+                        let mut engine = tick_shared.engine.lock().await;
+                        let r = engine.tick(now_ms);
+                        let s = if r.should_broadcast || r.force_save {
+                            Some(engine.state.clone())
+                        } else {
+                            None
+                        };
+                        (r, s)
+                    };
+
+                    if !result.changed {
+                        continue;
+                    }
+
+                    for ev in &result.logged_events {
+                        tick_shared.callbacks.on_log("GAME", ev);
+                    }
+
+                    if let Some(ref snap) = snapshot {
+                        if result.force_save {
+                            tick_shared.maybe_persist_state(snap, true).await;
+                        } else {
+                            let elapsed = tick_shared.last_save.lock().await.elapsed();
+                            if elapsed >= Duration::from_secs(10) {
+                                tick_shared.maybe_persist_state(snap, false).await;
+                            }
+                        }
+                        if result.should_broadcast {
+                            tick_shared.callbacks.on_state_changed(snap);
+                        }
+                    }
+
+                    if result.should_broadcast {
+                        if let Some(payload) = result.sync_payload {
+                            if let Ok(text) = serde_json::to_string(&payload) {
+                                let _ = tick_shared.broadcast_tx.send((None, text));
+                            }
+                        }
+                    }
+                }
+                _ = shutdown_rx_tick.changed() => {
+                    if *shutdown_rx_tick.borrow() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
+    let server_task = tokio::spawn(async move {
+        let server = axum::serve(listener, app).with_graceful_shutdown(async move {
+            let _ = shutdown_rx_server.changed().await;
+        });
+        let _ = server.await;
+    });
+
+    callbacks.on_log(
+        "INFO",
+        &format!("Server listening on http://localhost:{port}/ (LAN: http://{local_ip}:{port}/)"),
+    );
+
+    Ok(RunningServer {
+        port,
+        local_ip,
+        shutdown_tx,
+        shared,
+        server_task,
+        tick_task,
+    })
+}
+
+async fn api_ip(State(state): State<Arc<SharedState>>) -> Json<Value> {
+    Json(json!({ "ip": state.local_ip }))
+}
+
+async fn api_health(State(state): State<Arc<SharedState>>) -> Json<Value> {
+    let is_game_active = state.engine.lock().await.state.is_game_active;
+    let clients = state.client_count.load(Ordering::Relaxed);
+    Json(json!({
+        "status": "ok",
+        "isGameActive": is_game_active,
+        "clients": clients
+    }))
+}
+
+async fn static_handler(uri: Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    let requested = if path.is_empty() { "index.html" } else { path };
+
+    let asset = DistAssets::get(requested).or_else(|| DistAssets::get("index.html"));
+    match asset {
+        Some(content) => {
+            let mime_path = if DistAssets::get(requested).is_some() {
+                requested
+            } else {
+                "index.html"
+            };
+            let mime = mime_guess::from_path(mime_path).first_or_octet_stream();
+            ([(header::CONTENT_TYPE, mime.as_ref())], content.data).into_response()
+        }
+        None => (
+            StatusCode::NOT_FOUND,
+            "Frontend build not found. Run `npm run build` first.",
+        )
+            .into_response(),
+    }
+}
+
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<SharedState>>,
+) -> impl IntoResponse {
+    ws.max_message_size(2 * 1024 * 1024)
+        .on_upgrade(move |socket| handle_socket(socket, state))
+}
+
+async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
+    let client_id = state.next_client_id.fetch_add(1, Ordering::Relaxed);
+    let count = state.client_count.fetch_add(1, Ordering::Relaxed) + 1;
+    state.callbacks.on_clients_changed(count);
+    state
+        .callbacks
+        .on_log("INFO", &format!("Client connected (active clients: {count})"));
+
+    let (mut sender, mut receiver) = socket.split();
+    let mut rx = state.broadcast_tx.subscribe();
+    let (direct_tx, mut direct_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+
+    let write_task = tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                Some(direct_msg) = direct_rx.recv() => {
+                    if sender.send(Message::Text(direct_msg.into())).await.is_err() {
+                        break;
+                    }
+                }
+                result = rx.recv() => {
+                    match result {
+                        Ok((origin_id, msg)) => {
+                            if origin_id == Some(client_id) {
+                                continue;
+                            }
+                            if sender.send(Message::Text(msg.into())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            }
+        }
+    });
+
+    while let Some(Ok(msg)) = receiver.next().await {
+        let text = match msg {
+            Message::Text(t) => t.to_string(),
+            Message::Close(_) => break,
+            _ => continue,
+        };
+
+        let Ok(data) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+
+        let msg_type = data.get("type").and_then(|v| v.as_str());
+
+        if msg_type == Some("REQUEST_STATE") {
+            let snapshot = state.engine.lock().await.state.clone();
+            if let Ok(payload) = serde_json::to_string(&json!({
+                "type": "LOAD_STATE",
+                "state": snapshot
+            })) {
+                let _ = direct_tx.send(payload);
+            }
+            continue;
+        }
+
+        if msg_type == Some("SAVE_STATE") {
+            let now_ms = state.now_ms();
+            let (snapshot, events) = {
+                let mut engine = state.engine.lock().await;
+                let events = engine.start_game(data.get("state"), now_ms);
+                (engine.state.clone(), events)
+            };
+            for ev in events {
+                state.callbacks.on_log("GAME", &ev);
+            }
+            state.persist_state_now(&snapshot).await;
+            state.callbacks.on_state_changed(&snapshot);
+            state
+                .callbacks
+                .on_log("INFO", "Game started and state saved.");
+            if let Ok(payload) = serde_json::to_string(&json!({
+                "type": "LOAD_STATE",
+                "state": snapshot
+            })) {
+                let _ = state.broadcast_tx.send((None, payload));
+            }
+            continue;
+        }
+
+        if msg_type == Some("RESET_STATE") {
+            let (snapshot, log_text, events) = {
+                let mut engine = state.engine.lock().await;
+                engine.reset_game()
+            };
+            for ev in events {
+                state.callbacks.on_log("GAME", &ev);
+            }
+            if let Some(text) = log_text {
+                state.write_session_log(text).await;
+            }
+            let _ = tokio::fs::remove_file(&state.state_file).await;
+            let _ = tokio::fs::remove_file(&state.state_tmp_file).await;
+            state.callbacks.on_state_changed(&snapshot);
+            state
+                .callbacks
+                .on_log("INFO", "Game ended and scoreboard reset.");
+            if let Ok(payload) = serde_json::to_string(&json!({
+                "type": "RESET_STATE",
+                "state": snapshot
+            })) {
+                let _ = state.broadcast_tx.send((None, payload));
+            }
+            continue;
+        }
+
+        // Partial state patch
+        let now_ms = state.now_ms();
+        let (result, snapshot) = {
+            let mut engine = state.engine.lock().await;
+            let res = engine.apply_patch(&data, now_ms, false);
+            let snap = if res.changed {
+                Some(engine.state.clone())
+            } else {
+                None
+            };
+            (res, snap)
+        };
+
+        if !result.changed {
+            continue;
+        }
+
+        for ev in result.logged_events {
+            state.callbacks.on_log("GAME", &ev);
+        }
+
+        if let Some(snap) = snapshot {
+            if snap.is_game_active {
+                state.maybe_persist_state(&snap, result.force_save).await;
+            }
+            state.callbacks.on_state_changed(&snap);
+        }
+
+        if let Some(patch_val) = result.broadcast_patch {
+            if let Ok(payload) = serde_json::to_string(&patch_val) {
+                let _ = state.broadcast_tx.send((Some(client_id), payload));
+            }
+        }
+    }
+
+    write_task.abort();
+    let remaining = state.client_count.fetch_sub(1, Ordering::Relaxed).saturating_sub(1);
+    state.callbacks.on_clients_changed(remaining);
+    state.callbacks.on_log(
+        "INFO",
+        &format!("Client disconnected (active clients: {remaining})"),
+    );
+}

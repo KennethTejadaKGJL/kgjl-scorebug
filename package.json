@@ -1,7 +1,7 @@
 {
   "name": "kgjl-scorebug",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "bin": "server.cjs",
   "scripts": {
@@ -12,6 +12,9 @@
     "lint": "eslint .",
     "test": "node --test tests/**/*.test.mjs",
     "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "build-exe": "vite build && pkg . --no-bytecode --public --out-path release"
   },
   "pkg": {
@@ -25,13 +28,16 @@
   },
   "dependencies": {
     "@fontsource-variable/google-sans-flex": "^5.2.1",
+    "@tauri-apps/api": "^2.13.0",
     "express": "^4.19.2",
+    "qrcode": "^1.5.4",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "ws": "^8.19.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.0",

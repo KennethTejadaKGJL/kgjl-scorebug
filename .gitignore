@@ -17,6 +17,7 @@ node_modules
 dist
 dist-ssr
 release
+src-tauri/target
 *.local
 *.exe
 scorebug-macos-*

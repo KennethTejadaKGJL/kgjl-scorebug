@@ -22,19 +22,25 @@
   - Toggleable keyboard shortcuts
 - **Branding & Logos**: Customize 4 color slots per team and upload team/center logos (automatically resized and compressed client-side) with one-click reset to defaults.
 - **Persistence & Game Logs**: Active game state is saved atomically to `gameState.json` and restored on restart; ending a game exports a timestamped play/score log to `Logs/`.
-- **Standalone Executables**: Package into single-file executables for **Windows (x64)** and **macOS (Apple Silicon)** — plus Web/LAN access from any browser (no Node.js required on the broadcast PC).
+- **Lightweight Desktop Launcher GUI (Tauri + Rust)**: Native desktop app for **Windows (`x64`)** and **macOS (Apple Silicon)** — no terminal window or Node.js required:
+  - **Start / Stop / Restart** the embedded Rust HTTP & WebSocket server with live status and connected-client count
+  - **Live Cropped Scorebug Preview** directly inside the launcher window
+  - **Configurable Port** with clear port-in-use (`EADDRINUSE`) error feedback
+  - **Offline LAN QR Code** for instant phone/tablet Control Panel access over Wi-Fi
+  - **Live Server & Game Log Viewer** with level filters, search, copy, and clear
+  - **Quick Actions & System Tray**: Open Control Panel, Copy OBS Overlay URL, Open `Logs/` & Data folders in Explorer/Finder, and optional minimize-to-tray while broadcasting
 
 ---
 
-## 🚀 Quick Start (Standalone Executable)
+## 🚀 Quick Start (Desktop App)
 
-1. Download the latest executable for your platform from the [Releases](https://github.com/KennethTejadaKGJL/kgjl-scorebug/releases) page.
-2. Run the executable:
-   - **Windows (x64)**: Double-click `kgjl-scorebug-win-x64.exe`.
-   - **macOS (Apple Silicon)**: Run `./kgjl-scorebug-macos-arm64` in Terminal (if Gatekeeper blocks it, run `chmod +x ./kgjl-scorebug-macos-arm64 && codesign --sign - ./kgjl-scorebug-macos-arm64`).
-3. Open the interfaces:
-   - **Control Panel**: `http://localhost:5173/` (or `http://<YOUR-LOCAL-IP>:5173/` from a phone/tablet on the same network)
-   - **OBS Browser Source**: Add a Browser Source pointing to `http://localhost:5173/?overlay=true` with resolution **1920 × 1080**
+1. Download the latest release for your platform from the [Releases](https://github.com/KennethTejadaKGJL/kgjl-scorebug/releases) page:
+   - **Windows (`x64`)**: Run `kgjl-scorebug-v<version>-win-x64.exe` (portable) or install via `kgjl-scorebug-v<version>-win-x64-setup.exe`.
+   - **macOS (Apple Silicon)**: Open `kgjl-scorebug-v<version>-macos-arm64.dmg` and drag **KGJL Scorebug** to Applications.
+2. Launch **KGJL Scorebug** — the desktop GUI starts the embedded scorebug server automatically (default port `5173`).
+3. From the launcher window:
+   - Click **Open Control Panel** (or scan the **LAN QR Code** from a phone or tablet on the same Wi-Fi).
+   - Click **Copy OBS URL** and add a **Browser Source** in OBS pointing to `http://localhost:5173/?overlay=true` at resolution **1920 × 1080**.
 
 ---
 
