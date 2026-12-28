@@ -8,6 +8,8 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2026-12-28 `b881037` — release: v0.3.2 — native 4K OBS overlay, Broadcast Desk Control Panel & mobile sticky preview
+- 2026-12-28 `fb37790` — feat: native 4K (3840x2160) OBS overlay viewport (v0.3.2-beta.1)
 <!-- AUTO-COMMIT-LOG-END -->
 
 ---
