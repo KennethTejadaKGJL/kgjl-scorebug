@@ -8,6 +8,7 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2026-12-28 `9e0d656` — docs: add CHANGELOG.md with full version history and auto-update workflow
 - 2026-12-28 `23f7109` — docs: enforce always updating markdown docs on code/feature changes
 - 2026-12-28 `617ddbf` — docs: add on-demand AI context index (docs/ai/) and fire-and-forget CI release rule
 <!-- AUTO-COMMIT-LOG-END -->
