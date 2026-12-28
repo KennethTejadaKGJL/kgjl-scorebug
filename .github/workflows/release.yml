@@ -52,7 +52,7 @@ jobs:
           gh release upload "${{ steps.meta.outputs.tag }}" release/kgjl-scorebug-win-x64.exe --clobber
 
   build-macos:
-    name: Build macOS (arm64 & x64)
+    name: Build macOS (Apple Silicon)
     runs-on: macos-latest
     steps:
       - name: Resolve tag
@@ -78,13 +78,11 @@ jobs:
       - run: |
           mkdir -p release
           npx pkg . --no-bytecode --public --targets node20-macos-arm64 --output release/kgjl-scorebug-macos-arm64
-          npx pkg . --no-bytecode --public --targets node20-macos-x64 --output release/kgjl-scorebug-macos-x64
           codesign --sign - --force release/kgjl-scorebug-macos-arm64
-          codesign --sign - --force release/kgjl-scorebug-macos-x64
           ls -lh release/
 
-      - name: Upload macOS executables to Release
+      - name: Upload macOS Apple Silicon executable to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ steps.meta.outputs.tag }}" release/kgjl-scorebug-macos-arm64 release/kgjl-scorebug-macos-x64 --clobber
+          gh release upload "${{ steps.meta.outputs.tag }}" release/kgjl-scorebug-macos-arm64 --clobber

@@ -22,16 +22,16 @@
   - Toggleable keyboard shortcuts
 - **Branding & Logos**: Customize 4 color slots per team and upload team/center logos (automatically resized and compressed client-side) with one-click reset to defaults.
 - **Persistence & Game Logs**: Active game state is saved atomically to `gameState.json` and restored on restart; ending a game exports a timestamped play/score log to `Logs/`.
-- **Standalone Executables**: Package into single-file Windows and macOS executables (no Node.js required on the broadcast PC).
+- **Standalone Executables**: Package into single-file executables for **Windows (x64)** and **macOS (Apple Silicon)** — plus Web/LAN access from any browser (no Node.js required on the broadcast PC).
 
 ---
 
 ## 🚀 Quick Start (Standalone Executable)
 
-1. Download the latest executable for your OS from the [Releases](https://github.com/KennethTejadaKGJL/kgjl-scorebug/releases) page.
+1. Download the latest executable for your platform from the [Releases](https://github.com/KennethTejadaKGJL/kgjl-scorebug/releases) page.
 2. Run the executable:
-   - **Windows**: Double-click `kgjl-scorebug-win-x64.exe`.
-   - **macOS**: Run the binary in Terminal (if transferred from another device, ad-hoc sign first: `codesign --sign - ./kgjl-scorebug-macos-arm64`).
+   - **Windows (x64)**: Double-click `kgjl-scorebug-win-x64.exe`.
+   - **macOS (Apple Silicon)**: Run `./kgjl-scorebug-macos-arm64` in Terminal (if Gatekeeper blocks it, run `chmod +x ./kgjl-scorebug-macos-arm64 && codesign --sign - ./kgjl-scorebug-macos-arm64`).
 3. Open the interfaces:
    - **Control Panel**: `http://localhost:5173/` (or `http://<YOUR-LOCAL-IP>:5173/` from a phone/tablet on the same network)
    - **OBS Browser Source**: Add a Browser Source pointing to `http://localhost:5173/?overlay=true` with resolution **1920 × 1080**
@@ -103,7 +103,7 @@ npm test
 ```
 
 ### Build Standalone Executables
-Outputs Windows and macOS binaries into the gitignored `release/` directory:
+Outputs **Windows (x64)** and **macOS (Apple Silicon)** binaries into the gitignored `release/` directory:
 ```bash
 npm run build-exe
 ```
