@@ -1,0 +1,112 @@
+name: Auto-Update CHANGELOG
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'CHANGELOG.md'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: changelog-main
+  cancel-in-progress: false
+
+jobs:
+  update-changelog:
+    name: Append pushed commits to CHANGELOG.md
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip ci]')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update CHANGELOG.md Unreleased section
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, sys
+
+          changelog_path = "CHANGELOG.md"
+          if not os.path.exists(changelog_path):
+              sys.exit(0)
+
+          before = os.environ.get("BEFORE_SHA", "")
+          after = os.environ.get("AFTER_SHA", "HEAD")
+
+          if before and set(before) != {"0"}:
+              rev_range = f"{before}..{after}"
+          else:
+              rev_range = f"{after}~1..{after}"
+
+          out = subprocess.check_output(
+              ["git", "log", "--no-merges", "--pretty=format:%ad|%h|%s", "--date=short", rev_range],
+              text=True,
+          ).strip()
+
+          if not out:
+              print("No non-merge commits to log.")
+              sys.exit(0)
+
+          with open(changelog_path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          start_marker = "<!-- AUTO-COMMIT-LOG-START -->"
+          end_marker = "<!-- AUTO-COMMIT-LOG-END -->"
+          if start_marker not in content or end_marker not in content:
+              print("CHANGELOG markers not found; skipping.")
+              sys.exit(0)
+
+          new_lines = []
+          for line in out.splitlines():
+              parts = line.split("|", 2)
+              if len(parts) != 3:
+                  continue
+              date_str, short_sha, subject = parts
+              if "[skip ci]" in subject or subject.startswith("chore(changelog):"):
+                  continue
+              if f"`{short_sha}`" in content:
+                  continue
+              new_lines.append(f"- {date_str} `{short_sha}` — {subject}")
+
+          if not new_lines:
+              print("All commits already logged.")
+              sys.exit(0)
+
+          prefix, rest = content.split(start_marker, 1)
+          existing_block, suffix = rest.split(end_marker, 1)
+          existing_lines = [l for l in existing_block.strip().splitlines() if l.strip()]
+
+          combined = new_lines + existing_lines
+          updated = (
+              prefix
+              + start_marker
+              + "\n"
+              + "\n".join(combined)
+              + "\n"
+              + end_marker
+              + suffix
+          )
+
+          with open(changelog_path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          print(f"Added {len(new_lines)} commit(s) to CHANGELOG.md.")
+          PY
+
+      - name: Commit and push updated CHANGELOG.md
+        run: |
+          if git diff --quiet CHANGELOG.md; then
+            echo "No CHANGELOG.md changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(changelog): auto-update CHANGELOG.md [skip ci]"
+          git push origin main

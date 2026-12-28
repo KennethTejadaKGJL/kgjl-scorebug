@@ -5,7 +5,8 @@ Before grepping or reading multiple source files, read only the relevant doc bel
 - `docs/ai/ARCHITECTURE.md` — File map, URL query modes, Rust/React invariants, and known gotchas.
 - `docs/ai/STATE_SCHEMA.md` — Exact `GameState` / `TeamState` JSON keys, `/sync` WebSocket protocol, and Tauri IPC commands/events.
 - `docs/ai/RELEASE_RUNBOOK.md` — Version sync checklist, release notes template, and CI release steps.
-- **Always keep markdown docs in sync (strict)**: Whenever any code, file structure, state field, protocol, IPC command, or feature changes, update the relevant markdown files (`docs/ai/ARCHITECTURE.md`, `docs/ai/STATE_SCHEMA.md`, `docs/ai/RELEASE_RUNBOOK.md`, and `README.md`) before committing.
+- `CHANGELOG.md` — Full version & feature history (`v0.1.0-alpha.1` → latest) + auto-logged `main` commits via `.github/workflows/changelog.yml`.
+- **Always keep markdown docs in sync (strict)**: Whenever any code, file structure, state field, protocol, IPC command, or feature changes, update the relevant markdown files (`docs/ai/ARCHITECTURE.md`, `docs/ai/STATE_SCHEMA.md`, `docs/ai/RELEASE_RUNBOOK.md`, `CHANGELOG.md`, and `README.md`) before committing.
 
 ## Supported Platforms & Release Targets
 - **Desktop app & executables (Tauri v2 + Rust)**: Release for **Windows (`x64`)** and **macOS (Apple Silicon / `arm64`)** only.
