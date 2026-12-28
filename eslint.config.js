@@ -27,18 +27,6 @@ export default defineConfig([
     },
   },
   {
-    files: ['server.cjs', 'server/**/*.cjs'],
-    extends: [js.configs.recommended],
-    languageOptions: {
-      ecmaVersion: 2022,
-      globals: globals.node,
-      sourceType: 'commonjs',
-    },
-    rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
-    },
-  },
-  {
     files: ['tests/**/*.mjs', 'vite.config.js', 'eslint.config.js'],
     extends: [js.configs.recommended],
     languageOptions: {

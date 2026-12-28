@@ -1,13 +1,26 @@
-import React, { useEffect, useRef } from 'react';
-import { SHOT_CLOCK_TENTHS_MODES } from '../constants/defaultState';
+import React, { useEffect, useRef, useState } from 'react';
+import { PERIOD_FORMATS, SHOT_CLOCK_TENTHS_MODES } from '../constants/defaultState';
+import { formatGameClock, parseTimeInput } from '../utils/clock';
+import ModernColorPicker from './ColorPicker';
+import ScoreboardPreview from './ScoreboardPreview';
 import leftTeamLogoAsset from '../assets/left-team-logo.png';
 import rightTeamLogoAsset from '../assets/right-team-logo.png';
 import mainLogoAsset from '../assets/logo.png';
+
+const TABS = [
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'game', label: 'Game' },
+  { id: 'timeouts', label: 'Timeouts' },
+  { id: 'controls', label: 'Controls' },
+];
 
 export default function SettingsModal({
   open,
   onClose,
   gameState,
+  onFieldChange,
+  onPatch,
+  onSwapTeams,
   showColorOptions,
   onToggleColorOptions,
   unlockPeriodControls,
@@ -19,6 +32,7 @@ export default function SettingsModal({
   onLogoReset,
 }) {
   const dialogRef = useRef(null);
+  const [activeTab, setActiveTab] = useState('appearance');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -67,169 +81,578 @@ export default function SettingsModal({
     onClose();
   };
 
+  const commitDefaultPeriodTime = (e) => {
+    const parsed = parseTimeInput(e.target.value);
+    if (parsed !== null && parsed > 0) {
+      onPatch({ defaultPeriodTimeMs: parsed });
+    } else {
+      e.target.value = formatGameClock(gameState.defaultPeriodTimeMs || 600000);
+    }
+  };
+
+  const updateSecondsField = (field, rawVal, minSec = 0) => {
+    const parsed = parseFloat(rawVal);
+    if (Number.isNaN(parsed)) return;
+    const clamped = Math.max(minSec, parsed);
+    onPatch({ [field]: Math.round(clamped * 1000) });
+  };
+
+  const updateIntField = (field, rawVal, min = 0, max = 99) => {
+    const parsed = parseInt(rawVal, 10);
+    if (Number.isNaN(parsed)) return;
+    onPatch({ [field]: Math.max(min, Math.min(max, parsed)) });
+  };
+
+  const fullSec = Math.round((gameState.fullShotClockMs ?? 24000) / 1000);
+  const shortSec = Math.round((gameState.shortShotClockMs ?? 14000) / 1000);
+
   return (
     <dialog
       ref={dialogRef}
-      className="cp-modal-dialog"
+      className="cp-modal-dialog cp-settings-dialog"
       closedby="any"
       aria-labelledby="settings-modal-title"
       onClose={handleClose}
     >
-      <div className="cp-modal-header">
-        <h1 id="settings-modal-title">Settings</h1>
-        <button
-          type="button"
-          className="cp-modal-close"
-          aria-label="Close settings"
-          onClick={() => dialogRef.current?.close()}
-        >
-          ×
-        </button>
+      <div className="cp-modal-header cp-modal-header-tabbed">
+        <div className="cp-modal-header-row">
+          <h1 id="settings-modal-title">Settings</h1>
+          <button
+            type="button"
+            className="cp-modal-close"
+            aria-label="Close settings"
+            onClick={() => dialogRef.current?.close()}
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="cp-tabs" role="tablist" aria-label="Settings categories">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={`cp-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="cp-modal-body">
-        {/* Display & Behavior Toggles */}
-        <div className="cp-setting-section">
-          <div className="cp-setting-section-title">Clock &amp; Controls</div>
-
-          <div className="cp-setting-group">
-            <label htmlFor="shotClockTenthsSelect">Overlay Shot Clock Tenths</label>
-            <select
-              id="shotClockTenthsSelect"
-              className="cp-input cp-select"
-              value={gameState.shotClockTenthsMode || 'under10'}
-              onChange={(e) => onShotClockTenthsModeChange(e.target.value)}
-            >
-              {SHOT_CLOCK_TENTHS_MODES.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+        {/* Live Cropped Scorebug Preview */}
+        {open && (
+          <div className="cp-settings-preview-wrap">
+            <div className="cp-card-label">Live Preview</div>
+            <ScoreboardPreview gameState={gameState} className="cp-preview-shell-modal" />
           </div>
+        )}
 
-          <label className="cp-toggle-row" htmlFor="unlockPeriodToggle">
-            <input
-              type="checkbox"
-              id="unlockPeriodToggle"
-              checked={unlockPeriodControls}
-              onChange={onToggleUnlockPeriodControls}
-            />
-            <span>
-              <strong>Unlock Period Controls</strong>
-              <small>Allow changing period even when game clock is above 0:00</small>
-            </span>
-          </label>
+        {/* APPEARANCE TAB */}
+        {activeTab === 'appearance' && (
+          <div className="cp-setting-section">
+            <div className="cp-setting-section-title">Teams &amp; Identity</div>
+            <div className="cp-settings-team-names">
+              <div className="cp-setting-group">
+                <label htmlFor="settingsAwayName">Away Name</label>
+                <input
+                  id="settingsAwayName"
+                  type="text"
+                  name="leftTeam.name"
+                  value={gameState.leftTeam.name}
+                  onChange={onFieldChange}
+                  className="cp-input"
+                  maxLength={10}
+                />
+              </div>
+              <button
+                type="button"
+                className="cp-btn cp-btn-accent cp-settings-swap-btn"
+                onClick={onSwapTeams}
+                title="Swap Away and Home Teams"
+              >
+                ⇄ Swap
+              </button>
+              <div className="cp-setting-group">
+                <label htmlFor="settingsHomeName">Home Name</label>
+                <input
+                  id="settingsHomeName"
+                  type="text"
+                  name="rightTeam.name"
+                  value={gameState.rightTeam.name}
+                  onChange={onFieldChange}
+                  className="cp-input"
+                  maxLength={10}
+                />
+              </div>
+            </div>
 
-          <label className="cp-toggle-row" htmlFor="colorToggle">
-            <input
-              type="checkbox"
-              id="colorToggle"
-              checked={showColorOptions}
-              onChange={onToggleColorOptions}
-            />
-            <span>
-              <strong>Show Team Color Pickers</strong>
-              <small>Display color customization cards under each team</small>
-            </span>
-          </label>
+            <div className="cp-settings-colors-grid">
+              <div>
+                <div className="cp-card-label">Away Colors</div>
+                <div className="cp-colors-grid cp-colors-grid-compact">
+                  <ModernColorPicker
+                    label="Primary (Main)"
+                    color={gameState.leftTeam.colorMain}
+                    onChange={onFieldChange}
+                    name="leftTeam.colorMain"
+                  />
+                  <ModernColorPicker
+                    label="Secondary (BG)"
+                    color={gameState.leftTeam.colorSecondary}
+                    onChange={onFieldChange}
+                    name="leftTeam.colorSecondary"
+                  />
+                  <ModernColorPicker
+                    label="Tertiary (Logo BG)"
+                    color={gameState.leftTeam.colorTertiary}
+                    onChange={onFieldChange}
+                    name="leftTeam.colorTertiary"
+                  />
+                  <ModernColorPicker
+                    label="Quaternary (Score)"
+                    color={gameState.leftTeam.colorQuaternary}
+                    onChange={onFieldChange}
+                    name="leftTeam.colorQuaternary"
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="cp-card-label">Home Colors</div>
+                <div className="cp-colors-grid cp-colors-grid-compact">
+                  <ModernColorPicker
+                    label="Primary (Main)"
+                    color={gameState.rightTeam.colorMain}
+                    onChange={onFieldChange}
+                    name="rightTeam.colorMain"
+                  />
+                  <ModernColorPicker
+                    label="Secondary (BG)"
+                    color={gameState.rightTeam.colorSecondary}
+                    onChange={onFieldChange}
+                    name="rightTeam.colorSecondary"
+                  />
+                  <ModernColorPicker
+                    label="Tertiary (Logo BG)"
+                    color={gameState.rightTeam.colorTertiary}
+                    onChange={onFieldChange}
+                    name="rightTeam.colorTertiary"
+                  />
+                  <ModernColorPicker
+                    label="Quaternary (Score)"
+                    color={gameState.rightTeam.colorQuaternary}
+                    onChange={onFieldChange}
+                    name="rightTeam.colorQuaternary"
+                  />
+                </div>
+              </div>
+            </div>
 
-          <label className="cp-toggle-row" htmlFor="shortcutsToggle">
-            <input
-              type="checkbox"
-              id="shortcutsToggle"
-              checked={shortcutsEnabled}
-              onChange={onToggleShortcutsEnabled}
-            />
-            <span>
-              <strong>Enable Keyboard Shortcuts</strong>
-              <small>
-                <code>Space</code> Start/Stop All · <code>G</code> Game Clock · <code>S</code> Shot Clock ·{' '}
-                <code>R</code>/<code>4</code> Reset 24 · <code>1</code> Reset 14
-              </small>
-            </span>
-          </label>
-        </div>
+            <div className="cp-setting-section-title">Team &amp; Broadcast Logos</div>
+            <div className="cp-settings-logos-grid">
+              <div className="cp-setting-group">
+                <div className="cp-setting-label-row">
+                  <label htmlFor="awayLogoUpload">Away Logo</label>
+                  {gameState.leftTeam.logo && (
+                    <button
+                      type="button"
+                      className="cp-link-btn"
+                      onClick={() => onLogoReset('leftTeam')}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="awayLogoUpload"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => onLogoUpload('leftTeam', e)}
+                  className="cp-file-input"
+                />
+                <div className="cp-logo-preview">
+                  <img src={gameState.leftTeam.logo || leftTeamLogoAsset} alt="Away Logo Preview" />
+                </div>
+              </div>
 
-        {/* Team & League Logos */}
-        <div className="cp-setting-section">
-          <div className="cp-setting-section-title">Team &amp; Broadcast Logos</div>
+              <div className="cp-setting-group">
+                <div className="cp-setting-label-row">
+                  <label htmlFor="homeLogoUpload">Home Logo</label>
+                  {gameState.rightTeam.logo && (
+                    <button
+                      type="button"
+                      className="cp-link-btn"
+                      onClick={() => onLogoReset('rightTeam')}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="homeLogoUpload"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => onLogoUpload('rightTeam', e)}
+                  className="cp-file-input"
+                />
+                <div className="cp-logo-preview">
+                  <img src={gameState.rightTeam.logo || rightTeamLogoAsset} alt="Home Logo Preview" />
+                </div>
+              </div>
 
-          <div className="cp-setting-group">
-            <div className="cp-setting-label-row">
-              <label htmlFor="awayLogoUpload">Away Team Logo (Left)</label>
-              {gameState.leftTeam.logo && (
-                <button
-                  type="button"
-                  className="cp-link-btn"
-                  onClick={() => onLogoReset('leftTeam')}
+              <div className="cp-setting-group">
+                <div className="cp-setting-label-row">
+                  <label htmlFor="mainLogoUpload">Center Logo</label>
+                  {gameState.mainLogo && (
+                    <button
+                      type="button"
+                      className="cp-link-btn"
+                      onClick={() => onLogoReset('mainLogo')}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="mainLogoUpload"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => onLogoUpload('mainLogo', e)}
+                  className="cp-file-input"
+                />
+                <div className="cp-logo-preview">
+                  <img src={gameState.mainLogo || mainLogoAsset} alt="Main Logo Preview" />
+                </div>
+              </div>
+            </div>
+
+            <div className="cp-setting-section-title">TV Scoreboard Sponsors</div>
+            <label className="cp-toggle-row" htmlFor="tvSponsorsToggle">
+              <input
+                type="checkbox"
+                id="tvSponsorsToggle"
+                checked={gameState.showTvSponsors !== false}
+                onChange={(e) => onPatch({ showTvSponsors: e.target.checked })}
+              />
+              <span>
+                <strong>Show Sponsor Boxes on TV Scoreboard</strong>
+                <small>Toggle the left and right sponsor banners on /?scoreboard=true</small>
+              </span>
+            </label>
+
+            {gameState.showTvSponsors !== false && (
+              <div className="cp-settings-two-col">
+                <div className="cp-setting-group">
+                  <label htmlFor="tvSponsorLeft">Left Sponsor Text</label>
+                  <input
+                    id="tvSponsorLeft"
+                    type="text"
+                    name="tvSponsorLeft"
+                    value={gameState.tvSponsorLeft ?? ''}
+                    onChange={onFieldChange}
+                    className="cp-input"
+                    placeholder="YOUR AD HERE"
+                  />
+                </div>
+                <div className="cp-setting-group">
+                  <label htmlFor="tvSponsorRight">Right Sponsor Text</label>
+                  <input
+                    id="tvSponsorRight"
+                    type="text"
+                    name="tvSponsorRight"
+                    value={gameState.tvSponsorRight ?? ''}
+                    onChange={onFieldChange}
+                    className="cp-input"
+                    placeholder="YOUR AD HERE"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* GAME TAB */}
+        {activeTab === 'game' && (
+          <div className="cp-setting-section">
+            <div className="cp-setting-section-title">Period &amp; Clock Rules</div>
+
+            <div className="cp-settings-two-col">
+              <div className="cp-setting-group">
+                <label htmlFor="periodFormatSelect">Period Format</label>
+                <select
+                  id="periodFormatSelect"
+                  name="periodFormat"
+                  className="cp-input cp-select"
+                  value={gameState.periodFormat || '4quarters'}
+                  onChange={onFieldChange}
                 >
-                  Reset Default
-                </button>
-              )}
-            </div>
-            <input
-              id="awayLogoUpload"
-              type="file"
-              accept="image/*"
-              onChange={(e) => onLogoUpload('leftTeam', e)}
-              className="cp-file-input"
-            />
-            <div className="cp-logo-preview">
-              <img src={gameState.leftTeam.logo || leftTeamLogoAsset} alt="Away Logo Preview" />
-            </div>
-          </div>
+                  {PERIOD_FORMATS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className="cp-setting-group">
-            <div className="cp-setting-label-row">
-              <label htmlFor="homeLogoUpload">Home Team Logo (Right)</label>
-              {gameState.rightTeam.logo && (
-                <button
-                  type="button"
-                  className="cp-link-btn"
-                  onClick={() => onLogoReset('rightTeam')}
-                >
-                  Reset Default
-                </button>
-              )}
+              <div className="cp-setting-group">
+                <label htmlFor="defaultPeriodTimeInput">Default Period Time</label>
+                <input
+                  id="defaultPeriodTimeInput"
+                  key={gameState.defaultPeriodTimeMs}
+                  type="text"
+                  className="cp-input"
+                  defaultValue={formatGameClock(gameState.defaultPeriodTimeMs || 600000)}
+                  placeholder="e.g. 10:00"
+                  onBlur={commitDefaultPeriodTime}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      commitDefaultPeriodTime(e);
+                      e.target.blur();
+                    }
+                  }}
+                />
+              </div>
             </div>
-            <input
-              id="homeLogoUpload"
-              type="file"
-              accept="image/*"
-              onChange={(e) => onLogoUpload('rightTeam', e)}
-              className="cp-file-input"
-            />
-            <div className="cp-logo-preview">
-              <img src={gameState.rightTeam.logo || rightTeamLogoAsset} alt="Home Logo Preview" />
-            </div>
-          </div>
 
-          <div className="cp-setting-group">
-            <div className="cp-setting-label-row">
-              <label htmlFor="mainLogoUpload">Main Center Logo</label>
-              {gameState.mainLogo && (
-                <button
-                  type="button"
-                  className="cp-link-btn"
-                  onClick={() => onLogoReset('mainLogo')}
-                >
-                  Reset Default
-                </button>
-              )}
+            <div className="cp-settings-three-col">
+              <div className="cp-setting-group">
+                <label htmlFor="fullShotClockInput">Full SC (s)</label>
+                <input
+                  id="fullShotClockInput"
+                  type="number"
+                  min="1"
+                  max="60"
+                  className="cp-input"
+                  value={fullSec}
+                  onChange={(e) => updateSecondsField('fullShotClockMs', e.target.value, 1)}
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="shortShotClockInput">Short SC (s)</label>
+                <input
+                  id="shortShotClockInput"
+                  type="number"
+                  min="1"
+                  max="60"
+                  className="cp-input"
+                  value={shortSec}
+                  onChange={(e) => updateSecondsField('shortShotClockMs', e.target.value, 1)}
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="bonusFoulThresholdInput">Bonus Fouls</label>
+                <input
+                  id="bonusFoulThresholdInput"
+                  type="number"
+                  min="1"
+                  max="20"
+                  className="cp-input"
+                  value={gameState.bonusFoulThreshold ?? 4}
+                  onChange={(e) => updateIntField('bonusFoulThreshold', e.target.value, 1, 20)}
+                />
+              </div>
             </div>
-            <input
-              id="mainLogoUpload"
-              type="file"
-              accept="image/*"
-              onChange={(e) => onLogoUpload('mainLogo', e)}
-              className="cp-file-input"
-            />
-            <div className="cp-logo-preview">
-              <img src={gameState.mainLogo || mainLogoAsset} alt="Main Logo Preview" />
+
+            <div className="cp-setting-section-title">Overlay Display</div>
+
+            <div className="cp-setting-group">
+              <label htmlFor="shotClockTenthsSelect">Overlay Shot Clock Tenths</label>
+              <select
+                id="shotClockTenthsSelect"
+                className="cp-input cp-select"
+                value={gameState.shotClockTenthsMode || 'under10'}
+                onChange={(e) => onShotClockTenthsModeChange(e.target.value)}
+              >
+                {SHOT_CLOCK_TENTHS_MODES.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label className="cp-toggle-row" htmlFor="showPossessionArrowsToggle">
+              <input
+                type="checkbox"
+                id="showPossessionArrowsToggle"
+                checked={gameState.showPossessionArrows !== false}
+                onChange={(e) => onPatch({ showPossessionArrows: e.target.checked })}
+              />
+              <span>
+                <strong>Show Possession Arrows on Overlay</strong>
+                <small>Display animated left/right possession indicators next to team scores</small>
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* TIMEOUTS TAB */}
+        {activeTab === 'timeouts' && (
+          <div className="cp-setting-section">
+            <div className="cp-setting-section-title">Timeout Durations (Seconds)</div>
+
+            <div className="cp-settings-three-col">
+              <div className="cp-setting-group">
+                <label htmlFor="teamTimeoutDurationInput">Team Timeout (s)</label>
+                <input
+                  id="teamTimeoutDurationInput"
+                  type="number"
+                  min="1"
+                  max="1800"
+                  className="cp-input"
+                  value={Math.round((gameState.teamTimeoutDurationMs ?? 60000) / 1000)}
+                  onChange={(e) => updateSecondsField('teamTimeoutDurationMs', e.target.value, 1)}
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="officialTimeoutDurationInput">Official TO (s)</label>
+                <input
+                  id="officialTimeoutDurationInput"
+                  type="number"
+                  min="1"
+                  max="1800"
+                  className="cp-input"
+                  value={Math.round((gameState.officialTimeoutDurationMs ?? 60000) / 1000)}
+                  onChange={(e) =>
+                    updateSecondsField('officialTimeoutDurationMs', e.target.value, 1)
+                  }
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="broadcastTimeoutDurationInput">Media TO (s)</label>
+                <input
+                  id="broadcastTimeoutDurationInput"
+                  type="number"
+                  min="1"
+                  max="1800"
+                  className="cp-input"
+                  value={Math.round((gameState.broadcastTimeoutDurationMs ?? 60000) / 1000)}
+                  onChange={(e) =>
+                    updateSecondsField('broadcastTimeoutDurationMs', e.target.value, 1)
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="cp-setting-section-title">Timeout Allocations &amp; 2-Minute Rule</div>
+
+            <div className="cp-settings-two-col">
+              <div className="cp-setting-group">
+                <label htmlFor="timeoutsFirstHalfInput">1st Half Count</label>
+                <input
+                  id="timeoutsFirstHalfInput"
+                  type="number"
+                  min="0"
+                  max="9"
+                  className="cp-input"
+                  value={gameState.timeoutsFirstHalf ?? 2}
+                  onChange={(e) => updateIntField('timeoutsFirstHalf', e.target.value, 0, 9)}
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="timeoutsSecondHalfInput">2nd Half Count</label>
+                <input
+                  id="timeoutsSecondHalfInput"
+                  type="number"
+                  min="0"
+                  max="9"
+                  className="cp-input"
+                  value={gameState.timeoutsSecondHalf ?? 3}
+                  onChange={(e) => updateIntField('timeoutsSecondHalf', e.target.value, 0, 9)}
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="timeoutsOTInput">Overtime Count</label>
+                <input
+                  id="timeoutsOTInput"
+                  type="number"
+                  min="0"
+                  max="9"
+                  className="cp-input"
+                  value={gameState.timeoutsOT ?? 1}
+                  onChange={(e) => updateIntField('timeoutsOT', e.target.value, 0, 9)}
+                />
+              </div>
+
+              <div className="cp-setting-group">
+                <label htmlFor="lastTwoMinCapInput">Last 2:00 Cap (0 = Off)</label>
+                <input
+                  id="lastTwoMinCapInput"
+                  type="number"
+                  min="0"
+                  max="9"
+                  className="cp-input"
+                  value={gameState.lastTwoMinTimeoutCap ?? 2}
+                  onChange={(e) => updateIntField('lastTwoMinTimeoutCap', e.target.value, 0, 9)}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* CONTROLS TAB */}
+        {activeTab === 'controls' && (
+          <div className="cp-setting-section">
+            <div className="cp-setting-section-title">Operator Controls &amp; Safety</div>
+
+            <label className="cp-toggle-row" htmlFor="unlockPeriodToggle">
+              <input
+                type="checkbox"
+                id="unlockPeriodToggle"
+                checked={unlockPeriodControls}
+                onChange={onToggleUnlockPeriodControls}
+              />
+              <span>
+                <strong>Unlock Period Controls</strong>
+                <small>
+                  Show manual period jump buttons (1st–4th, OT, Final) anytime and allow Undo Final
+                </small>
+              </span>
+            </label>
+
+            <label className="cp-toggle-row" htmlFor="colorToggle">
+              <input
+                type="checkbox"
+                id="colorToggle"
+                checked={showColorOptions}
+                onChange={onToggleColorOptions}
+              />
+              <span>
+                <strong>Show Inline Team Color Pickers</strong>
+                <small>
+                  Also display color pickers directly inside Away and Home team cards
+                </small>
+              </span>
+            </label>
+
+            <label className="cp-toggle-row" htmlFor="shortcutsToggle">
+              <input
+                type="checkbox"
+                id="shortcutsToggle"
+                checked={shortcutsEnabled}
+                onChange={onToggleShortcutsEnabled}
+              />
+              <span>
+                <strong>Enable Keyboard Shortcuts</strong>
+                <small>
+                  <code>Space</code> Start/Stop All · <code>G</code> Game Clock · <code>S</code>{' '}
+                  Shot Clock · <code>R</code>/<code>4</code> Reset {fullSec} · <code>1</code> Reset{' '}
+                  {shortSec} · <code>0</code>/<code>O</code> SC Off
+                </small>
+              </span>
+            </label>
+          </div>
+        )}
       </div>
     </dialog>
   );

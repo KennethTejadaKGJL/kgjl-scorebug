@@ -1,16 +1,19 @@
-import React, { useState, useEffect, useRef, useLayoutEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './ControlPanel.css';
-import { ScoreboardUI } from './Overlay';
 import {
   formatGameClock,
   formatShotClock,
   formatGameClockCP,
   formatShotClockCP,
+  formatTimeoutClock,
   parseTimeInput,
+  getPeriodDisplayState,
+  getNextPeriodInfo,
 } from './utils/clock';
 import { compressLogoFile } from './utils/image';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import ModernColorPicker from './components/ColorPicker';
+import ScoreboardPreview from './components/ScoreboardPreview';
 import SettingsModal from './components/SettingsModal';
 import ConfirmDialog from './components/ConfirmDialog';
 
@@ -27,16 +30,24 @@ const isEditableElement = (el) => {
 };
 
 export default function ControlPanel({ localIp = window.location.hostname }) {
-  const { gameState, gameStateRef, connectionStatus, sendPatch, startGame, resetGame } =
-    useScorebugSync({ role: 'Control Panel' });
+  const {
+    gameState,
+    gameStateRef,
+    connectionStatus,
+    sendPatch,
+    sendLogEvent,
+    startGame,
+    resetGame,
+  } = useScorebugSync({ role: 'Control Panel' });
 
   const isGameActive = Boolean(gameState.isGameActive);
 
   const [showSettings, setShowSettings] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [editMode, setEditMode] = useState(false);
 
   const [showColorOptions, setShowColorOptions] = useState(
-    () => localStorage.getItem('showColorOptions') !== 'false',
+    () => localStorage.getItem('showColorOptions') === 'true',
   );
   const [unlockPeriodControls, setUnlockPeriodControls] = useState(
     () => localStorage.getItem('unlockPeriodControls') === 'true',
@@ -81,6 +92,31 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
     sendPatch({ [team]: { score: Math.max(0, score) } });
   };
 
+  const updateFouls = (team, delta) => {
+    const currentFouls = gameStateRef.current[team]?.fouls ?? 0;
+    sendPatch({ [team]: { fouls: Math.max(0, currentFouls + delta) } });
+  };
+
+  const updateFoulsDirectly = (team, val) => {
+    const fouls = val === '' ? 0 : parseInt(val, 10);
+    if (Number.isNaN(fouls)) return;
+    sendPatch({ [team]: { fouls: Math.max(0, Math.min(99, fouls)) } });
+  };
+
+  const updateTimeoutsDirectly = (team, val) => {
+    const timeouts = val === '' ? 0 : parseInt(val, 10);
+    if (Number.isNaN(timeouts)) return;
+    sendPatch({ [team]: { timeouts: Math.max(0, Math.min(9, timeouts)) } });
+  };
+
+  const togglePossession = (team) => {
+    const isLeft = team === 'leftTeam';
+    sendPatch({
+      leftTeam: { possession: isLeft },
+      rightTeam: { possession: !isLeft },
+    });
+  };
+
   const swapTeams = () => {
     const cur = gameStateRef.current;
     sendPatch({
@@ -89,99 +125,200 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
     });
   };
 
-  const isPeriodLocked = !unlockPeriodControls && gameState.gameTimeMs > 0;
-  const currentPeriodUpper = (gameState?.period?.toString() || '').toUpperCase();
-  const isFinalDisabled =
-    isPeriodLocked ||
-    (!unlockPeriodControls && !currentPeriodUpper.includes('4TH') && !currentPeriodUpper.includes('OT'));
+  const handleUseTimeout = (teamKey) => {
+    const cur = gameStateRef.current;
+    const remaining = cur[teamKey]?.timeouts ?? 0;
+    if (remaining <= 0) return;
 
-  const handleNextPeriod = () => {
-    if (!unlockPeriodControls && gameStateRef.current.gameTimeMs > 0) return;
-
-    const current = (gameStateRef.current?.period?.toString() || '').toUpperCase();
-    let next = '1ST';
-
-    if (current === '1ST') next = '2ND';
-    else if (current === '2ND') next = '3RD';
-    else if (current === '3RD') next = '4TH';
-    else if (current === '4TH') next = 'OT';
-    else if (current === 'OT') next = '2OT';
-    else if (current.includes('OT')) {
-      const match = current.match(/^(\d+)OT$/);
-      if (match) {
-        next = `${parseInt(match[1], 10) + 1}OT`;
-      } else {
-        next = 'OT';
-      }
-    } else {
-      next = current;
-    }
-
-    sendPatch({ period: next });
+    const durationMs = cur.teamTimeoutDurationMs ?? 60000;
+    const teamName = cur[teamKey]?.name || (teamKey === 'leftTeam' ? 'AWAY' : 'HOME');
+    sendPatch({
+      [teamKey]: { timeouts: Math.max(0, remaining - 1) },
+      clockRunning: false,
+      shotClockRunning: false,
+      timeoutClockMs: durationMs,
+      timeoutClock: formatTimeoutClock(durationMs),
+      timeoutClockRunning: true,
+    });
+    sendLogEvent(`Timeout Called: ${teamName} (${Math.max(0, remaining - 1)} left)`);
   };
 
-  const handleSetPeriod = (newPeriod) => {
-    if (!unlockPeriodControls && gameStateRef.current.gameTimeMs > 0) return;
+  const handleOfficialTimeout = () => {
+    const cur = gameStateRef.current;
+    const durationMs = cur.officialTimeoutDurationMs ?? 60000;
+    sendPatch({
+      clockRunning: false,
+      shotClockRunning: false,
+      timeoutClockMs: durationMs,
+      timeoutClock: formatTimeoutClock(durationMs),
+      timeoutClockRunning: true,
+    });
+    sendLogEvent('Official Timeout');
+  };
 
-    if (newPeriod === 'FINAL') {
-      const current = (gameStateRef.current?.period?.toString() || '').toUpperCase();
-      if (!unlockPeriodControls && !current.includes('4TH') && !current.includes('OT')) return;
-      sendPatch({ period: newPeriod, clockRunning: false, shotClockRunning: false });
-      return;
+  const handleBroadcastTimeout = () => {
+    const cur = gameStateRef.current;
+    const durationMs = cur.broadcastTimeoutDurationMs ?? 60000;
+    sendPatch({
+      clockRunning: false,
+      shotClockRunning: false,
+      timeoutClockMs: durationMs,
+      timeoutClock: formatTimeoutClock(durationMs),
+      timeoutClockRunning: true,
+    });
+    sendLogEvent('Broadcast Timeout');
+  };
+
+  const periodInfo = getPeriodDisplayState(gameState);
+
+  const handleEndOfPeriod = () => {
+    const cur = gameStateRef.current;
+    if (!unlockPeriodControls && cur.gameTimeMs > 0) return;
+    sendPatch({
+      isEndOfPeriod: true,
+      clockRunning: false,
+      shotClockRunning: false,
+    });
+    sendLogEvent(`Period Ended: ${cur.period}`);
+  };
+
+  const handleFinal = () => {
+    sendPatch({
+      isFinal: true,
+      isEndOfPeriod: false,
+      clockRunning: false,
+      shotClockRunning: false,
+    });
+    sendLogEvent('Game Finalized');
+  };
+
+  const handleUndoFinal = () => {
+    sendPatch({
+      isFinal: false,
+      isEndOfPeriod: false,
+    });
+    sendLogEvent('Final State Undone (Game Resumed)');
+  };
+
+  const handleNextPeriod = () => {
+    const cur = gameStateRef.current;
+    if (!unlockPeriodControls && cur.gameTimeMs > 0 && !cur.isEndOfPeriod) return;
+
+    const { nextPeriod, shouldResetTimeouts, newTimeoutCount } = getNextPeriodInfo(cur);
+    const periodMs = cur.defaultPeriodTimeMs != null ? cur.defaultPeriodTimeMs : 600000;
+    const fullScMs = cur.fullShotClockMs != null ? cur.fullShotClockMs : 24000;
+
+    const leftPatch = { fouls: 0 };
+    const rightPatch = { fouls: 0 };
+    if (shouldResetTimeouts) {
+      leftPatch.timeouts = newTimeoutCount;
+      rightPatch.timeouts = newTimeoutCount;
     }
 
-    sendPatch({ period: newPeriod });
+    sendPatch({
+      period: nextPeriod,
+      isEndOfPeriod: false,
+      isFinal: false,
+      gameTimeMs: periodMs,
+      clock: formatGameClock(periodMs),
+      clockRunning: false,
+      shotClockRunning: false,
+      timeoutClockRunning: false,
+      shotClockMs: fullScMs,
+      shotClock: formatShotClock(fullScMs, cur.shotClockTenthsMode),
+      leftTeam: leftPatch,
+      rightTeam: rightPatch,
+    });
+    sendLogEvent(`Period Started: ${nextPeriod}`);
+  };
+
+  const handleSetPeriodManual = (newPeriod) => {
+    if (!unlockPeriodControls) return;
+    if (newPeriod === 'FINAL') {
+      handleFinal();
+      return;
+    }
+    sendPatch({
+      period: newPeriod,
+      isEndOfPeriod: false,
+      isFinal: false,
+    });
   };
 
   const toggleGameClock = useCallback(() => {
     const cur = gameStateRef.current;
+    if (cur.isFinal) return;
     if (cur.gameTimeMs <= 0 && !cur.clockRunning) return;
     const newRunning = !cur.clockRunning;
     const newShotClockRunning = newRunning === false ? false : cur.shotClockRunning;
     sendPatch({
       clockRunning: newRunning,
       shotClockRunning: newShotClockRunning,
+      ...(newRunning ? { isEndOfPeriod: false } : {}),
     });
   }, [gameStateRef, sendPatch]);
 
   const toggleShotClock = useCallback(() => {
     const cur = gameStateRef.current;
+    if (cur.isFinal) return;
     if (cur.shotClockMs <= 0 && !cur.shotClockRunning) return;
+    // Strict shot clock coupling: cannot start shot clock while game clock is stopped
+    if (!cur.clockRunning && !cur.shotClockRunning) return;
     sendPatch({ shotClockRunning: !cur.shotClockRunning });
   }, [gameStateRef, sendPatch]);
 
   const toggleAllClocks = useCallback(() => {
     const cur = gameStateRef.current;
-    if (cur.gameTimeMs <= 0) return;
+    if (cur.isFinal || cur.gameTimeMs <= 0) return;
     const bothRunning = cur.clockRunning && cur.shotClockRunning;
     const targetState = !bothRunning;
     sendPatch({
       clockRunning: targetState,
       shotClockRunning: targetState && cur.shotClockMs > 0 ? true : false,
+      ...(targetState ? { isEndOfPeriod: false } : {}),
     });
   }, [gameStateRef, sendPatch]);
 
+  const toggleTimeoutClock = () => {
+    const cur = gameStateRef.current;
+    if (cur.timeoutClockMs <= 0 && !cur.timeoutClockRunning) return;
+    sendPatch({ timeoutClockRunning: !cur.timeoutClockRunning });
+  };
+
   const resetShotClock = useCallback(
-    (amount) => {
+    (amountSec) => {
       const cur = gameStateRef.current;
-      let ms = amount < 0 ? -1 : amount * 1000;
-      if (ms === 0 && cur.gameTimeMs <= 24000) {
+      if (cur.isFinal) return;
+      const fullScMs = cur.fullShotClockMs ?? 24000;
+      let ms = amountSec < 0 ? -1 : Math.round(amountSec * 1000);
+      if (ms === 0 && cur.gameTimeMs <= fullScMs) {
         ms = -1;
       }
       sendPatch({
         shotClockMs: ms,
         shotClock: formatShotClock(ms, cur.shotClockTenthsMode),
-        shotClockRunning: false,
+        // Keep shot clock running on live 24/14 resets; OFF stops it
+        shotClockRunning: ms >= 0 ? cur.shotClockRunning : false,
       });
     },
     [gameStateRef, sendPatch],
   );
+
+  const resetTimeoutClock = (amountSec) => {
+    const ms = Math.max(0, Math.round(amountSec * 1000));
+    sendPatch({
+      timeoutClockMs: ms,
+      timeoutClock: formatTimeoutClock(ms),
+      timeoutClockRunning: false,
+    });
+  };
 
   const setGameClockMs = (ms) => {
     const clamped = Math.max(0, ms);
     sendPatch({
       gameTimeMs: clamped,
       clock: formatGameClock(clamped),
+      ...(clamped > 0 ? { isEndOfPeriod: false } : {}),
       ...(clamped === 0 ? { clockRunning: false, shotClockRunning: false } : {}),
     });
   };
@@ -206,6 +343,18 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
       sendPatch({
         shotClockMs: ms,
         shotClock: formatShotClock(ms, cur.shotClockTenthsMode),
+      });
+      e.target.value = '';
+    }
+  };
+
+  const setTimeoutClockManual = (e) => {
+    const ms = parseTimeInput(e.target.value);
+    if (ms !== null && ms >= 0) {
+      sendPatch({
+        timeoutClockMs: ms,
+        timeoutClock: formatTimeoutClock(ms),
+        timeoutClockRunning: false,
       });
       e.target.value = '';
     }
@@ -263,6 +412,10 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isEditableElement(document.activeElement)) return;
 
+      const cur = gameStateRef.current;
+      const fullSec = (cur.fullShotClockMs ?? 24000) / 1000;
+      const shortSec = (cur.shortShotClockMs ?? 14000) / 1000;
+
       if (e.code === 'Space') {
         e.preventDefault();
         toggleAllClocks();
@@ -274,10 +427,10 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
         toggleShotClock();
       } else if (e.key === 'r' || e.key === 'R' || e.key === '4') {
         e.preventDefault();
-        resetShotClock(24);
+        resetShotClock(fullSec);
       } else if (e.key === '1') {
         e.preventDefault();
-        resetShotClock(14);
+        resetShotClock(shortSec);
       } else if (e.key === '0' || e.key === 'o' || e.key === 'O') {
         e.preventDefault();
         resetShotClock(-1);
@@ -290,27 +443,12 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
     shortcutsEnabled,
     showSettings,
     showEndConfirm,
+    gameStateRef,
     toggleAllClocks,
     toggleGameClock,
     toggleShotClock,
     resetShotClock,
   ]);
-
-  const previewRef = useRef(null);
-  const [previewScale, setPreviewScale] = useState(0.5);
-
-  useLayoutEffect(() => {
-    const el = previewRef.current;
-    if (!el) return undefined;
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        // The cropped scoreboard is exactly 682px wide on the 1080p canvas
-        setPreviewScale(entry.contentRect.width / 682);
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const portSuffix = window.location.port ? `:${window.location.port}` : '';
   const networkCpUrl = `http://${localIp}${portSuffix}/`;
@@ -323,6 +461,16 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
         : gameState.shotClockMs <= 5000
           ? 'is-warning'
           : '';
+
+  const bonusThreshold = Math.max(1, gameState.bonusFoulThreshold ?? 4);
+  const leftInBonus = (gameState.rightTeam.fouls ?? 0) >= bonusThreshold;
+  const rightInBonus = (gameState.leftTeam.fouls ?? 0) >= bonusThreshold;
+
+  const fullSec = Math.round((gameState.fullShotClockMs ?? 24000) / 1000);
+  const shortSec = Math.round((gameState.shortShotClockMs ?? 14000) / 1000);
+
+  const isFinalLocked = Boolean(gameState.isFinal);
+  const lockedCardClass = isFinalLocked ? 'is-final-locked' : '';
 
   return (
     <div className="cp">
@@ -351,6 +499,14 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
             </a>
             <button
               type="button"
+              className={`cp-edit-mode-btn ${editMode ? 'active' : ''}`}
+              onClick={() => setEditMode((prev) => !prev)}
+              title="Toggle direct editing of team names, scores, fouls, timeouts, and manual clocks"
+            >
+              {editMode ? '✏ Edit ON' : '✏ Edit OFF'}
+            </button>
+            <button
+              type="button"
               className="cp-settings-btn"
               onClick={() => setShowSettings(true)}
             >
@@ -361,7 +517,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
       </header>
 
       <div className="cp-body">
-        {/* Game Settings */}
+        {/* Game Session */}
         <div className="cp-card cp-game-settings-card">
           <div className="cp-game-title-field">
             <div className="cp-card-label">Game Title</div>
@@ -394,29 +550,47 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
           </div>
         </div>
 
-        {/* Scoreboard Preview (Cropped) */}
-        <div ref={previewRef} className="cp-preview-shell">
-          <div
-            className="cp-preview-stage"
-            style={{ transform: `scale(${previewScale})` }}
-          >
-            <div className="cp-preview-canvas">
-              <ScoreboardUI gameState={gameState} />
+        {/* Live Cropped Scorebug Preview */}
+        <ScoreboardPreview gameState={gameState} />
+
+        {/* Finalized Lock Notice */}
+        {isFinalLocked && (
+          <div className="cp-card cp-final-banner">
+            <div className="cp-final-banner-text">
+              <strong>{periodInfo.finalStr}</strong>
+              <span>Live controls are locked while the game is finalized.</span>
             </div>
+            {unlockPeriodControls ? (
+              <button
+                type="button"
+                className="cp-btn cp-btn-accent"
+                onClick={handleUndoFinal}
+              >
+                ↩ Undo Final / Resume
+              </button>
+            ) : (
+              <span className="cp-final-hint">
+                Enable &ldquo;Unlock Period Controls&rdquo; in Settings → Controls to resume.
+              </span>
+            )}
           </div>
-        </div>
+        )}
 
         {/* Teams Row */}
-        <div className="cp-teams">
+        <div className={`cp-teams ${lockedCardClass}`}>
           {/* Left Team (Away) */}
           <div className="cp-card cp-team-card">
-            <div className="cp-card-label">Away</div>
+            <div className="cp-team-header-row">
+              <div className="cp-card-label">Away</div>
+              {leftInBonus && <span className="cp-bonus-pill">BONUS</span>}
+            </div>
             <input
               type="text"
               name="leftTeam.name"
               aria-label="Away Team Name"
               value={gameState.leftTeam.name}
               onChange={handleChange}
+              disabled={!editMode || isFinalLocked}
               className="cp-input cp-team-input"
               maxLength={10}
             />
@@ -426,31 +600,160 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
               className="cp-score-input"
               min="0"
               value={gameState.leftTeam.score}
+              disabled={!editMode || isFinalLocked}
               onChange={(e) => updateScoreDirectly('leftTeam', e.target.value)}
             />
             <div className="cp-score-btns">
-              <button type="button" className="cp-btn cp-btn-sub" onClick={() => updateScore('leftTeam', -1)}>−1</button>
-              <button type="button" className="cp-btn" onClick={() => updateScore('leftTeam', 1)}>+1</button>
-              <button type="button" className="cp-btn" onClick={() => updateScore('leftTeam', 2)}>+2</button>
-              <button type="button" className="cp-btn cp-btn-accent" onClick={() => updateScore('leftTeam', 3)}>+3</button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-sub"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('leftTeam', -1)}
+              >
+                −1
+              </button>
+              <button
+                type="button"
+                className="cp-btn"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('leftTeam', 1)}
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                className="cp-btn"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('leftTeam', 2)}
+              >
+                +2
+              </button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-accent"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('leftTeam', 3)}
+              >
+                +3
+              </button>
             </div>
+
+            {/* Away Timeouts */}
+            <div className="cp-team-subrow">
+              <span className="cp-team-sublabel">Timeouts</span>
+              <div className="cp-team-subcontrols">
+                <input
+                  type="number"
+                  aria-label="Away Timeouts"
+                  min="0"
+                  max="9"
+                  disabled={!editMode || isFinalLocked}
+                  className="cp-input cp-mini-num"
+                  value={gameState.leftTeam.timeouts ?? 2}
+                  onChange={(e) => updateTimeoutsDirectly('leftTeam', e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs cp-use-to-btn"
+                  disabled={isFinalLocked || (gameState.leftTeam.timeouts ?? 0) <= 0}
+                  onClick={() => handleUseTimeout('leftTeam')}
+                >
+                  USE TIMEOUT
+                </button>
+              </div>
+            </div>
+
+            {/* Away Fouls */}
+            <div className="cp-team-subrow">
+              <span className="cp-team-sublabel">Fouls</span>
+              <div className="cp-team-subcontrols">
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs cp-btn-sub"
+                  disabled={isFinalLocked || (gameState.leftTeam.fouls ?? 0) <= 0}
+                  onClick={() => updateFouls('leftTeam', -1)}
+                >
+                  −1
+                </button>
+                <input
+                  type="number"
+                  aria-label="Away Fouls"
+                  min="0"
+                  max="99"
+                  disabled={!editMode || isFinalLocked}
+                  className="cp-input cp-mini-num"
+                  value={gameState.leftTeam.fouls ?? 0}
+                  onChange={(e) => updateFoulsDirectly('leftTeam', e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  disabled={isFinalLocked}
+                  onClick={() => updateFouls('leftTeam', 1)}
+                >
+                  +1
+                </button>
+              </div>
+            </div>
+
             {showColorOptions && (
               <div className="cp-colors-grid">
-                <ModernColorPicker label="Primary (Main Color)" color={gameState.leftTeam.colorMain} onChange={handleChange} name="leftTeam.colorMain" />
-                <ModernColorPicker label="Secondary (BG Color)" color={gameState.leftTeam.colorSecondary} onChange={handleChange} name="leftTeam.colorSecondary" />
-                <ModernColorPicker label="Tertiary (Logo BG)" color={gameState.leftTeam.colorTertiary} onChange={handleChange} name="leftTeam.colorTertiary" />
-                <ModernColorPicker label="Quaternary (Score Color)" color={gameState.leftTeam.colorQuaternary} onChange={handleChange} name="leftTeam.colorQuaternary" />
+                <ModernColorPicker
+                  label="Primary (Main Color)"
+                  color={gameState.leftTeam.colorMain}
+                  onChange={handleChange}
+                  name="leftTeam.colorMain"
+                />
+                <ModernColorPicker
+                  label="Secondary (BG Color)"
+                  color={gameState.leftTeam.colorSecondary}
+                  onChange={handleChange}
+                  name="leftTeam.colorSecondary"
+                />
+                <ModernColorPicker
+                  label="Tertiary (Logo BG)"
+                  color={gameState.leftTeam.colorTertiary}
+                  onChange={handleChange}
+                  name="leftTeam.colorTertiary"
+                />
+                <ModernColorPicker
+                  label="Quaternary (Score Color)"
+                  color={gameState.leftTeam.colorQuaternary}
+                  onChange={handleChange}
+                  name="leftTeam.colorQuaternary"
+                />
               </div>
             )}
           </div>
 
-          {/* Center Divider + Swap */}
-          <div className="cp-vs-col">
-            <div className="cp-vs">VS</div>
+          {/* Center Possession + Swap Column */}
+          <div className="cp-possession-center">
+            <button
+              type="button"
+              className={`cp-poss-arrow cp-poss-arrow-left ${gameState.leftTeam.possession ? 'active' : ''}`}
+              onClick={() => togglePossession('leftTeam')}
+              disabled={isFinalLocked}
+              title="Away Possession"
+              aria-label="Set Away Possession"
+            >
+              <span>🞀</span>
+            </button>
+            <span className="cp-poss-label">POSS</span>
+            <button
+              type="button"
+              className={`cp-poss-arrow cp-poss-arrow-right ${gameState.rightTeam.possession ? 'active' : ''}`}
+              onClick={() => togglePossession('rightTeam')}
+              disabled={isFinalLocked}
+              title="Home Possession"
+              aria-label="Set Home Possession"
+            >
+              <span>🞂</span>
+            </button>
             <button
               type="button"
               className="cp-swap-btn"
               onClick={swapTeams}
+              disabled={isFinalLocked}
               title="Swap Away and Home Teams"
               aria-label="Swap Away and Home Teams"
             >
@@ -460,13 +763,17 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
 
           {/* Right Team (Home) */}
           <div className="cp-card cp-team-card">
-            <div className="cp-card-label">Home</div>
+            <div className="cp-team-header-row">
+              <div className="cp-card-label">Home</div>
+              {rightInBonus && <span className="cp-bonus-pill">BONUS</span>}
+            </div>
             <input
               type="text"
               name="rightTeam.name"
               aria-label="Home Team Name"
               value={gameState.rightTeam.name}
               onChange={handleChange}
+              disabled={!editMode || isFinalLocked}
               className="cp-input cp-team-input"
               maxLength={10}
             />
@@ -476,42 +783,200 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
               className="cp-score-input"
               min="0"
               value={gameState.rightTeam.score}
+              disabled={!editMode || isFinalLocked}
               onChange={(e) => updateScoreDirectly('rightTeam', e.target.value)}
             />
             <div className="cp-score-btns">
-              <button type="button" className="cp-btn cp-btn-sub" onClick={() => updateScore('rightTeam', -1)}>−1</button>
-              <button type="button" className="cp-btn" onClick={() => updateScore('rightTeam', 1)}>+1</button>
-              <button type="button" className="cp-btn" onClick={() => updateScore('rightTeam', 2)}>+2</button>
-              <button type="button" className="cp-btn cp-btn-accent" onClick={() => updateScore('rightTeam', 3)}>+3</button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-sub"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('rightTeam', -1)}
+              >
+                −1
+              </button>
+              <button
+                type="button"
+                className="cp-btn"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('rightTeam', 1)}
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                className="cp-btn"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('rightTeam', 2)}
+              >
+                +2
+              </button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-accent"
+                disabled={isFinalLocked}
+                onClick={() => updateScore('rightTeam', 3)}
+              >
+                +3
+              </button>
             </div>
+
+            {/* Home Timeouts */}
+            <div className="cp-team-subrow">
+              <span className="cp-team-sublabel">Timeouts</span>
+              <div className="cp-team-subcontrols">
+                <input
+                  type="number"
+                  aria-label="Home Timeouts"
+                  min="0"
+                  max="9"
+                  disabled={!editMode || isFinalLocked}
+                  className="cp-input cp-mini-num"
+                  value={gameState.rightTeam.timeouts ?? 2}
+                  onChange={(e) => updateTimeoutsDirectly('rightTeam', e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs cp-use-to-btn"
+                  disabled={isFinalLocked || (gameState.rightTeam.timeouts ?? 0) <= 0}
+                  onClick={() => handleUseTimeout('rightTeam')}
+                >
+                  USE TIMEOUT
+                </button>
+              </div>
+            </div>
+
+            {/* Home Fouls */}
+            <div className="cp-team-subrow">
+              <span className="cp-team-sublabel">Fouls</span>
+              <div className="cp-team-subcontrols">
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs cp-btn-sub"
+                  disabled={isFinalLocked || (gameState.rightTeam.fouls ?? 0) <= 0}
+                  onClick={() => updateFouls('rightTeam', -1)}
+                >
+                  −1
+                </button>
+                <input
+                  type="number"
+                  aria-label="Home Fouls"
+                  min="0"
+                  max="99"
+                  disabled={!editMode || isFinalLocked}
+                  className="cp-input cp-mini-num"
+                  value={gameState.rightTeam.fouls ?? 0}
+                  onChange={(e) => updateFoulsDirectly('rightTeam', e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  disabled={isFinalLocked}
+                  onClick={() => updateFouls('rightTeam', 1)}
+                >
+                  +1
+                </button>
+              </div>
+            </div>
+
             {showColorOptions && (
               <div className="cp-colors-grid">
-                <ModernColorPicker label="Primary (Main Color)" color={gameState.rightTeam.colorMain} onChange={handleChange} name="rightTeam.colorMain" />
-                <ModernColorPicker label="Secondary (BG Color)" color={gameState.rightTeam.colorSecondary} onChange={handleChange} name="rightTeam.colorSecondary" />
-                <ModernColorPicker label="Tertiary (Logo BG)" color={gameState.rightTeam.colorTertiary} onChange={handleChange} name="rightTeam.colorTertiary" />
-                <ModernColorPicker label="Quaternary (Score Color)" color={gameState.rightTeam.colorQuaternary} onChange={handleChange} name="rightTeam.colorQuaternary" />
+                <ModernColorPicker
+                  label="Primary (Main Color)"
+                  color={gameState.rightTeam.colorMain}
+                  onChange={handleChange}
+                  name="rightTeam.colorMain"
+                />
+                <ModernColorPicker
+                  label="Secondary (BG Color)"
+                  color={gameState.rightTeam.colorSecondary}
+                  onChange={handleChange}
+                  name="rightTeam.colorSecondary"
+                />
+                <ModernColorPicker
+                  label="Tertiary (Logo BG)"
+                  color={gameState.rightTeam.colorTertiary}
+                  onChange={handleChange}
+                  name="rightTeam.colorTertiary"
+                />
+                <ModernColorPicker
+                  label="Quaternary (Score Color)"
+                  color={gameState.rightTeam.colorQuaternary}
+                  onChange={handleChange}
+                  name="rightTeam.colorQuaternary"
+                />
               </div>
             )}
           </div>
         </div>
 
-        {/* Clock Section */}
-        <div className="cp-card cp-clock-card">
+        {/* Game Clock & Shot Clock Section */}
+        <div className={`cp-card cp-clock-card ${lockedCardClass}`}>
           <div className="cp-clock-top">
             <div className="cp-clock-left">
               <div className="cp-card-label">Game Clock</div>
-              <div className={`cp-clock-time ${gameState.gameTimeMs <= 0 ? 'is-zero' : ''}`}>
-                {formatGameClockCP(gameState.gameTimeMs)}
+              <div className={`cp-clock-time cp-dual-readout ${gameState.gameTimeMs <= 0 ? 'is-zero' : ''}`}>
+                <span>{formatGameClock(gameState.gameTimeMs)}</span>
+                <span className="cp-dual-exact">{formatGameClockCP(gameState.gameTimeMs)}</span>
               </div>
               <div className="cp-clock-presets">
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => setGameClockMs(10 * 60 * 1000)} disabled={gameState.clockRunning}>10:00</button>
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => setGameClockMs(12 * 60 * 1000)} disabled={gameState.clockRunning}>12:00</button>
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => setGameClockMs(5 * 60 * 1000)} disabled={gameState.clockRunning}>5:00</button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => setGameClockMs(10 * 60 * 1000)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  10:00
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => setGameClockMs(12 * 60 * 1000)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  12:00
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => setGameClockMs(5 * 60 * 1000)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  5:00
+                </button>
                 <span className="cp-inline-sep" />
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => adjustGameClock(-1000)} disabled={gameState.clockRunning}>−1s</button>
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => adjustGameClock(1000)} disabled={gameState.clockRunning}>+1s</button>
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => adjustGameClock(-100)} disabled={gameState.clockRunning}>−.1</button>
-                <button type="button" className="cp-btn cp-btn-xs" onClick={() => adjustGameClock(100)} disabled={gameState.clockRunning}>+.1</button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => adjustGameClock(-1000)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  −1s
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => adjustGameClock(1000)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  +1s
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => adjustGameClock(-100)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  −.1
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-xs"
+                  onClick={() => adjustGameClock(100)}
+                  disabled={gameState.clockRunning || isFinalLocked}
+                >
+                  +.1
+                </button>
               </div>
             </div>
             <div className="cp-clock-action-col">
@@ -519,6 +984,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
                 type="button"
                 className={`cp-btn cp-btn-clock ${gameState.clockRunning ? 'cp-btn-stop' : 'cp-btn-start'}`}
                 onClick={toggleGameClock}
+                disabled={isFinalLocked}
               >
                 {gameState.clockRunning ? '⏸ STOP GC' : '▶ START GC'}
               </button>
@@ -526,6 +992,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
                 type="button"
                 className={`cp-btn cp-btn-clock ${gameState.clockRunning && gameState.shotClockRunning ? 'cp-btn-stop' : 'cp-btn-accent'}`}
                 onClick={toggleAllClocks}
+                disabled={isFinalLocked}
               >
                 {gameState.clockRunning && gameState.shotClockRunning ? '⏸ STOP ALL' : '▶ START ALL'}
               </button>
@@ -536,50 +1003,127 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
             <div className="cp-control-group cp-period-group">
               <div className="cp-card-label cp-period-label-row">
                 <span>Period</span>
-                {isPeriodLocked ? (
-                  <span className="cp-lock-hint">(Clock must be 0:00 — or unlock in Settings)</span>
+                {unlockPeriodControls ? (
+                  <span className="cp-unlock-badge">Unlocked</span>
                 ) : (
-                  unlockPeriodControls &&
-                  gameState.gameTimeMs > 0 && (
-                    <span className="cp-unlock-badge">Unlocked</span>
+                  gameState.gameTimeMs > 0 &&
+                  !gameState.isEndOfPeriod &&
+                  !isFinalLocked && (
+                    <span className="cp-lock-hint">(Clock must be 0:00 — or unlock in Settings)</span>
                   )
                 )}
               </div>
+
               <div className="cp-period-row">
-                <input
-                  type="text"
-                  name="period"
-                  aria-label="Period"
-                  value={gameState.period}
-                  onChange={handleChange}
-                  disabled={isPeriodLocked}
-                  className="cp-input cp-period-input"
-                />
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-sm cp-period-next-btn"
-                  onClick={handleNextPeriod}
-                  disabled={isPeriodLocked}
-                  title="Next Period"
-                >
-                  +
-                </button>
-                <span className="cp-inline-sep" />
-                <button type="button" className="cp-btn cp-btn-sm" onClick={() => handleSetPeriod('1ST')} disabled={isPeriodLocked}>1st</button>
-                <button type="button" className="cp-btn cp-btn-sm" onClick={() => handleSetPeriod('2ND')} disabled={isPeriodLocked}>2nd</button>
-                <button type="button" className="cp-btn cp-btn-sm" onClick={() => handleSetPeriod('3RD')} disabled={isPeriodLocked}>3rd</button>
-                <button type="button" className="cp-btn cp-btn-sm" onClick={() => handleSetPeriod('4TH')} disabled={isPeriodLocked}>4th</button>
-                <button type="button" className="cp-btn cp-btn-sm" onClick={() => handleSetPeriod('OT')} disabled={isPeriodLocked}>OT</button>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-sm cp-btn-final"
-                  onClick={() => handleSetPeriod('FINAL')}
-                  disabled={isFinalDisabled}
-                >
-                  Final
-                </button>
+                {unlockPeriodControls ? (
+                  <>
+                    <input
+                      type="text"
+                      name="period"
+                      aria-label="Period"
+                      value={gameState.period}
+                      onChange={handleChange}
+                      className="cp-input cp-period-input"
+                    />
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm cp-period-next-btn"
+                      onClick={handleNextPeriod}
+                      title="Start Next Period (resets clock & fouls)"
+                    >
+                      +
+                    </button>
+                    <span className="cp-inline-sep" />
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm"
+                      onClick={() => handleSetPeriodManual('1ST')}
+                    >
+                      1st
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm"
+                      onClick={() => handleSetPeriodManual('2ND')}
+                    >
+                      2nd
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm"
+                      onClick={() => handleSetPeriodManual('3RD')}
+                    >
+                      3rd
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm"
+                      onClick={() => handleSetPeriodManual('4TH')}
+                    >
+                      4th
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm"
+                      onClick={() => handleSetPeriodManual('OT')}
+                    >
+                      OT
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm cp-btn-amber"
+                      onClick={handleEndOfPeriod}
+                    >
+                      End
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-sm cp-btn-final"
+                      onClick={() => handleSetPeriodManual('FINAL')}
+                    >
+                      Final
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {!periodInfo.hidePeriod && (
+                      <span className="cp-period-pill">
+                        {isFinalLocked ? periodInfo.finalStr : gameState.period}
+                      </span>
+                    )}
+                    {(!gameState.isEndOfPeriod || periodInfo.isFinalScenario) &&
+                      !isFinalLocked &&
+                      gameState.gameTimeMs === 0 && (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-amber"
+                          onClick={periodInfo.isFinalScenario ? handleFinal : handleEndOfPeriod}
+                        >
+                          {periodInfo.endButtonText}
+                        </button>
+                      )}
+                    {gameState.isEndOfPeriod && !periodInfo.isFinalScenario && !isFinalLocked && (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-accent"
+                        onClick={handleNextPeriod}
+                      >
+                        Start Next Period
+                      </button>
+                    )}
+                    {!periodInfo.hidePeriod &&
+                      !gameState.isEndOfPeriod &&
+                      !isFinalLocked &&
+                      gameState.gameTimeMs > 0 && (
+                        <button type="button" className="cp-btn cp-btn-sm" disabled>
+                          Next Period
+                        </button>
+                      )}
+                  </>
+                )}
               </div>
             </div>
+
             <div className="cp-control-group cp-set-clock-group">
               <div className="cp-card-label">Set Game Clock</div>
               <div className="cp-time-btns">
@@ -587,7 +1131,8 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
                   type="text"
                   aria-label="Set Game Clock"
                   className="cp-input cp-time-input"
-                  placeholder="e.g. 10:00 or 9.9"
+                  placeholder={editMode ? 'e.g. 10:00 or 9.9' : 'Enable Edit'}
+                  disabled={!editMode || isFinalLocked}
                   onBlur={setGameClockManual}
                   onKeyDown={(e) => e.key === 'Enter' && setGameClockManual(e)}
                 />
@@ -600,8 +1145,17 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
           <div className="cp-shot-clock">
             <div className="cp-shot-left">
               <div className="cp-card-label">Shot Clock</div>
-              <div className={`cp-shot-time ${shotClockStatusClass}`}>
-                {formatShotClockCP(gameState.shotClockMs)}
+              <div className={`cp-shot-time cp-dual-readout ${shotClockStatusClass}`}>
+                {gameState.shotClockMs < 0 ? (
+                  <span>OFF</span>
+                ) : (
+                  <>
+                    <span>
+                      {formatShotClock(gameState.shotClockMs, gameState.shotClockTenthsMode)}
+                    </span>
+                    <span className="cp-dual-exact">{formatShotClockCP(gameState.shotClockMs)}</span>
+                  </>
+                )}
               </div>
             </div>
             <div className="cp-shot-right">
@@ -609,6 +1163,14 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
                 type="button"
                 className={`cp-btn cp-btn-clock ${gameState.shotClockRunning ? 'cp-btn-stop' : 'cp-btn-orange'}`}
                 onClick={toggleShotClock}
+                disabled={
+                  isFinalLocked || (!gameState.clockRunning && !gameState.shotClockRunning)
+                }
+                title={
+                  !gameState.clockRunning && !gameState.shotClockRunning
+                    ? 'Start Game Clock first (shot clock is locked to game clock)'
+                    : undefined
+                }
               >
                 {gameState.shotClockRunning ? '⏸ STOP SC' : '▶ START SC'}
               </button>
@@ -618,19 +1180,127 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
                   aria-label="Set Shot Clock"
                   className="cp-input cp-shot-manual-input"
                   placeholder="Set..."
+                  disabled={!editMode || isFinalLocked}
                   onBlur={setShotClockManual}
                   onKeyDown={(e) => e.key === 'Enter' && setShotClockManual(e)}
                 />
-                <button type="button" className="cp-btn" onClick={() => resetShotClock(24)}>24</button>
-                <button type="button" className="cp-btn" onClick={() => resetShotClock(14)}>14</button>
-                <button type="button" className="cp-btn cp-btn-sub" onClick={() => resetShotClock(-1)}>OFF</button>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isFinalLocked}
+                  onClick={() => resetShotClock(fullSec)}
+                >
+                  {fullSec}
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isFinalLocked}
+                  onClick={() => resetShotClock(shortSec)}
+                >
+                  {shortSec}
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-sub"
+                  disabled={isFinalLocked}
+                  onClick={() => resetShotClock(-1)}
+                >
+                  OFF
+                </button>
               </div>
             </div>
           </div>
         </div>
 
+        {/* Timeout / Interval Clock Section */}
+        <div className={`cp-card cp-timeout-card ${lockedCardClass}`}>
+          <div className="cp-timeout-clock">
+            <div className="cp-shot-left">
+              <div className="cp-card-label">Timeout / Interval Clock</div>
+              <div
+                className={`cp-shot-time ${gameState.timeoutClockMs <= 0 ? 'is-zero' : ''}`}
+              >
+                {formatTimeoutClock(gameState.timeoutClockMs)}
+              </div>
+            </div>
+            <div className="cp-shot-right">
+              <button
+                type="button"
+                className={`cp-btn cp-btn-clock ${gameState.timeoutClockRunning ? 'cp-btn-stop' : 'cp-btn-purple'}`}
+                onClick={toggleTimeoutClock}
+                disabled={isFinalLocked}
+              >
+                {gameState.timeoutClockRunning ? '⏸ STOP TO' : '▶ START TO'}
+              </button>
+              <div className="cp-shot-btns cp-timeout-presets">
+                <input
+                  type="text"
+                  aria-label="Set Timeout Clock"
+                  className="cp-input cp-shot-manual-input"
+                  placeholder="Set..."
+                  disabled={isFinalLocked}
+                  onBlur={setTimeoutClockManual}
+                  onKeyDown={(e) => e.key === 'Enter' && setTimeoutClockManual(e)}
+                />
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isFinalLocked}
+                  onClick={() => resetTimeoutClock(60)}
+                >
+                  1:00
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isFinalLocked}
+                  onClick={() => resetTimeoutClock(120)}
+                >
+                  2:00
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isFinalLocked}
+                  onClick={() => resetTimeoutClock(900)}
+                >
+                  15:00
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  disabled={isFinalLocked}
+                  onClick={() => resetTimeoutClock(1200)}
+                >
+                  20:00
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="cp-timeout-actions">
+            <button
+              type="button"
+              className="cp-btn cp-btn-official-to"
+              disabled={isFinalLocked}
+              onClick={handleOfficialTimeout}
+            >
+              OFFICIAL TIMEOUT
+            </button>
+            <button
+              type="button"
+              className="cp-btn cp-btn-broadcast-to"
+              disabled={isFinalLocked}
+              onClick={handleBroadcastTimeout}
+            >
+              BROADCAST TIMEOUT
+            </button>
+          </div>
+        </div>
+
         {/* Banner Section */}
-        <div className="cp-card cp-banner-card">
+        <div className={`cp-card cp-banner-card ${lockedCardClass}`}>
           <div className="cp-card-label">Bottom Banner Text</div>
           <input
             type="text"
@@ -638,6 +1308,7 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
             aria-label="Bottom Banner Text"
             value={gameState.banner}
             onChange={handleChange}
+            disabled={isFinalLocked}
             className="cp-input"
             placeholder="Enter Banner Text"
           />
@@ -649,6 +1320,9 @@ export default function ControlPanel({ localIp = window.location.hostname }) {
         open={showSettings}
         onClose={() => setShowSettings(false)}
         gameState={gameState}
+        onFieldChange={handleChange}
+        onPatch={sendPatch}
+        onSwapTeams={swapTeams}
         showColorOptions={showColorOptions}
         onToggleColorOptions={toggleColorOptions}
         unlockPeriodControls={unlockPeriodControls}

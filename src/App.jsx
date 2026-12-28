@@ -2,30 +2,38 @@ import React, { useState, useEffect } from 'react';
 import Overlay from './Overlay';
 import ControlPanel from './ControlPanel';
 import Launcher from './Launcher';
+import Scoreboard from './Scoreboard';
+import StatsPanel from './StatsPanel';
+
+const PAGE_TITLES = {
+  overlay: 'KGJL Scorebug — Overlay',
+  scoreboard: 'KGJL Scorebug — TV Scoreboard',
+  stats: 'KGJL Scorebug — Stats Panel (Beta)',
+  'control-panel': 'KGJL Scorebug — Control Panel',
+};
 
 function App() {
   const [mode] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('overlay') === 'true') return 'overlay';
+    if (params.get('scoreboard') === 'true') return 'scoreboard';
+    if (params.get('stats') === 'true') return 'stats';
     if (params.get('launcher') === 'true' || '__TAURI_INTERNALS__' in window) {
       return 'launcher';
     }
     return 'control-panel';
   });
 
-  const isOverlay = mode === 'overlay';
-  const isLauncher = mode === 'launcher';
-
   const [localIp, setLocalIp] = useState(window.location.hostname);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (isLauncher) return;
-    document.title = isOverlay ? 'KGJL Scorebug — Overlay' : 'KGJL Scorebug — Control Panel';
-  }, [isOverlay, isLauncher]);
+    if (mode === 'launcher') return;
+    document.title = PAGE_TITLES[mode] || 'KGJL Scorebug';
+  }, [mode]);
 
   useEffect(() => {
-    if (isOverlay || isLauncher) return undefined;
+    if (mode !== 'control-panel') return undefined;
 
     let cancelled = false;
     fetch('/api/ip')
@@ -42,13 +50,21 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [isOverlay, isLauncher]);
+  }, [mode]);
 
-  if (isOverlay) {
+  if (mode === 'overlay') {
     return <Overlay />;
   }
 
-  if (isLauncher) {
+  if (mode === 'scoreboard') {
+    return <Scoreboard />;
+  }
+
+  if (mode === 'stats') {
+    return <StatsPanel />;
+  }
+
+  if (mode === 'launcher') {
     return <Launcher />;
   }
 
@@ -71,10 +87,16 @@ function App() {
     <div>
       <div className="cp-topbar">
         <a href="?overlay=true" target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
-          ↗ OPEN OBS OVERLAY (LOCALHOST)
+          ↗ OBS OVERLAY
+        </a>
+        <a href="?scoreboard=true" target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
+          ↗ TV SCOREBOARD
+        </a>
+        <a href="?stats=true" target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
+          ↗ STATS (BETA)
         </a>
         <a href={networkOverlayUrl} target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
-          ↗ OPEN FOR LOCAL NETWORK (IP: {localIp})
+          ↗ NETWORK OVERLAY (IP: {localIp})
         </a>
         <button type="button" className="cp-topbar-copy" onClick={handleCopyObsUrl}>
           {copied ? '✓ COPIED OBS URL' : '⎘ COPY OBS URL'}

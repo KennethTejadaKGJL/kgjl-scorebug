@@ -164,6 +164,15 @@ export function useScorebugSync({ role = 'client' } = {}) {
     sendRaw({ type: 'RESET_STATE' });
   }, [sendRaw]);
 
+  const sendLogEvent = useCallback(
+    (message) => {
+      if (typeof message === 'string' && message.trim()) {
+        sendRaw({ type: 'LOG_EVENT', message });
+      }
+    },
+    [sendRaw],
+  );
+
   return {
     gameState,
     gameStateRef,
@@ -171,5 +180,6 @@ export function useScorebugSync({ role = 'client' } = {}) {
     sendPatch,
     startGame,
     resetGame,
+    sendLogEvent,
   };
 }

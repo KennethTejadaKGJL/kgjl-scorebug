@@ -1,9 +1,10 @@
 [package]
 name = "kgjl-scorebug"
-version = "0.2.1"
+version = "0.3.0"
 description = "KGJL Scorebug — Live Basketball Broadcast Scorebug & Server"
 authors = ["KennethTejadaKGJL"]
 edition = "2021"
+default-run = "kgjl-scorebug"
 
 [lib]
 name = "kgjl_scorebug_lib"

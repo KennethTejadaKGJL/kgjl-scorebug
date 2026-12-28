@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './Overlay.css';
-import { formatGameClock, formatShotClock } from './utils/clock';
+import { formatGameClock, formatShotClock, getPeriodDisplayState } from './utils/clock';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import leftTeamLogoAsset from './assets/left-team-logo.png';
 import rightTeamLogoAsset from './assets/right-team-logo.png';
@@ -121,10 +121,161 @@ function FormattedPeriod({ period }) {
   return <>{str}</>;
 }
 
+function TimeoutsIndicator({ timeouts, maxTimeouts = 3, className, color }) {
+  const current = Math.max(0, timeouts ?? 0);
+  const slotCount = Math.max(3, maxTimeouts || 3, current);
+  const [blinkState, setBlinkState] = useState({
+    prevCount: current,
+    blinkingSlots: [],
+    blinkKey: 0,
+  });
+
+  if (current !== blinkState.prevCount) {
+    if (current < blinkState.prevCount) {
+      const nextBlinking = [];
+      for (let i = current + 1; i <= blinkState.prevCount; i++) {
+        nextBlinking.push(i);
+      }
+      setBlinkState({
+        prevCount: current,
+        blinkingSlots: nextBlinking,
+        blinkKey: blinkState.blinkKey + 1,
+      });
+    } else {
+      setBlinkState({
+        prevCount: current,
+        blinkingSlots: [],
+        blinkKey: blinkState.blinkKey,
+      });
+    }
+  }
+
+  useEffect(() => {
+    if (blinkState.blinkingSlots.length === 0) return undefined;
+    const timer = setTimeout(() => {
+      setBlinkState((prev) =>
+        prev.blinkingSlots.length > 0 ? { ...prev, blinkingSlots: [] } : prev,
+      );
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [blinkState.blinkKey, blinkState.blinkingSlots.length]);
+
+  const slots = [];
+  for (let i = 1; i <= slotCount; i++) {
+    slots.push(i);
+  }
+
+  return (
+    <div className={className}>
+      {slots.map((i) => {
+        const isActive = i <= current;
+        const isBlinking = blinkState.blinkingSlots.includes(i);
+        return (
+          <div
+            key={isBlinking ? `${i}-blink-${blinkState.blinkKey}` : `${i}`}
+            className={`timeout-slot ${isBlinking ? 'timeout-slot-blink' : ''}`}
+            style={{
+              backgroundColor: color,
+              opacity: isBlinking ? undefined : isActive ? 1 : 0.2,
+              transition: isBlinking ? 'none' : 'opacity 0.3s ease',
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function FadingLabel({ label, className }) {
+  const [fadeState, setFadeState] = useState({
+    targetLabel: label,
+    displayLabel: label,
+    nextLabel: null,
+    status: 'idle', // 'idle' | 'fading-out' | 'fading-in'
+  });
+
+  if (label !== fadeState.targetLabel) {
+    if (!fadeState.displayLabel) {
+      setFadeState({
+        targetLabel: label,
+        displayLabel: label,
+        nextLabel: null,
+        status: label ? 'fading-in' : 'idle',
+      });
+    } else {
+      setFadeState({
+        targetLabel: label,
+        displayLabel: fadeState.displayLabel,
+        nextLabel: label,
+        status: 'fading-out',
+      });
+    }
+  }
+
+  const handleAnimationEnd = (e) => {
+    if (e.animationName === 'foulFadeOut') {
+      setFadeState((prev) => ({
+        ...prev,
+        displayLabel: prev.nextLabel,
+        nextLabel: null,
+        status: prev.nextLabel ? 'fading-in' : 'idle',
+      }));
+    } else if (e.animationName === 'foulFadeIn') {
+      setFadeState((prev) => ({ ...prev, status: 'idle' }));
+    }
+  };
+
+  if (!fadeState.displayLabel && fadeState.status === 'idle') return null;
+
+  const animationClass =
+    fadeState.status === 'fading-out'
+      ? 'foul-fade-out'
+      : fadeState.status === 'fading-in'
+        ? 'foul-fade-in'
+        : '';
+
+  return (
+    <span className={`${className} ${animationClass}`} onAnimationEnd={handleAnimationEnd}>
+      {fadeState.displayLabel}
+    </span>
+  );
+}
+
+function FoulIndicator({ ownFouls, opponentFouls, bonusThreshold = 4, className }) {
+  const fouls = ownFouls ?? 0;
+  const oppFouls = opponentFouls ?? 0;
+  const threshold = Math.max(1, bonusThreshold ?? 4);
+  const inBonus = oppFouls >= threshold;
+  const ownAtThreshold = fouls >= threshold;
+
+  let label = null;
+  // Show if either team has fouls or is in bonus, but hide if this team reached
+  // the bonus threshold and is NOT in bonus (opponent displays the BONUS state).
+  const shouldShow = (fouls > 0 || oppFouls > 0 || inBonus) && !(ownAtThreshold && !inBonus);
+
+  if (shouldShow) {
+    if (ownAtThreshold && inBonus) {
+      label = 'BONUS';
+    } else if (inBonus) {
+      label = `FOULS  ${fouls}   |   BONUS`;
+    } else {
+      label = `FOULS  ${fouls}`;
+    }
+  }
+
+  return (
+    <div className={className}>
+      <FadingLabel label={label} className="foul-indicator-text" />
+    </div>
+  );
+}
+
 export function ScoreboardUI({ gameState }) {
   const leftLogoSrc = gameState.leftTeam.logo || leftTeamLogoAsset;
   const rightLogoSrc = gameState.rightTeam.logo || rightTeamLogoAsset;
   const mainLogoSrc = gameState.mainLogo || mainLogoAsset;
+
+  const { hidePeriod, finalStr, endOfPeriodStr } = getPeriodDisplayState(gameState);
 
   const isShotClockOff = gameState.shotClockMs < 0;
   const isShotClockExpired = gameState.shotClockMs === 0;
@@ -137,6 +288,15 @@ export function ScoreboardUI({ gameState }) {
     .filter(Boolean)
     .join(' ');
 
+  const maxTimeouts = Math.max(
+    3,
+    gameState.timeoutsFirstHalf ?? 2,
+    gameState.timeoutsSecondHalf ?? 3,
+    gameState.timeoutsOT ?? 1,
+  );
+  const bonusThreshold = gameState.bonusFoulThreshold ?? 4;
+  const showPossession = gameState.showPossessionArrows !== false;
+
   return (
     <div className="overlay-viewport">
       <div className="KGJLScoreBug">
@@ -147,15 +307,41 @@ export function ScoreboardUI({ gameState }) {
 
             <img className="logo" alt="League Logo" src={mainLogoSrc} />
 
-            <div className="GAME-CLOCK">
-              <div className="game-clock-text">{formatGameClock(gameState.gameTimeMs)}</div>
+            <div
+              className="GAME-CLOCK"
+              style={{
+                transform:
+                  gameState.isEndOfPeriod || gameState.isFinal
+                    ? 'rotate(90deg) translateX(10px)'
+                    : 'rotate(90deg)',
+                transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+              }}
+            >
+              {gameState.isFinal ? (
+                <div
+                  className="game-clock-text"
+                  style={{ fontSize: '46px', fontStretch: '80%', letterSpacing: '0px' }}
+                >
+                  {finalStr}
+                </div>
+              ) : gameState.isEndOfPeriod ? (
+                <div
+                  className="game-clock-text"
+                  style={{ fontSize: '46px', fontStretch: '80%', letterSpacing: '0px' }}
+                >
+                  {endOfPeriodStr}
+                </div>
+              ) : (
+                <div className="game-clock-text">{formatGameClock(gameState.gameTimeMs)}</div>
+              )}
             </div>
 
             <div
               className="QUARTER-TEXT"
               style={{
+                opacity: gameState.isEndOfPeriod || gameState.isFinal || hidePeriod ? 0 : 1,
                 left: isShotClockOff ? '126px' : '67px',
-                transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease',
               }}
             >
               <div className="quarter-text">
@@ -166,9 +352,11 @@ export function ScoreboardUI({ gameState }) {
             <div
               className="SHOTCLOCK"
               style={{
-                opacity: isShotClockOff ? 0 : 1,
-                pointerEvents: isShotClockOff ? 'none' : 'auto',
-                transition: 'opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                opacity: isShotClockOff || gameState.isEndOfPeriod || gameState.isFinal ? 0 : 1,
+                pointerEvents:
+                  isShotClockOff || gameState.isEndOfPeriod || gameState.isFinal ? 'none' : 'auto',
+                left: hidePeriod ? '126px' : '185px',
+                transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease',
               }}
             >
               <div className={shotClockClass}>
@@ -191,12 +379,36 @@ export function ScoreboardUI({ gameState }) {
           </div>
           <div className="left-line" style={{ backgroundColor: gameState.leftTeam.colorQuaternary }} />
 
+          {/* Possession Arrow */}
+          <div
+            className="possession-arrow-left"
+            style={{ opacity: gameState.leftTeam.possession && showPossession ? 1 : 0 }}
+          >
+            <span
+              style={{
+                fontSize: '40px',
+                color: gameState.leftTeam.colorQuaternary || '#efefef',
+                lineHeight: 1,
+              }}
+            >
+              🞀
+            </span>
+          </div>
+
           <div className="TEAM-LEFT">
-            <FittedTeamName name={gameState.leftTeam.name} className="team-name-left" color={gameState.leftTeam.colorMain} />
+            <FittedTeamName
+              name={gameState.leftTeam.name}
+              className="team-name-left"
+              color={gameState.leftTeam.colorMain}
+            />
           </div>
 
           <div className="SCORE-LEFT">
-            <AnimatedScore score={gameState.leftTeam.score} className="score-left" color={gameState.leftTeam.colorQuaternary} />
+            <AnimatedScore
+              score={gameState.leftTeam.score}
+              className="score-left"
+              color={gameState.leftTeam.colorQuaternary}
+            />
           </div>
         </div>
 
@@ -213,18 +425,69 @@ export function ScoreboardUI({ gameState }) {
           </div>
           <div className="right-line" style={{ backgroundColor: gameState.rightTeam.colorQuaternary }} />
 
+          {/* Possession Arrow */}
+          <div
+            className="possession-arrow-right"
+            style={{ opacity: gameState.rightTeam.possession && showPossession ? 1 : 0 }}
+          >
+            <span
+              style={{
+                fontSize: '40px',
+                color: gameState.rightTeam.colorQuaternary || '#0a285b',
+                lineHeight: 1,
+              }}
+            >
+              🞂
+            </span>
+          </div>
+
           <div className="SCORE-RIGHT">
-            <AnimatedScore score={gameState.rightTeam.score} className="score-right" color={gameState.rightTeam.colorQuaternary} />
+            <AnimatedScore
+              score={gameState.rightTeam.score}
+              className="score-right"
+              color={gameState.rightTeam.colorQuaternary}
+            />
           </div>
 
           <div className="TEAM-RIGHT">
-            <FittedTeamName name={gameState.rightTeam.name} className="team-name-right" color={gameState.rightTeam.colorMain} />
+            <FittedTeamName
+              name={gameState.rightTeam.name}
+              className="team-name-right"
+              color={gameState.rightTeam.colorMain}
+            />
           </div>
         </div>
 
         {/* Bottom Ticker Elements (Z-Index: 10) */}
         <div className="group-ticker" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
           <div className="ticker-box" />
+
+          <TimeoutsIndicator
+            timeouts={gameState.leftTeam.timeouts}
+            maxTimeouts={maxTimeouts}
+            className="TIMEOUTS-LEFT"
+            color="#efefefb6"
+          />
+          <TimeoutsIndicator
+            timeouts={gameState.rightTeam.timeouts}
+            maxTimeouts={maxTimeouts}
+            className="TIMEOUTS-RIGHT"
+            color="#efefefb6"
+          />
+
+          <FoulIndicator
+            ownFouls={gameState.leftTeam.fouls}
+            opponentFouls={gameState.rightTeam.fouls}
+            bonusThreshold={bonusThreshold}
+            className="FOULS-LEFT"
+          />
+          <FoulIndicator
+            ownFouls={gameState.rightTeam.fouls}
+            opponentFouls={gameState.leftTeam.fouls}
+            bonusThreshold={bonusThreshold}
+            className="FOULS-RIGHT"
+          />
+
           <div className="TICKER-TEXT">
             <p className="banner-text">{gameState.banner}</p>
           </div>

@@ -7,6 +7,9 @@ use serde_json::{Map, Value};
 pub struct TeamState {
     pub name: String,
     pub score: u32,
+    pub fouls: u32,
+    pub timeouts: u32,
+    pub possession: bool,
     pub color_main: String,
     pub color_secondary: String,
     pub color_tertiary: String,
@@ -30,8 +33,29 @@ pub struct GameState {
     pub main_logo: Option<String>,
     pub clock: String,
     pub period: String,
+    pub period_format: String,
+    pub default_period_time_ms: f64,
+    pub is_end_of_period: bool,
+    pub is_final: bool,
     pub shot_clock: String,
     pub shot_clock_tenths_mode: String,
+    pub full_shot_clock_ms: f64,
+    pub short_shot_clock_ms: f64,
+    pub timeout_clock: String,
+    pub timeout_clock_ms: f64,
+    pub timeout_clock_running: bool,
+    pub team_timeout_duration_ms: f64,
+    pub official_timeout_duration_ms: f64,
+    pub broadcast_timeout_duration_ms: f64,
+    pub timeouts_first_half: u32,
+    pub timeouts_second_half: u32,
+    pub timeouts_ot: u32,
+    pub last_two_min_timeout_cap: u32,
+    pub bonus_foul_threshold: u32,
+    pub show_possession_arrows: bool,
+    pub show_tv_sponsors: bool,
+    pub tv_sponsor_left: String,
+    pub tv_sponsor_right: String,
     pub game_title: String,
     pub banner: String,
     pub game_time_ms: f64,
@@ -48,6 +72,9 @@ impl Default for GameState {
             left_team: TeamState {
                 name: "AWAY".to_string(),
                 score: 0,
+                fouls: 0,
+                timeouts: 2,
+                possession: false,
                 color_main: "#73110a".to_string(),
                 color_secondary: "#ffecae".to_string(),
                 color_tertiary: "#ffecae".to_string(),
@@ -57,6 +84,9 @@ impl Default for GameState {
             right_team: TeamState {
                 name: "HOME".to_string(),
                 score: 0,
+                fouls: 0,
+                timeouts: 2,
+                possession: false,
                 color_main: "#e9e9e9".to_string(),
                 color_secondary: "#0a285b".to_string(),
                 color_tertiary: "#0a285b".to_string(),
@@ -66,8 +96,29 @@ impl Default for GameState {
             main_logo: None,
             clock: "10:00".to_string(),
             period: "1ST".to_string(),
+            period_format: "4quarters".to_string(),
+            default_period_time_ms: 10.0 * 60.0 * 1000.0,
+            is_end_of_period: false,
+            is_final: false,
             shot_clock: "24".to_string(),
             shot_clock_tenths_mode: "under10".to_string(),
+            full_shot_clock_ms: 24000.0,
+            short_shot_clock_ms: 14000.0,
+            timeout_clock: "1:00".to_string(),
+            timeout_clock_ms: 60000.0,
+            timeout_clock_running: false,
+            team_timeout_duration_ms: 60000.0,
+            official_timeout_duration_ms: 60000.0,
+            broadcast_timeout_duration_ms: 60000.0,
+            timeouts_first_half: 2,
+            timeouts_second_half: 3,
+            timeouts_ot: 1,
+            last_two_min_timeout_cap: 2,
+            bonus_foul_threshold: 4,
+            show_possession_arrows: true,
+            show_tv_sponsors: true,
+            tv_sponsor_left: "YOUR AD HERE".to_string(),
+            tv_sponsor_right: "YOUR AD HERE".to_string(),
             game_title: String::new(),
             banner: "KGJL SCOREBUG".to_string(),
             game_time_ms: 10.0 * 60.0 * 1000.0,
@@ -108,8 +159,25 @@ pub fn format_shot_clock(ms: f64, tenths_mode: &str) -> String {
     seconds.to_string()
 }
 
+pub fn format_timeout_clock(ms: f64) -> String {
+    let safe_ms = if ms.is_finite() { ms.max(0.0) } else { 0.0 };
+    let seconds = (safe_ms / 1000.0).ceil() as i64;
+    let m = seconds / 60;
+    let s = seconds % 60;
+    format!("{m}:{s:02}")
+}
+
 fn is_valid_tenths_mode(mode: &str) -> bool {
     matches!(mode, "under10" | "under5" | "always")
+}
+
+fn is_valid_period_format(fmt: &str) -> bool {
+    matches!(fmt, "4quarters" | "2halves" | "1period")
+}
+
+fn is_final_regulation_period(period_format: &str, period: &str) -> bool {
+    let p = period.to_uppercase();
+    (period_format == "4quarters" && p == "4TH") || (period_format == "2halves" && p == "2ND")
 }
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -117,9 +185,11 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 }
 
 fn is_stale_vite_asset(logo: &str) -> bool {
-    // Matches /assets/<name>-<hash>.<ext>
-    if !logo.starts_with("/assets/") {
+    if !logo.starts_with("/assets/") && !logo.starts_with("/src/assets/") {
         return false;
+    }
+    if logo.starts_with("/src/assets/") {
+        return true;
     }
     let rest = &logo["/assets/".len()..];
     if let (Some(dash_idx), Some(dot_idx)) = (rest.rfind('-'), rest.rfind('.')) {
@@ -158,6 +228,24 @@ fn apply_team_patch(target: &mut TeamState, raw: &Value) -> Option<Value> {
             target.score = clamped;
             clean.insert("score".to_string(), Value::from(clamped));
         }
+    }
+    if let Some(fouls_val) = obj.get("fouls").and_then(|v| v.as_f64()) {
+        if fouls_val.is_finite() {
+            let clamped = fouls_val.floor().clamp(0.0, 99.0) as u32;
+            target.fouls = clamped;
+            clean.insert("fouls".to_string(), Value::from(clamped));
+        }
+    }
+    if let Some(to_val) = obj.get("timeouts").and_then(|v| v.as_f64()) {
+        if to_val.is_finite() {
+            let clamped = to_val.floor().clamp(0.0, 9.0) as u32;
+            target.timeouts = clamped;
+            clean.insert("timeouts".to_string(), Value::from(clamped));
+        }
+    }
+    if let Some(poss) = obj.get("possession").and_then(|v| v.as_bool()) {
+        target.possession = poss;
+        clean.insert("possession".to_string(), Value::Bool(poss));
     }
     if let Some(v) = obj.get("colorMain").and_then(|v| v.as_str()) {
         let c = truncate_chars(v, 32);
@@ -216,6 +304,22 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
     if let Some(period) = obj.get("period").and_then(|v| v.as_str()) {
         base.period = truncate_chars(period, 12);
     }
+    if let Some(fmt) = obj.get("periodFormat").and_then(|v| v.as_str()) {
+        if is_valid_period_format(fmt) {
+            base.period_format = fmt.to_string();
+        }
+    }
+    if let Some(ms) = obj.get("defaultPeriodTimeMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 1000.0 {
+            base.default_period_time_ms = ms.min(24.0 * 60.0 * 60.0 * 1000.0);
+        }
+    }
+    if let Some(v) = obj.get("isEndOfPeriod").and_then(|v| v.as_bool()) {
+        base.is_end_of_period = v;
+    }
+    if let Some(v) = obj.get("isFinal").and_then(|v| v.as_bool()) {
+        base.is_final = v;
+    }
     if let Some(title) = obj.get("gameTitle").and_then(|v| v.as_str()) {
         base.game_title = truncate_chars(title, 100);
     }
@@ -226,6 +330,73 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
         if is_valid_tenths_mode(mode) {
             base.shot_clock_tenths_mode = mode.to_string();
         }
+    }
+    if let Some(ms) = obj.get("fullShotClockMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 1000.0 {
+            base.full_shot_clock_ms = ms.min(120000.0);
+        }
+    }
+    if let Some(ms) = obj.get("shortShotClockMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 1000.0 {
+            base.short_shot_clock_ms = ms.min(120000.0);
+        }
+    }
+    if let Some(ms) = obj.get("timeoutClockMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 0.0 {
+            base.timeout_clock_ms = ms.min(2.0 * 60.0 * 60.0 * 1000.0);
+        }
+    }
+    if let Some(ms) = obj.get("teamTimeoutDurationMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 1000.0 {
+            base.team_timeout_duration_ms = ms.min(3600000.0);
+        }
+    }
+    if let Some(ms) = obj.get("officialTimeoutDurationMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 1000.0 {
+            base.official_timeout_duration_ms = ms.min(3600000.0);
+        }
+    }
+    if let Some(ms) = obj.get("broadcastTimeoutDurationMs").and_then(|v| v.as_f64()) {
+        if ms.is_finite() && ms >= 1000.0 {
+            base.broadcast_timeout_duration_ms = ms.min(3600000.0);
+        }
+    }
+    if let Some(n) = obj.get("timeoutsFirstHalf").and_then(|v| v.as_f64()) {
+        if n.is_finite() {
+            base.timeouts_first_half = n.floor().clamp(0.0, 9.0) as u32;
+        }
+    }
+    if let Some(n) = obj.get("timeoutsSecondHalf").and_then(|v| v.as_f64()) {
+        if n.is_finite() {
+            base.timeouts_second_half = n.floor().clamp(0.0, 9.0) as u32;
+        }
+    }
+    if let Some(n) = obj.get("timeoutsOT").and_then(|v| v.as_f64()) {
+        if n.is_finite() {
+            base.timeouts_ot = n.floor().clamp(0.0, 9.0) as u32;
+        }
+    }
+    if let Some(n) = obj.get("lastTwoMinTimeoutCap").and_then(|v| v.as_f64()) {
+        if n.is_finite() {
+            base.last_two_min_timeout_cap = n.floor().clamp(0.0, 9.0) as u32;
+        }
+    }
+    if let Some(n) = obj.get("bonusFoulThreshold").and_then(|v| v.as_f64()) {
+        if n.is_finite() {
+            base.bonus_foul_threshold = n.floor().clamp(1.0, 20.0) as u32;
+        }
+    }
+    if let Some(v) = obj.get("showPossessionArrows").and_then(|v| v.as_bool()) {
+        base.show_possession_arrows = v;
+    }
+    if let Some(v) = obj.get("showTvSponsors").and_then(|v| v.as_bool()) {
+        base.show_tv_sponsors = v;
+    }
+    if let Some(s) = obj.get("tvSponsorLeft").and_then(|v| v.as_str()) {
+        base.tv_sponsor_left = truncate_chars(s, 60);
+    }
+    if let Some(s) = obj.get("tvSponsorRight").and_then(|v| v.as_str()) {
+        base.tv_sponsor_right = truncate_chars(s, 60);
     }
     if let Some(ms) = obj.get("gameTimeMs").and_then(|v| v.as_f64()) {
         if ms.is_finite() && ms >= 0.0 {
@@ -244,8 +415,10 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
 
     base.clock = format_game_clock(base.game_time_ms);
     base.shot_clock = format_shot_clock(base.shot_clock_ms, &base.shot_clock_tenths_mode);
+    base.timeout_clock = format_timeout_clock(base.timeout_clock_ms);
     base.clock_running = false;
     base.shot_clock_running = false;
+    base.timeout_clock_running = false;
     base.is_game_active = obj
         .get("isGameActive")
         .and_then(|v| v.as_bool())
@@ -282,8 +455,14 @@ pub fn format_game_log_text(state: &GameState) -> String {
         format!("GAME LOG: {title}"),
         format!("Generated: {now_str}"),
         "--------------------------------------------------".to_string(),
-        format!("Away Team: {away_name} (Score: {})", state.left_team.score),
-        format!("Home Team: {home_name} (Score: {})", state.right_team.score),
+        format!(
+            "Away Team: {away_name} (Score: {}, Fouls: {}, Timeouts Left: {})",
+            state.left_team.score, state.left_team.fouls, state.left_team.timeouts
+        ),
+        format!(
+            "Home Team: {home_name} (Score: {}, Fouls: {}, Timeouts Left: {})",
+            state.right_team.score, state.right_team.fouls, state.right_team.timeouts
+        ),
         format!("Period: {}", state.period),
         "--------------------------------------------------".to_string(),
         "ACTIVITY LOG:".to_string(),
@@ -382,6 +561,31 @@ impl GameEngine {
         (self.state.clone(), log_text, events)
     }
 
+    fn enforce_two_minute_rule(&mut self) -> (bool, bool) {
+        let cap = self.state.last_two_min_timeout_cap;
+        if cap == 0 {
+            return (false, false);
+        }
+        if !is_final_regulation_period(&self.state.period_format, &self.state.period) {
+            return (false, false);
+        }
+        if !(self.state.game_time_ms <= 120000.0 && self.state.game_time_ms > 0.0) {
+            return (false, false);
+        }
+
+        let mut left_capped = false;
+        let mut right_capped = false;
+        if self.state.left_team.timeouts > cap {
+            self.state.left_team.timeouts = cap;
+            left_capped = true;
+        }
+        if self.state.right_team.timeouts > cap {
+            self.state.right_team.timeouts = cap;
+            right_capped = true;
+        }
+        (left_capped, right_capped)
+    }
+
     pub fn apply_patch(&mut self, patch: &Value, now_ms: f64, skip_logging: bool) -> PatchResult {
         let Some(obj) = patch.as_object() else {
             return PatchResult {
@@ -392,10 +596,16 @@ impl GameEngine {
             };
         };
 
-        let was_any_running = self.state.clock_running || self.state.shot_clock_running;
+        let was_any_running = self.state.clock_running
+            || self.state.shot_clock_running
+            || self.state.timeout_clock_running;
         let was_clock_running = self.state.clock_running;
         let old_left_score = self.state.left_team.score;
         let old_right_score = self.state.right_team.score;
+        let old_left_fouls = self.state.left_team.fouls;
+        let old_right_fouls = self.state.right_team.fouls;
+        let old_left_to = self.state.left_team.timeouts;
+        let old_right_to = self.state.right_team.timeouts;
         let old_period = self.state.period.clone();
 
         let mut broadcast = Map::new();
@@ -437,6 +647,42 @@ impl GameEngine {
             }
         }
 
+        if let Some(fmt) = obj.get("periodFormat").and_then(|v| v.as_str()) {
+            if is_valid_period_format(fmt) && fmt != self.state.period_format {
+                self.state.period_format = fmt.to_string();
+                broadcast.insert("periodFormat".to_string(), Value::String(fmt.to_string()));
+                changed = true;
+                force_save = true;
+            }
+        }
+
+        if let Some(ms) = obj.get("defaultPeriodTimeMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 1000.0 {
+                let clamped = ms.min(24.0 * 60.0 * 60.0 * 1000.0);
+                self.state.default_period_time_ms = clamped;
+                broadcast.insert("defaultPeriodTimeMs".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(v) = obj.get("isEndOfPeriod").and_then(|v| v.as_bool()) {
+            if v != self.state.is_end_of_period {
+                self.state.is_end_of_period = v;
+                broadcast.insert("isEndOfPeriod".to_string(), Value::Bool(v));
+                changed = true;
+                force_save = true;
+            }
+        }
+
+        if let Some(v) = obj.get("isFinal").and_then(|v| v.as_bool()) {
+            if v != self.state.is_final {
+                self.state.is_final = v;
+                broadcast.insert("isFinal".to_string(), Value::Bool(v));
+                changed = true;
+                force_save = true;
+            }
+        }
+
         if let Some(title) = obj.get("gameTitle").and_then(|v| v.as_str()) {
             let next_title = truncate_chars(title, 100);
             if next_title != self.state.game_title {
@@ -473,6 +719,133 @@ impl GameEngine {
             }
         }
 
+        if let Some(ms) = obj.get("fullShotClockMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 1000.0 {
+                let clamped = ms.min(120000.0);
+                self.state.full_shot_clock_ms = clamped;
+                broadcast.insert("fullShotClockMs".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(ms) = obj.get("shortShotClockMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 1000.0 {
+                let clamped = ms.min(120000.0);
+                self.state.short_shot_clock_ms = clamped;
+                broadcast.insert("shortShotClockMs".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(ms) = obj.get("teamTimeoutDurationMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 1000.0 {
+                let clamped = ms.min(3600000.0);
+                self.state.team_timeout_duration_ms = clamped;
+                broadcast.insert("teamTimeoutDurationMs".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(ms) = obj.get("officialTimeoutDurationMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 1000.0 {
+                let clamped = ms.min(3600000.0);
+                self.state.official_timeout_duration_ms = clamped;
+                broadcast.insert("officialTimeoutDurationMs".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(ms) = obj.get("broadcastTimeoutDurationMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 1000.0 {
+                let clamped = ms.min(3600000.0);
+                self.state.broadcast_timeout_duration_ms = clamped;
+                broadcast.insert(
+                    "broadcastTimeoutDurationMs".to_string(),
+                    Value::from(clamped),
+                );
+                changed = true;
+            }
+        }
+
+        if let Some(n) = obj.get("timeoutsFirstHalf").and_then(|v| v.as_f64()) {
+            if n.is_finite() {
+                let clamped = n.floor().clamp(0.0, 9.0) as u32;
+                self.state.timeouts_first_half = clamped;
+                broadcast.insert("timeoutsFirstHalf".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(n) = obj.get("timeoutsSecondHalf").and_then(|v| v.as_f64()) {
+            if n.is_finite() {
+                let clamped = n.floor().clamp(0.0, 9.0) as u32;
+                self.state.timeouts_second_half = clamped;
+                broadcast.insert("timeoutsSecondHalf".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(n) = obj.get("timeoutsOT").and_then(|v| v.as_f64()) {
+            if n.is_finite() {
+                let clamped = n.floor().clamp(0.0, 9.0) as u32;
+                self.state.timeouts_ot = clamped;
+                broadcast.insert("timeoutsOT".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(n) = obj.get("lastTwoMinTimeoutCap").and_then(|v| v.as_f64()) {
+            if n.is_finite() {
+                let clamped = n.floor().clamp(0.0, 9.0) as u32;
+                self.state.last_two_min_timeout_cap = clamped;
+                broadcast.insert("lastTwoMinTimeoutCap".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(n) = obj.get("bonusFoulThreshold").and_then(|v| v.as_f64()) {
+            if n.is_finite() {
+                let clamped = n.floor().clamp(1.0, 20.0) as u32;
+                self.state.bonus_foul_threshold = clamped;
+                broadcast.insert("bonusFoulThreshold".to_string(), Value::from(clamped));
+                changed = true;
+            }
+        }
+
+        if let Some(v) = obj.get("showPossessionArrows").and_then(|v| v.as_bool()) {
+            if v != self.state.show_possession_arrows {
+                self.state.show_possession_arrows = v;
+                broadcast.insert("showPossessionArrows".to_string(), Value::Bool(v));
+                changed = true;
+            }
+        }
+
+        if let Some(v) = obj.get("showTvSponsors").and_then(|v| v.as_bool()) {
+            if v != self.state.show_tv_sponsors {
+                self.state.show_tv_sponsors = v;
+                broadcast.insert("showTvSponsors".to_string(), Value::Bool(v));
+                changed = true;
+            }
+        }
+
+        if let Some(s) = obj.get("tvSponsorLeft").and_then(|v| v.as_str()) {
+            let next = truncate_chars(s, 60);
+            if next != self.state.tv_sponsor_left {
+                self.state.tv_sponsor_left = next.clone();
+                broadcast.insert("tvSponsorLeft".to_string(), Value::String(next));
+                changed = true;
+            }
+        }
+
+        if let Some(s) = obj.get("tvSponsorRight").and_then(|v| v.as_str()) {
+            let next = truncate_chars(s, 60);
+            if next != self.state.tv_sponsor_right {
+                self.state.tv_sponsor_right = next.clone();
+                broadcast.insert("tvSponsorRight".to_string(), Value::String(next));
+                changed = true;
+            }
+        }
+
         if let Some(ms) = obj.get("gameTimeMs").and_then(|v| v.as_f64()) {
             if ms.is_finite() && ms >= 0.0 {
                 let clamped = ms.min(24.0 * 60.0 * 60.0 * 1000.0);
@@ -491,7 +864,7 @@ impl GameEngine {
                 } else {
                     ms.min(60.0 * 60.0 * 1000.0)
                 };
-                if clamped == 0.0 && self.state.game_time_ms <= 24000.0 {
+                if clamped == 0.0 && self.state.game_time_ms <= self.state.full_shot_clock_ms {
                     clamped = -1.0;
                 }
                 self.state.shot_clock_ms = clamped;
@@ -502,12 +875,31 @@ impl GameEngine {
                     "shotClock".to_string(),
                     Value::String(self.state.shot_clock.clone()),
                 );
+                if clamped < 0.0 && self.state.shot_clock_running {
+                    self.state.shot_clock_running = false;
+                    broadcast.insert("shotClockRunning".to_string(), Value::Bool(false));
+                }
                 changed = true;
             }
         }
 
+        if let Some(ms) = obj.get("timeoutClockMs").and_then(|v| v.as_f64()) {
+            if ms.is_finite() && ms >= 0.0 {
+                let clamped = ms.min(2.0 * 60.0 * 60.0 * 1000.0);
+                self.state.timeout_clock_ms = clamped;
+                self.state.timeout_clock = format_timeout_clock(clamped);
+                broadcast.insert("timeoutClockMs".to_string(), Value::from(clamped));
+                broadcast.insert(
+                    "timeoutClock".to_string(),
+                    Value::String(self.state.timeout_clock.clone()),
+                );
+                changed = true;
+            }
+        }
+
+        // Process clockRunning BEFORE shotClockRunning so coupling is enforced consistently
         if let Some(running) = obj.get("clockRunning").and_then(|v| v.as_bool()) {
-            let target = running && self.state.game_time_ms > 0.0;
+            let target = running && self.state.game_time_ms > 0.0 && !self.state.is_final;
             if target != self.state.clock_running {
                 self.state.clock_running = target;
                 broadcast.insert("clockRunning".to_string(), Value::Bool(target));
@@ -516,7 +908,8 @@ impl GameEngine {
         }
 
         if let Some(running) = obj.get("shotClockRunning").and_then(|v| v.as_bool()) {
-            let target = running && self.state.shot_clock_ms > 0.0;
+            let target =
+                running && self.state.clock_running && self.state.shot_clock_ms > 0.0 && !self.state.is_final;
             if target != self.state.shot_clock_running {
                 self.state.shot_clock_running = target;
                 broadcast.insert("shotClockRunning".to_string(), Value::Bool(target));
@@ -524,7 +917,54 @@ impl GameEngine {
             }
         }
 
-        let is_any_running = self.state.clock_running || self.state.shot_clock_running;
+        // Strict coupling invariant: shot clock cannot stay running while game clock is stopped
+        if !self.state.clock_running && self.state.shot_clock_running {
+            self.state.shot_clock_running = false;
+            broadcast.insert("shotClockRunning".to_string(), Value::Bool(false));
+            changed = true;
+        }
+
+        if let Some(running) = obj.get("timeoutClockRunning").and_then(|v| v.as_bool()) {
+            let target = running && self.state.timeout_clock_ms > 0.0 && !self.state.is_final;
+            if target != self.state.timeout_clock_running {
+                self.state.timeout_clock_running = target;
+                broadcast.insert("timeoutClockRunning".to_string(), Value::Bool(target));
+                changed = true;
+            }
+        }
+
+        // Enforce 2-Minute Rule on manual patches as well
+        let (left_capped, right_capped) = self.enforce_two_minute_rule();
+        if left_capped {
+            let entry = broadcast
+                .entry("leftTeam".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(m) = entry.as_object_mut() {
+                m.insert(
+                    "timeouts".to_string(),
+                    Value::from(self.state.left_team.timeouts),
+                );
+            }
+            changed = true;
+            force_save = true;
+        }
+        if right_capped {
+            let entry = broadcast
+                .entry("rightTeam".to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Some(m) = entry.as_object_mut() {
+                m.insert(
+                    "timeouts".to_string(),
+                    Value::from(self.state.right_team.timeouts),
+                );
+            }
+            changed = true;
+            force_save = true;
+        }
+
+        let is_any_running = self.state.clock_running
+            || self.state.shot_clock_running
+            || self.state.timeout_clock_running;
         if is_any_running && !was_any_running {
             self.last_tick_ms = Some(now_ms);
         } else if !is_any_running {
@@ -561,6 +1001,70 @@ impl GameEngine {
                 }
                 force_save = true;
             }
+            if self.state.left_team.fouls != old_left_fouls && self.state.period == old_period {
+                let name = if self.state.left_team.name.is_empty() {
+                    "AWAY".to_string()
+                } else {
+                    self.state.left_team.name.clone()
+                };
+                let fouls = self.state.left_team.fouls;
+                if let Some(ev) =
+                    self.add_log_entry(format!("{name} Fouls: {old_left_fouls} -> {fouls}"))
+                {
+                    logged_events.push(ev);
+                }
+                force_save = true;
+            }
+            if self.state.right_team.fouls != old_right_fouls && self.state.period == old_period {
+                let name = if self.state.right_team.name.is_empty() {
+                    "HOME".to_string()
+                } else {
+                    self.state.right_team.name.clone()
+                };
+                let fouls = self.state.right_team.fouls;
+                if let Some(ev) =
+                    self.add_log_entry(format!("{name} Fouls: {old_right_fouls} -> {fouls}"))
+                {
+                    logged_events.push(ev);
+                }
+                force_save = true;
+            }
+            if self.state.left_team.timeouts < old_left_to && !left_capped {
+                let name = if self.state.left_team.name.is_empty() {
+                    "AWAY".to_string()
+                } else {
+                    self.state.left_team.name.clone()
+                };
+                let rem = self.state.left_team.timeouts;
+                if let Some(ev) =
+                    self.add_log_entry(format!("{name} Timeout Called ({rem} remaining)"))
+                {
+                    logged_events.push(ev);
+                }
+                force_save = true;
+            }
+            if self.state.right_team.timeouts < old_right_to && !right_capped {
+                let name = if self.state.right_team.name.is_empty() {
+                    "HOME".to_string()
+                } else {
+                    self.state.right_team.name.clone()
+                };
+                let rem = self.state.right_team.timeouts;
+                if let Some(ev) =
+                    self.add_log_entry(format!("{name} Timeout Called ({rem} remaining)"))
+                {
+                    logged_events.push(ev);
+                }
+                force_save = true;
+            }
+            if left_capped || right_capped {
+                let cap = self.state.last_two_min_timeout_cap;
+                if let Some(ev) =
+                    self.add_log_entry(format!("Timeouts reduced to {cap} (2-Minute Rule)"))
+                {
+                    logged_events.push(ev);
+                }
+            }
             if self.state.period != old_period {
                 let new_period = self.state.period.clone();
                 if let Some(ev) =
@@ -595,7 +1099,10 @@ impl GameEngine {
     }
 
     pub fn tick(&mut self, now_ms: f64) -> TickResult {
-        if !self.state.clock_running && !self.state.shot_clock_running {
+        if !self.state.clock_running
+            && !self.state.shot_clock_running
+            && !self.state.timeout_clock_running
+        {
             self.last_tick_ms = None;
             return TickResult {
                 changed: false,
@@ -629,11 +1136,15 @@ impl GameEngine {
         } else {
             (self.state.shot_clock_ms / 100.0).ceil() as i64
         };
+        let prev_to_secs = (self.state.timeout_clock_ms / 1000.0).ceil() as i64;
         let prev_clock_running = self.state.clock_running;
         let prev_shot_clock_running = self.state.shot_clock_running;
+        let prev_to_running = self.state.timeout_clock_running;
 
         let mut force_save = false;
         let mut logged_events = Vec::new();
+        let mut left_capped = false;
+        let mut right_capped = false;
 
         if self.state.clock_running {
             let mut new_game_ms = self.state.game_time_ms - delta;
@@ -648,12 +1159,26 @@ impl GameEngine {
             }
             self.state.game_time_ms = new_game_ms;
             self.state.clock = format_game_clock(new_game_ms);
+
+            let (lc, rc) = self.enforce_two_minute_rule();
+            left_capped = lc;
+            right_capped = rc;
+            if lc || rc {
+                force_save = true;
+                let cap = self.state.last_two_min_timeout_cap;
+                if let Some(ev) =
+                    self.add_log_entry(format!("Timeouts reduced to {cap} (2-Minute Rule)"))
+                {
+                    logged_events.push(ev);
+                }
+            }
         }
 
-        if self.state.shot_clock_running {
+        // Strict coupling: shot clock only ticks while game clock is running
+        if self.state.shot_clock_running && self.state.clock_running {
             let mut new_shot_ms = self.state.shot_clock_ms - delta;
             if new_shot_ms <= 0.0 {
-                new_shot_ms = if self.state.game_time_ms <= 24000.0 {
+                new_shot_ms = if self.state.game_time_ms <= self.state.full_shot_clock_ms {
                     -1.0
                 } else {
                     0.0
@@ -666,12 +1191,27 @@ impl GameEngine {
                 format_shot_clock(new_shot_ms, &self.state.shot_clock_tenths_mode);
         }
 
-        if self.state.game_time_ms <= 24000.0 && self.state.shot_clock_ms == 0.0 {
+        if self.state.timeout_clock_running {
+            let mut new_to_ms = self.state.timeout_clock_ms - delta;
+            if new_to_ms <= 0.0 {
+                new_to_ms = 0.0;
+                self.state.timeout_clock_running = false;
+                force_save = true;
+            }
+            self.state.timeout_clock_ms = new_to_ms;
+            self.state.timeout_clock = format_timeout_clock(new_to_ms);
+        }
+
+        if self.state.game_time_ms <= self.state.full_shot_clock_ms && self.state.shot_clock_ms == 0.0
+        {
             self.state.shot_clock_ms = -1.0;
             self.state.shot_clock = format_shot_clock(-1.0, &self.state.shot_clock_tenths_mode);
         }
 
-        if !self.state.clock_running && !self.state.shot_clock_running {
+        if !self.state.clock_running
+            && !self.state.shot_clock_running
+            && !self.state.timeout_clock_running
+        {
             self.last_tick_ms = None;
         }
 
@@ -681,21 +1221,59 @@ impl GameEngine {
         } else {
             (self.state.shot_clock_ms / 100.0).ceil() as i64
         };
+        let new_to_secs = (self.state.timeout_clock_ms / 1000.0).ceil() as i64;
 
         let should_broadcast = new_game_tenths != prev_game_tenths
             || new_shot_tenths != prev_shot_tenths
+            || new_to_secs != prev_to_secs
             || self.state.clock_running != prev_clock_running
-            || self.state.shot_clock_running != prev_shot_clock_running;
+            || self.state.shot_clock_running != prev_shot_clock_running
+            || self.state.timeout_clock_running != prev_to_running
+            || left_capped
+            || right_capped;
 
         let sync_payload = if should_broadcast {
-            Some(serde_json::json!({
-                "gameTimeMs": self.state.game_time_ms,
-                "shotClockMs": self.state.shot_clock_ms,
-                "clock": self.state.clock,
-                "shotClock": self.state.shot_clock,
-                "clockRunning": self.state.clock_running,
-                "shotClockRunning": self.state.shot_clock_running,
-            }))
+            let mut map = Map::new();
+            map.insert("gameTimeMs".to_string(), Value::from(self.state.game_time_ms));
+            map.insert("shotClockMs".to_string(), Value::from(self.state.shot_clock_ms));
+            map.insert(
+                "timeoutClockMs".to_string(),
+                Value::from(self.state.timeout_clock_ms),
+            );
+            map.insert("clock".to_string(), Value::String(self.state.clock.clone()));
+            map.insert(
+                "shotClock".to_string(),
+                Value::String(self.state.shot_clock.clone()),
+            );
+            map.insert(
+                "timeoutClock".to_string(),
+                Value::String(self.state.timeout_clock.clone()),
+            );
+            map.insert(
+                "clockRunning".to_string(),
+                Value::Bool(self.state.clock_running),
+            );
+            map.insert(
+                "shotClockRunning".to_string(),
+                Value::Bool(self.state.shot_clock_running),
+            );
+            map.insert(
+                "timeoutClockRunning".to_string(),
+                Value::Bool(self.state.timeout_clock_running),
+            );
+            if left_capped {
+                map.insert(
+                    "leftTeam".to_string(),
+                    serde_json::json!({ "timeouts": self.state.left_team.timeouts }),
+                );
+            }
+            if right_capped {
+                map.insert(
+                    "rightTeam".to_string(),
+                    serde_json::json!({ "timeouts": self.state.right_team.timeouts }),
+                );
+            }
+            Some(Value::Object(map))
         } else {
             None
         };
@@ -729,6 +1307,40 @@ mod tests {
         assert_eq!(format_shot_clock(4900.0, "under5"), "4.9");
         assert_eq!(format_shot_clock(24000.0, "always"), "24.0");
         assert_eq!(format_shot_clock(-1.0, "always"), "");
+
+        assert_eq!(format_timeout_clock(60000.0), "1:00");
+        assert_eq!(format_timeout_clock(59100.0), "1:00");
+        assert_eq!(format_timeout_clock(59000.0), "0:59");
+        assert_eq!(format_timeout_clock(0.0), "0:00");
+    }
+
+    #[test]
+    fn test_shot_clock_coupling_and_live_reset() {
+        let mut engine = GameEngine::new(None);
+        engine.start_game(None, 0.0);
+
+        // Cannot start shot clock while game clock is stopped
+        engine.apply_patch(&json!({ "shotClockRunning": true }), 100.0, false);
+        assert!(!engine.state.shot_clock_running);
+
+        // Starting both works
+        engine.apply_patch(
+            &json!({ "clockRunning": true, "shotClockRunning": true }),
+            200.0,
+            false,
+        );
+        assert!(engine.state.clock_running);
+        assert!(engine.state.shot_clock_running);
+
+        // Resetting shot clock while live keeps it running
+        engine.apply_patch(&json!({ "shotClockMs": 14000.0 }), 300.0, false);
+        assert_eq!(engine.state.shot_clock_ms, 14000.0);
+        assert!(engine.state.shot_clock_running);
+
+        // Stopping game clock automatically stops shot clock
+        engine.apply_patch(&json!({ "clockRunning": false }), 400.0, false);
+        assert!(!engine.state.clock_running);
+        assert!(!engine.state.shot_clock_running);
     }
 
     #[test]
@@ -763,15 +1375,67 @@ mod tests {
     }
 
     #[test]
-    fn test_sanitize_loaded_state_strips_vite_hashes() {
+    fn test_two_minute_rule_caps_timeouts_and_broadcasts() {
+        let mut engine = GameEngine::new(None);
+        engine.start_game(
+            Some(&json!({
+                "period": "4TH",
+                "periodFormat": "4quarters",
+                "gameTimeMs": 120050.0,
+                "lastTwoMinTimeoutCap": 2,
+                "leftTeam": { "timeouts": 3 },
+                "rightTeam": { "timeouts": 3 }
+            })),
+            0.0,
+        );
+        engine.apply_patch(&json!({ "clockRunning": true }), 1000.0, false);
+
+        let t = engine.tick(1100.0); // crosses <= 120000ms
+        assert!(t.should_broadcast);
+        assert!(t.force_save);
+        assert_eq!(engine.state.left_team.timeouts, 2);
+        assert_eq!(engine.state.right_team.timeouts, 2);
+        let payload = t.sync_payload.expect("expected sync payload");
+        assert_eq!(payload["leftTeam"]["timeouts"], 2);
+        assert_eq!(payload["rightTeam"]["timeouts"], 2);
+        assert!(t.logged_events.iter().any(|e| e.contains("2-Minute Rule")));
+    }
+
+    #[test]
+    fn test_timeout_clock_ticks_independently_and_stops_at_zero() {
+        let mut engine = GameEngine::new(None);
+        engine.apply_patch(
+            &json!({ "timeoutClockMs": 1200.0, "timeoutClockRunning": true }),
+            500.0,
+            false,
+        );
+        assert!(!engine.state.clock_running);
+        assert!(engine.state.timeout_clock_running);
+
+        let t1 = engine.tick(1000.0); // 1200 -> 700ms (2s -> 1s)
+        assert!(t1.should_broadcast);
+        assert_eq!(engine.state.timeout_clock, "0:01");
+
+        let t2 = engine.tick(1800.0); // 700 -> 0ms
+        assert!(t2.should_broadcast);
+        assert!(t2.force_save);
+        assert_eq!(engine.state.timeout_clock_ms, 0.0);
+        assert_eq!(engine.state.timeout_clock, "0:00");
+        assert!(!engine.state.timeout_clock_running);
+    }
+
+    #[test]
+    fn test_sanitize_loaded_state_backward_compatible_with_v021() {
         let loaded = sanitize_loaded_state(&json!({
             "leftTeam": { "name": "AWAY", "score": 12, "logo": "/assets/left-team-logo-DCtpf8Ga.png" },
             "rightTeam": { "name": "HOME", "score": 15, "logo": "data:image/png;base64,AAA" },
-            "mainLogo": "/assets/logo-js0bdjpb.png",
+            "mainLogo": "/src/assets/logo.png",
             "clockRunning": true,
             "shotClockRunning": true
         }));
         assert_eq!(loaded.left_team.logo, None);
+        assert_eq!(loaded.left_team.fouls, 0);
+        assert_eq!(loaded.left_team.timeouts, 2);
         assert_eq!(
             loaded.right_team.logo,
             Some("data:image/png;base64,AAA".to_string())
@@ -779,6 +1443,9 @@ mod tests {
         assert_eq!(loaded.main_logo, None);
         assert!(!loaded.clock_running);
         assert!(!loaded.shot_clock_running);
+        assert!(!loaded.timeout_clock_running);
+        assert_eq!(loaded.bonus_foul_threshold, 4);
+        assert_eq!(loaded.period_format, "4quarters");
         assert!(loaded.is_game_active);
     }
 
@@ -793,15 +1460,15 @@ mod tests {
             0.0,
         );
         let res = engine.apply_patch(
-            &json!({ "leftTeam": { "score": 2 }, "rightTeam": { "score": 3 } }),
+            &json!({ "leftTeam": { "score": 2, "fouls": 1 }, "rightTeam": { "score": 3 } }),
             100.0,
             false,
         );
-        assert_eq!(res.logged_events.len(), 2);
+        assert!(res.logged_events.len() >= 3);
         let (_state, log_text, _) = engine.reset_game();
         let text = log_text.expect("expected log text");
-        assert!(text.contains("Away Team: EAGLES (Score: 2)"));
-        assert!(text.contains("Home Team: TIGERS (Score: 3)"));
+        assert!(text.contains("Away Team: EAGLES (Score: 2, Fouls: 1"));
+        assert!(text.contains("Home Team: TIGERS (Score: 3, Fouls: 0"));
         assert!(text.contains("FINAL SCORE: EAGLES 2 - 3 TIGERS"));
     }
 }
