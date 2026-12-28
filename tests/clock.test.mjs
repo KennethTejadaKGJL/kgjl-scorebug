@@ -5,7 +5,10 @@ import {
   formatShotClock,
   formatGameClockCP,
   formatShotClockCP,
+  formatTimeoutClock,
   parseTimeInput,
+  getPeriodDisplayState,
+  getNextPeriodInfo,
 } from '../src/utils/clock.js';
 import { hexToHsv, hsvToHex } from '../src/utils/color.js';
 
@@ -46,7 +49,7 @@ test('formatShotClock supports under10 (default), under5, always, and OFF (-1)',
   assert.equal(formatShotClock(-1, 'always'), '');
 });
 
-test('Control Panel clock formatters handle OFF and full tenths precision', () => {
+test('Control Panel clock formatters handle OFF, tenths precision, and timeout clock', () => {
   assert.equal(formatGameClockCP(600000), '10:00.0');
   assert.equal(formatGameClockCP(5910), '0:06.0');
   assert.equal(formatGameClockCP(5890), '0:05.9');
@@ -55,6 +58,13 @@ test('Control Panel clock formatters handle OFF and full tenths precision', () =
   assert.equal(formatShotClockCP(24000), '24.0');
   assert.equal(formatShotClockCP(0), '0.0');
   assert.equal(formatShotClockCP(-1), 'OFF');
+
+  assert.equal(formatTimeoutClock(60000), '1:00');
+  assert.equal(formatTimeoutClock(59100), '1:00');
+  assert.equal(formatTimeoutClock(59000), '0:59');
+  assert.equal(formatTimeoutClock(900000), '15:00');
+  assert.equal(formatTimeoutClock(0), '0:00');
+  assert.equal(formatTimeoutClock(-100), '0:00');
 });
 
 test('parseTimeInput parses mm:ss, seconds, decimals, and rejects invalid inputs', () => {
@@ -69,6 +79,107 @@ test('parseTimeInput parses mm:ss, seconds, decimals, and rejects invalid inputs
   assert.equal(parseTimeInput('-5'), null);
   assert.equal(parseTimeInput('10:xx'), null);
   assert.equal(parseTimeInput('1:2:3'), null);
+});
+
+test('getPeriodDisplayState handles 4quarters, 2halves, 1period, halftime, OT, and FINAL', () => {
+  const q2 = getPeriodDisplayState({
+    periodFormat: '4quarters',
+    period: '2ND',
+    gameTimeMs: 0,
+    leftTeam: { score: 40 },
+    rightTeam: { score: 38 },
+  });
+  assert.equal(q2.endOfPeriodStr, 'HALFTIME');
+  assert.equal(q2.endButtonText, 'Halftime');
+  assert.equal(q2.isFinalScenario, false);
+
+  const q4Lead = getPeriodDisplayState({
+    periodFormat: '4quarters',
+    period: '4TH',
+    gameTimeMs: 0,
+    leftTeam: { score: 85 },
+    rightTeam: { score: 80 },
+  });
+  assert.equal(q4Lead.isEndOfRegulation, true);
+  assert.equal(q4Lead.isFinalScenario, true);
+  assert.equal(q4Lead.finalStr, 'FINAL');
+  assert.equal(q4Lead.endButtonText, 'FINAL');
+
+  const q4Tied = getPeriodDisplayState({
+    periodFormat: '4quarters',
+    period: '4TH',
+    gameTimeMs: 0,
+    leftTeam: { score: 80 },
+    rightTeam: { score: 80 },
+  });
+  assert.equal(q4Tied.isFinalScenario, false);
+  assert.equal(q4Tied.endOfPeriodStr, 'END OF REG');
+  assert.equal(q4Tied.endButtonText, 'End of Reg');
+
+  const otWin = getPeriodDisplayState({
+    periodFormat: '4quarters',
+    period: '2OT',
+    gameTimeMs: 0,
+    leftTeam: { score: 99 },
+    rightTeam: { score: 97 },
+  });
+  assert.equal(otWin.isOvertime, true);
+  assert.equal(otWin.isFinalScenario, true);
+  assert.equal(otWin.finalStr, 'FINAL/2OT');
+
+  const singlePeriod = getPeriodDisplayState({
+    periodFormat: '1period',
+    period: '1ST',
+    gameTimeMs: 120000,
+    leftTeam: { score: 10 },
+    rightTeam: { score: 12 },
+  });
+  assert.equal(singlePeriod.hidePeriod, true);
+});
+
+test('getNextPeriodInfo advances periods and resets timeouts on 2nd half and OT', () => {
+  const base = {
+    periodFormat: '4quarters',
+    timeoutsFirstHalf: 2,
+    timeoutsSecondHalf: 3,
+    timeoutsOT: 1,
+  };
+
+  assert.deepEqual(getNextPeriodInfo({ ...base, period: '1ST' }), {
+    nextPeriod: '2ND',
+    shouldResetTimeouts: false,
+    newTimeoutCount: 2,
+  });
+
+  assert.deepEqual(getNextPeriodInfo({ ...base, period: '2ND' }), {
+    nextPeriod: '3RD',
+    shouldResetTimeouts: true,
+    newTimeoutCount: 3,
+  });
+
+  assert.deepEqual(getNextPeriodInfo({ ...base, period: '4TH' }), {
+    nextPeriod: 'OT',
+    shouldResetTimeouts: true,
+    newTimeoutCount: 1,
+  });
+
+  assert.deepEqual(getNextPeriodInfo({ ...base, period: 'OT' }), {
+    nextPeriod: '2OT',
+    shouldResetTimeouts: true,
+    newTimeoutCount: 1,
+  });
+
+  assert.deepEqual(getNextPeriodInfo({ ...base, periodFormat: '2halves', period: '1ST' }), {
+    nextPeriod: '2ND',
+    shouldResetTimeouts: true,
+    newTimeoutCount: 3,
+  });
+
+  assert.deepEqual(getNextPeriodInfo({ ...base, periodFormat: '1period', period: '1ST' }), {
+    nextPeriod: 'OT',
+    shouldResetTimeouts: true,
+    newTimeoutCount: 1,
+  });
 });
 
 test('hexToHsv and hsvToHex round-trip standard colors accurately', () => {

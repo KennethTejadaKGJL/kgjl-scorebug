@@ -15,7 +15,7 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 12px 20px;
+  gap: 10px 18px;
 }
 
 .cp-topbar-link {
@@ -76,25 +76,26 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .cp-header-brand {
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
 .cp-header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
 }
 
 .cp-title {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 700;
   font-stretch: 87.5%;
   color: #ffffff;
@@ -156,9 +157,9 @@
   font-weight: 700;
   color: #8ba3ff;
   text-decoration: none;
-  padding: 6px 12px;
+  padding: 6px 10px;
   background: rgba(99, 130, 255, 0.1);
-  border-radius: 6px;
+  border-radius: 8px;
   font-stretch: 75%;
   letter-spacing: 0.5px;
   text-transform: uppercase;
@@ -167,6 +168,42 @@
 
 .cp-network-link:hover {
   background: rgba(99, 130, 255, 0.2);
+}
+
+.cp-edit-mode-btn {
+  background: rgba(255, 255, 255, 0.05);
+  color: #9ca3af;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-family: var(--font-sports);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cp-edit-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #e8e9ed;
+}
+
+.cp-edit-mode-btn.active {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.35);
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.15);
+}
+
+.cp-edit-mode-btn.active:hover {
+  background: rgba(34, 197, 94, 0.24);
+  color: #86efac;
 }
 
 /* Body */
@@ -195,6 +232,38 @@
   text-transform: uppercase;
   letter-spacing: 1.5px;
   margin-bottom: 8px;
+}
+
+.is-final-locked {
+  opacity: 0.6;
+}
+
+.cp-final-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.28);
+  padding: 14px 18px;
+}
+
+.cp-final-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cp-final-banner-text strong {
+  color: #fca5a5;
+  font-size: 14px;
+  letter-spacing: 0.8px;
+}
+
+.cp-final-banner-text span,
+.cp-final-hint {
+  font-size: 12px;
+  color: #c8cad0;
 }
 
 /* Game Session Card */
@@ -230,10 +299,14 @@
 .cp-preview-shell {
   width: 100%;
   max-width: 800px;
-  margin: 0 auto 12px auto;
+  margin: 0 auto 4px auto;
   position: relative;
   overflow: hidden;
   aspect-ratio: 682 / 182;
+}
+
+.cp-preview-shell-modal {
+  margin-bottom: 0;
 }
 
 .cp-preview-stage {
@@ -262,33 +335,172 @@
 
 .cp-team-card {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
 }
 
-.cp-vs-col {
+.cp-team-header-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cp-team-header-row .cp-card-label {
+  margin-bottom: 0;
+}
+
+.cp-bonus-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(234, 179, 8, 0.2);
+  border: 1px solid rgba(234, 179, 8, 0.45);
+  color: #facc15;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.cp-team-subrow {
+  width: 100%;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cp-team-sublabel {
+  font-size: 11px;
+  font-weight: 600;
+  font-stretch: 75%;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+
+.cp-team-subcontrols {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-mini-num {
+  width: 48px;
+  padding: 5px 4px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.cp-mini-num::-webkit-outer-spin-button,
+.cp-mini-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cp-mini-num:disabled {
+  opacity: 0.85;
+  cursor: default;
+}
+
+.cp-use-to-btn {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.28);
+  background: rgba(251, 191, 36, 0.1);
+}
+
+.cp-use-to-btn:hover:not(:disabled) {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+/* Center Possession & Swap Column */
+.cp-possession-center {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-}
-
-.cp-vs {
-  display: flex;
-  align-items: center;
-  font-size: 16px;
-  font-weight: 700;
-  font-stretch: 75%;
-  color: #3b3f4f;
-  letter-spacing: 2px;
-  padding: 0 4px;
+  gap: 8px;
+  padding: 0 2px;
   user-select: none;
 }
 
+.cp-poss-label {
+  font-size: 9px;
+  font-weight: 700;
+  font-stretch: 75%;
+  color: #6b7280;
+  letter-spacing: 2px;
+}
+
+.cp-poss-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 44px;
+  background: #1e2130;
+  color: #6b7280;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 0;
+  font-size: 18px;
+}
+
+.cp-poss-arrow-left {
+  clip-path: polygon(30% 0%, 100% 0%, 100% 100%, 30% 100%, 0% 50%);
+  border-radius: 0 8px 8px 0;
+}
+
+.cp-poss-arrow-right {
+  clip-path: polygon(0% 0%, 70% 0%, 100% 50%, 70% 100%, 0% 100%);
+  border-radius: 8px 0 0 8px;
+}
+
+.cp-poss-arrow:hover:not(:disabled) {
+  background: #282c3e;
+  color: #8ba3ff;
+}
+
+.cp-poss-arrow:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.cp-poss-arrow.active {
+  background: rgba(234, 179, 8, 0.25);
+  color: #facc15;
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.28);
+  border-color: rgba(234, 179, 8, 0.35);
+}
+
+.cp-poss-arrow.active:hover:not(:disabled) {
+  background: rgba(234, 179, 8, 0.35);
+  color: #fde047;
+}
+
+.cp-poss-arrow:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
 .cp-swap-btn {
+  margin-top: 6px;
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -303,10 +515,15 @@
   transition: all 0.15s ease;
 }
 
-.cp-swap-btn:hover {
+.cp-swap-btn:hover:not(:disabled) {
   background: rgba(99, 130, 255, 0.18);
   border-color: rgba(99, 130, 255, 0.35);
   color: #ffffff;
+}
+
+.cp-swap-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 /* Inputs */
@@ -330,7 +547,7 @@
 }
 
 .cp-input:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -345,7 +562,12 @@
   font-stretch: 75%;
   letter-spacing: 2px;
   text-transform: uppercase;
-  max-width: 120px;
+  max-width: 150px;
+}
+
+.cp-team-input:disabled {
+  opacity: 0.92;
+  cursor: default;
 }
 
 .cp-period-input {
@@ -354,6 +576,21 @@
   text-align: center;
   font-weight: 700;
   font-stretch: 87.5%;
+  letter-spacing: 1px;
+}
+
+.cp-period-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 68px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
   letter-spacing: 1px;
 }
 
@@ -370,7 +607,7 @@
   background: transparent;
   border: none;
   text-align: center;
-  width: 100px;
+  width: 110px;
   outline: none;
   border-bottom: 2px solid transparent;
   transition: border-bottom-color 0.2s;
@@ -380,6 +617,11 @@
 
 .cp-score-input:focus {
   border-bottom-color: rgba(99, 130, 255, 0.5);
+}
+
+.cp-score-input:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .cp-score-input::-webkit-outer-spin-button,
@@ -430,8 +672,20 @@
   color: #a4b8ff;
 }
 
+.cp-btn-amber {
+  background: #eab308;
+  color: #090b10;
+  border-color: #facc15;
+  font-weight: 800;
+}
+
+.cp-btn-amber:hover:not(:disabled) {
+  background: #facc15;
+  color: #090b10;
+}
+
 .cp-btn-sub {
-  color: #6b7280;
+  color: #9ca3af;
 }
 
 .cp-btn-sub:hover:not(:disabled) {
@@ -442,7 +696,7 @@
 .cp-btn-final {
   background: rgba(239, 68, 68, 0.15);
   color: #f87171;
-  border-color: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.25);
 }
 
 /* Score Buttons */
@@ -481,8 +735,21 @@
   gap: 8px;
 }
 
+.cp-dual-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.cp-dual-exact {
+  font-size: 0.42em;
+  opacity: 0.5;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
 .cp-clock-time {
-  font-size: 64px;
+  font-size: 62px;
   font-weight: 800;
   font-stretch: 75%;
   color: #ffffff;
@@ -572,6 +839,17 @@
   color: #fdba74;
 }
 
+.cp-btn-purple {
+  background: rgba(147, 51, 234, 0.22);
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+.cp-btn-purple:hover:not(:disabled) {
+  background: rgba(147, 51, 234, 0.34);
+  color: #f3e8ff;
+}
+
 /* Clock Controls Row */
 .cp-clock-controls {
   display: flex;
@@ -632,7 +910,6 @@
 .cp-btn-sm {
   padding: 8px 10px;
   font-size: 13px;
-  flex: 1;
 }
 
 /* Divider */
@@ -642,11 +919,13 @@
   margin: 20px 0;
 }
 
-/* Shot Clock */
-.cp-shot-clock {
+/* Shot Clock & Timeout Clock */
+.cp-shot-clock,
+.cp-timeout-clock {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
 }
 
 .cp-shot-left {
@@ -677,7 +956,48 @@
 }
 
 .cp-shot-btns .cp-btn {
-  min-width: 56px;
+  min-width: 54px;
+}
+
+.cp-timeout-presets {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cp-timeout-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.cp-btn-official-to {
+  flex: 1;
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.28);
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 12px;
+}
+
+.cp-btn-official-to:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.24);
+  color: #7dd3fc;
+}
+
+.cp-btn-broadcast-to {
+  flex: 1;
+  background: rgba(250, 204, 21, 0.14);
+  color: #facc15;
+  border-color: rgba(250, 204, 21, 0.28);
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 12px;
+}
+
+.cp-btn-broadcast-to:hover:not(:disabled) {
+  background: rgba(250, 204, 21, 0.24);
+  color: #fef08a;
 }
 
 .cp-shot-manual-input {
@@ -698,6 +1018,10 @@
   gap: 10px;
   width: 100%;
   margin-top: 16px;
+}
+
+.cp-colors-grid-compact {
+  margin-top: 6px;
 }
 
 .cp-color-group {
@@ -962,7 +1286,8 @@
   color: #e8e9ed;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
-  padding: 6px 14px;
+  padding: 6px 12px;
+  font-family: var(--font-sports);
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
@@ -993,10 +1318,14 @@ dialog.cp-modal-dialog {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 20px;
   width: 480px;
-  max-width: 92vw;
-  max-height: 88vh;
+  max-width: 94vw;
+  max-height: 90vh;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   overflow: hidden;
+}
+
+dialog.cp-settings-dialog {
+  width: 720px;
 }
 
 dialog.cp-modal-dialog[open] {
@@ -1042,6 +1371,18 @@ dialog.cp-confirm-dialog {
   flex-shrink: 0;
 }
 
+.cp-modal-header-tabbed {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.cp-modal-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 .cp-modal-header h1 {
   margin: 0;
   font-size: 16px;
@@ -1073,13 +1414,88 @@ dialog.cp-confirm-dialog {
   border-color: transparent;
 }
 
+/* Settings Tabs */
+.cp-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.cp-tab-btn {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #a0a4b0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-family: var(--font-sports);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cp-tab-btn.active {
+  background: rgba(99, 130, 255, 0.16);
+  color: #8ba3ff;
+  border-color: rgba(99, 130, 255, 0.35);
+}
+
+.cp-tab-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
 .cp-modal-body {
   padding: 20px 24px 24px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
   background: rgba(0, 0, 0, 0.2);
   overflow-y: auto;
+}
+
+.cp-settings-preview-wrap {
+  pointer-events: none;
+}
+
+.cp-settings-team-names {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.cp-settings-team-names .cp-setting-group {
+  flex: 1;
+}
+
+.cp-settings-swap-btn {
+  height: 41px;
+  white-space: nowrap;
+}
+
+.cp-settings-colors-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.cp-settings-logos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cp-settings-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cp-settings-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .cp-setting-section {
@@ -1147,7 +1563,7 @@ dialog.cp-confirm-dialog {
 .cp-setting-group {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .cp-setting-label-row {
@@ -1182,8 +1598,12 @@ dialog.cp-confirm-dialog {
 }
 
 .cp-file-input {
-  font-size: 13px;
+  font-size: 12px;
   color: #c8cad0;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cp-file-input::file-selector-button {
@@ -1192,8 +1612,8 @@ dialog.cp-confirm-dialog {
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   border-radius: 8px;
-  padding: 8px 14px;
-  margin-right: 12px;
+  padding: 7px 11px;
+  margin-right: 10px;
   cursor: pointer;
   font-family: inherit;
   font-weight: 600;
@@ -1210,7 +1630,7 @@ dialog.cp-confirm-dialog {
   margin-top: 2px;
   background: rgba(255, 255, 255, 0.02);
   border-radius: 12px;
-  padding: 12px;
+  padding: 10px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -1218,8 +1638,8 @@ dialog.cp-confirm-dialog {
 }
 
 .cp-logo-preview img {
-  width: 60px;
-  height: 60px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   object-fit: cover;
   border: 2px solid rgba(255, 255, 255, 0.1);
@@ -1261,6 +1681,11 @@ dialog.cp-confirm-dialog {
     gap: 10px;
   }
 
+  .cp-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
   .cp-title {
     font-size: 18px;
   }
@@ -1279,6 +1704,11 @@ dialog.cp-confirm-dialog {
     grid-template-columns: 1fr 1fr;
   }
 
+  .cp-final-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .cp-card {
     padding: 16px;
   }
@@ -1292,9 +1722,15 @@ dialog.cp-confirm-dialog {
     min-width: 0;
   }
 
-  .cp-vs-col {
+  .cp-possession-center {
     flex-direction: row;
-    gap: 10px;
+    justify-content: center;
+    gap: 12px;
+    padding: 4px 0;
+  }
+
+  .cp-swap-btn {
+    margin-top: 0;
   }
 
   .cp-team-input {
@@ -1314,11 +1750,6 @@ dialog.cp-confirm-dialog {
     font-size: 13px;
   }
 
-  .cp-vs {
-    font-size: 12px;
-    padding: 0;
-  }
-
   .cp-clock-top {
     flex-direction: column;
     align-items: stretch;
@@ -1334,13 +1765,13 @@ dialog.cp-confirm-dialog {
   }
 
   .cp-clock-time {
-    font-size: 56px;
+    font-size: 52px;
   }
 
   .cp-btn-clock {
     width: 100%;
     padding: 14px;
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .cp-clock-controls {
@@ -1352,10 +1783,11 @@ dialog.cp-confirm-dialog {
     flex: 1;
   }
 
-  .cp-shot-clock {
+  .cp-shot-clock,
+  .cp-timeout-clock {
     flex-direction: column;
     align-items: stretch;
-    gap: 16px;
+    gap: 14px;
   }
 
   .cp-shot-left {
@@ -1377,5 +1809,27 @@ dialog.cp-confirm-dialog {
 
   .cp-shot-btns > * {
     flex: 1;
+    min-width: 0;
+  }
+
+  .cp-timeout-actions {
+    flex-direction: column;
+  }
+
+  .cp-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .cp-settings-team-names {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cp-settings-colors-grid,
+  .cp-settings-logos-grid,
+  .cp-settings-two-col,
+  .cp-settings-three-col {
+    grid-template-columns: 1fr;
   }
 }

@@ -41,7 +41,7 @@
       rgba(78, 78, 78, 1) 0%,
       rgba(22, 22, 22, 1) 100%);
   border-radius: 0px 0px 16px 16px;
-  height: 184px;
+  height: 185px;
   left: 0;
   position: absolute;
   top: 60px;
@@ -226,6 +226,19 @@
   width: 5px;
 }
 
+.KGJLScoreBug .possession-arrow-left {
+  position: absolute;
+  left: 1504px;
+  top: 1888px;
+  width: 40px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
 .KGJLScoreBug .TEAM-LEFT {
   align-items: center;
   display: flex;
@@ -310,7 +323,6 @@
   z-index: 10;
 }
 
-
 /* ==========================================================================
    Right Team Elements (Layer Z:20)
    ========================================================================== */
@@ -359,6 +371,19 @@
   position: absolute;
   top: 1857px;
   width: 5px;
+}
+
+.KGJLScoreBug .possession-arrow-right {
+  position: absolute;
+  left: 2296px;
+  top: 1888px;
+  width: 40px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
 }
 
 .KGJLScoreBug .SCORE-RIGHT {
@@ -446,7 +471,6 @@
   z-index: 10;
 }
 
-
 /* ==========================================================================
    Bottom Ticker Elements (Layer Z:10)
    ========================================================================== */
@@ -466,6 +490,141 @@
   opacity: 0.95;
 }
 
+.KGJLScoreBug .TIMEOUTS-LEFT {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  left: 1276px;
+  top: 2030px;
+  width: 274px;
+  z-index: 35;
+}
+
+.KGJLScoreBug .TIMEOUTS-RIGHT {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 8px;
+  position: absolute;
+  right: 1276px;
+  top: 2030px;
+  width: 274px;
+  z-index: 25;
+}
+
+.KGJLScoreBug .timeout-slot {
+  flex: 1;
+  height: 6px;
+  border-radius: 1px;
+}
+
+.KGJLScoreBug .FOULS-LEFT {
+  position: absolute;
+  left: 1276px;
+  top: 2050px;
+  width: 274px;
+  text-align: center;
+  z-index: 35;
+}
+
+.KGJLScoreBug .FOULS-RIGHT {
+  position: absolute;
+  right: 1276px;
+  top: 2050px;
+  width: 274px;
+  text-align: center;
+  z-index: 25;
+}
+
+.KGJLScoreBug .foul-indicator-text {
+  font-family: var(--font-sports);
+  font-size: 22px;
+  font-weight: 737;
+  font-stretch: 120%;
+  color: #efefefb6;
+  letter-spacing: 1px;
+  white-space: pre;
+}
+
+/* Foul indicator animations */
+.foul-fade-in {
+  animation: foulFadeIn 0.3s ease forwards;
+}
+
+.foul-fade-out {
+  animation: foulFadeOut 0.3s ease forwards;
+}
+
+@keyframes foulFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes foulFadeOut {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+/* Timeout slot blink (5 cycles over 4s, settling at 0.2) */
+.timeout-slot-blink {
+  animation: timeoutBlink 4s ease-in-out forwards;
+}
+
+@keyframes timeoutBlink {
+  0% {
+    opacity: 1;
+  }
+
+  10% {
+    opacity: 0.15;
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  30% {
+    opacity: 0.15;
+  }
+
+  40% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.15;
+  }
+
+  60% {
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 0.15;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  90% {
+    opacity: 0.15;
+  }
+
+  100% {
+    opacity: 0.2;
+  }
+}
+
 .KGJLScoreBug .TICKER-TEXT {
   align-items: center;
   display: flex;
@@ -483,15 +642,15 @@
 
 .KGJLScoreBug .banner-text {
   align-items: center;
-  color: #efefef;
+  color: #efefef8c;
   display: flex;
   font-family: var(--font-sports);
-  font-size: 70px;
-  font-weight: 476;
+  font-size: 60px;
+  font-weight: 430;
   font-stretch: 25%;
   height: 80px;
   justify-content: center;
-  letter-spacing: -0.70px;
+  letter-spacing: 0.50px;
   line-height: normal;
   margin-left: -342.00px;
   margin-right: -342.00px;

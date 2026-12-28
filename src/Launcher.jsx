@@ -187,6 +187,8 @@ export default function Launcher() {
 
   const localUrl = `http://localhost:${status.port}/`;
   const overlayUrl = `http://localhost:${status.port}/?overlay=true`;
+  const scoreboardUrl = `http://localhost:${status.port}/?scoreboard=true`;
+  const statsUrl = `http://localhost:${status.port}/?stats=true`;
   const lanUrl = `http://${status.localIp}:${status.port}/`;
 
   // Generate offline scannable QR code for phone/tablet LAN control
@@ -466,6 +468,22 @@ export default function Launcher() {
                 onClick={() => copyText('obs', overlayUrl)}
               >
                 {copiedTarget === 'obs' ? '✓ Copied OBS URL' : '⎘ Copy OBS URL'}
+              </button>
+              <button
+                type="button"
+                className="ln-btn"
+                onClick={() => openUrl(scoreboardUrl)}
+                disabled={!status.running}
+              >
+                📺 Open TV Scoreboard
+              </button>
+              <button
+                type="button"
+                className="ln-btn"
+                onClick={() => openUrl(statsUrl)}
+                disabled={!status.running}
+              >
+                📊 Open Stats Panel (Beta)
               </button>
               <button
                 type="button"

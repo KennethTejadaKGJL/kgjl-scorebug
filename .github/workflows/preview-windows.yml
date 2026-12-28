@@ -1,0 +1,38 @@
+name: Build Windows Preview Portable EXE
+
+on:
+  push:
+    branches:
+      - 'preview/**'
+
+jobs:
+  build-windows-portable:
+    name: Build Windows (x64) Portable Preview EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx tauri build --no-bundle
+
+      - name: Package Versioned Portable EXE
+        shell: bash
+        run: |
+          mkdir -p release
+          cp src-tauri/target/release/kgjl-scorebug.exe "release/kgjl-scorebug-v0.3.0-preview-win-x64.exe"
+          ls -lh release/
+
+      - name: Upload Windows Portable EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgjl-scorebug-v0.3.0-preview-win-x64
+          path: release/kgjl-scorebug-v0.3.0-preview-win-x64.exe
+          retention-days: 14

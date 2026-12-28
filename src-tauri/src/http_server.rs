@@ -471,6 +471,28 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
             continue;
         }
 
+        if msg_type == Some("LOG_EVENT") {
+            if let Some(message) = data.get("message").and_then(|v| v.as_str()) {
+                let (logged, snapshot) = {
+                    let mut engine = state.engine.lock().await;
+                    let ev = engine.add_log_entry(message);
+                    let snap = if ev.is_some() {
+                        Some(engine.state.clone())
+                    } else {
+                        None
+                    };
+                    (ev, snap)
+                };
+                if let Some(ev) = logged {
+                    state.callbacks.on_log("GAME", &ev);
+                }
+                if let Some(snap) = snapshot {
+                    state.maybe_persist_state(&snap, true).await;
+                }
+            }
+            continue;
+        }
+
         // Partial state patch
         let now_ms = state.now_ms();
         let (result, snapshot) = {

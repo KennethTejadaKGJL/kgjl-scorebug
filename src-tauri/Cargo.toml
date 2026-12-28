@@ -4,6 +4,7 @@ version = "0.2.1"
 description = "KGJL Scorebug — Live Basketball Broadcast Scorebug & Server"
 authors = ["KennethTejadaKGJL"]
 edition = "2021"
+default-run = "kgjl-scorebug"
 
 [lib]
 name = "kgjl_scorebug_lib"
