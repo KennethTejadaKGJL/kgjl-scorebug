@@ -40,7 +40,10 @@ jobs:
 
       - run: npm ci
       - run: npm run build
-      - run: npx pkg . --no-bytecode --public --targets node20-win-x64 --out-path release
+      - run: |
+          mkdir -p release
+          npx pkg . --no-bytecode --public --targets node20-win-x64 --output release/kgjl-scorebug-win-x64.exe
+          ls -lh release/
 
       - name: Upload Windows executable to Release
         env:
@@ -72,10 +75,13 @@ jobs:
 
       - run: npm ci
       - run: npm run build
-      - run: npx pkg . --no-bytecode --public --targets node20-macos-x64,node20-macos-arm64 --out-path release
       - run: |
+          mkdir -p release
+          npx pkg . --no-bytecode --public --targets node20-macos-arm64 --output release/kgjl-scorebug-macos-arm64
+          npx pkg . --no-bytecode --public --targets node20-macos-x64 --output release/kgjl-scorebug-macos-x64
           codesign --sign - --force release/kgjl-scorebug-macos-arm64
           codesign --sign - --force release/kgjl-scorebug-macos-x64
+          ls -lh release/
 
       - name: Upload macOS executables to Release
         env:
