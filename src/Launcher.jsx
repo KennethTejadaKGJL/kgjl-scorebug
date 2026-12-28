@@ -49,7 +49,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.3.1',
+    version: '0.3.2-beta.1',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
@@ -73,15 +73,15 @@ export default function Launcher() {
     };
   }, []);
 
-  // Scale cropped scorebug preview (682px wide on 1080p canvas)
+  // Scale cropped scorebug preview (1364px wide on native 4K canvas)
   useLayoutEffect(() => {
     const el = previewRef.current;
     if (!el) return undefined;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.contentRect.width > 0) {
-          const next = entry.contentRect.width / 682;
-          setPreviewScale((prev) => (Math.abs(prev - next) > 0.001 ? next : prev));
+          const next = entry.contentRect.width / 1364;
+          setPreviewScale((prev) => (Math.abs(prev - next) > 0.0005 ? next : prev));
         }
       }
     });
@@ -404,7 +404,7 @@ export default function Launcher() {
               onClick={() => openUrl(overlayUrl)}
               disabled={!status.running}
             >
-              ↗ Open 1920×1080 Overlay
+              ↗ Open 4K Overlay (3840×2160)
             </button>
           </div>
           <div ref={previewRef} className="ln-preview-shell">

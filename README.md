@@ -51,7 +51,7 @@ flowchart LR
 
   subgraph Clients["Real-Time Synchronized Views"]
     CP["Control Panel\nDesktop / Mobile / Tablet"]
-    OV["OBS Overlay\n1920×1080 Transparent"]
+    OV["OBS Overlay\n3840×2160 (4K) Transparent"]
     TV["TV Scoreboard\n1920×1080 LED"]
     ST["Stats Panel (Beta)\nSandbox / Opt-in Sync"]
     LN["Desktop Launcher\nTauri v2 · QR · Logs"]
@@ -79,7 +79,7 @@ flowchart LR
 
 ## ✨ Features
 
-- **1920×1080 Broadcast Overlay (`/?overlay=true`)**: Clean, transparent OBS Browser Source with:
+- **3840×2160 (4K) Broadcast Overlay (`/?overlay=true`)**: Native 4K 16:9 transparent OBS Browser Source (auto-fits smaller viewports cleanly) with:
   - Smooth score flip animations, dynamic team-name fitting, tabular numerals, customizable 4-slot team colors, and a bottom ticker banner
   - **Team Fouls & Automatic `BONUS` Indicator** with configurable foul threshold (default `4` FIBA)
   - **Animated Timeout Bars** with 4-second blink animation when used, dynamic slot sizing, half/OT resets, and automatic 4th-quarter / final-regulation 2-Minute Rule cap
@@ -111,7 +111,7 @@ flowchart LR
 2. Launch **KGJL Scorebug** — the desktop GUI starts the embedded Rust scorebug server automatically (default port `5173`).
 3. From the launcher window:
    - Click **Open Control Panel** (or scan the **LAN QR Code** from a phone or tablet on the same Wi-Fi).
-   - Click **Copy OBS URL** and add a **Browser Source** in OBS pointing to `http://localhost:5173/?overlay=true` at resolution **1920 × 1080**.
+   - Click **Copy OBS URL** and add a **Browser Source** in OBS pointing to `http://localhost:5173/?overlay=true` at resolution **3840 × 2160** (4K, 16:9).
    - Optionally open **TV Scoreboard** (`/?scoreboard=true`) on an external monitor/projector or **Stats Panel (Beta)** (`/?stats=true`).
 
 ---
@@ -204,13 +204,14 @@ kgjl-scorebug/
 ├── src/
 │   ├── App.jsx                 # Mode router (Control Panel, Overlay, TV Scoreboard, Stats, Launcher)
 │   ├── ControlPanel.jsx        # Operator control panel UI, Edit Mode & keyboard shortcuts
-│   ├── Overlay.jsx             # 1920x1080 OBS overlay with fouls, timeouts, possession & animations
+│   ├── Overlay.jsx             # 3840x2160 (4K) OBS overlay viewport with auto-fit
 │   ├── Scoreboard.jsx          # 1920x1080 full-screen TV/arena LED scoreboard
 │   ├── StatsPanel.jsx          # Experimental court-based stats logger & play-by-play
 │   ├── Launcher.jsx            # Desktop GUI server launcher, QR code & live log monitor
 │   ├── components/
 │   │   ├── ColorPicker.jsx     # Pointer-event HSV color picker
-│   │   ├── ScoreboardPreview.jsx # Responsive cropped live scorebug preview
+│   │   ├── ScoreboardUI.jsx    # Memoized native 4K scorebug with fouls, timeouts & possession
+│   │   ├── ScoreboardPreview.jsx # Responsive cropped live scorebug preview (1364px 4K crop)
 │   │   ├── SettingsModal.jsx   # 4-tab native <dialog> settings modal
 │   │   └── ConfirmDialog.jsx   # Native <dialog> confirmation prompt
 │   ├── hooks/

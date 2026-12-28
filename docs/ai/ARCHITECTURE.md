@@ -13,7 +13,7 @@
 | URL | Component | Purpose |
 | --- | --- | --- |
 | `/` | `ControlPanel.jsx` | Desktop + mobile (`<= 640px`) LAN operator dashboard |
-| `/?overlay=true` | `Overlay.jsx` → `ScoreboardUI.jsx` | 1920×1080 transparent OBS Browser Source (~17 KB JS chunk) |
+| `/?overlay=true` | `Overlay.jsx` → `ScoreboardUI.jsx` | 3840×2160 (4K, 16:9) native transparent OBS Browser Source with auto-fit (~17 KB JS chunk) |
 | `/?scoreboard=true` | `Scoreboard.jsx` | 1920×1080 full-screen TV/arena LED scoreboard |
 | `/?stats=true` | `StatsPanel.jsx` | Experimental court shot/event logger (opt-in live sync, OFF by default) |
 | `/?launcher=true` or Tauri | `Launcher.jsx` | Desktop server GUI, live preview, offline LAN QR, live logs |
@@ -35,9 +35,9 @@
 | `constants/defaultState.js` | `createDefaultGameState()`, `mergeGameState()`, `PERIOD_FORMATS`, `SHOT_CLOCK_TENTHS_MODES`. |
 | `utils/clock.js` | `formatGameClock`, `formatShotClock`, `formatGameClockCP`, `formatShotClockCP`, `formatTimeoutClock`, `parseTimeInput`, `getPeriodDisplayState`, `getNextPeriodInfo`. |
 | `utils/color.js` | `hexToHsv`, `hsvToHex`. |
-| `utils/image.js` | `compressLogoFile(file, maxSize=256)` — WebP (`0.88`) with PNG fallback. |
-| `components/ScoreboardUI.jsx` | Memoized 1920×1080 scorebug (`AnimatedScore`, `FittedTeamName`, `FormattedPeriod`, `TimeoutsIndicator`, `FoulIndicator`, inline SVG `PossessionArrow`). |
-| `components/ScoreboardPreview.jsx` | Memoized `ResizeObserver`-scaled wrapper around `ScoreboardUI` (682px crop width). |
+| `utils/image.js` | `compressLogoFile(file, maxSize=512)` — WebP (`0.88`) with PNG fallback for crisp 4K rendering. |
+| `components/ScoreboardUI.jsx` | Memoized native 3840×2160 (4K) scorebug (`AnimatedScore`, `FittedTeamName`, `FormattedPeriod`, `TimeoutsIndicator`, `FoulIndicator`, inline SVG `PossessionArrow`). |
+| `components/ScoreboardPreview.jsx` | Memoized `ResizeObserver`-scaled wrapper around `ScoreboardUI` (1364px crop width on 4K canvas). |
 | `components/SettingsModal.jsx` | Memoized 4-tab native `<dialog>` (`Appearance`, `Game`, `Timeouts`, `Controls`); inner DOM unmounts when `open === false`. |
 | `components/ColorPicker.jsx` | Pointer-event HSV color picker (`touch-action: none` for mobile). |
 | `components/ConfirmDialog.jsx` | Native `<dialog>` confirmation modal. |

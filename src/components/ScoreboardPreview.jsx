@@ -11,9 +11,9 @@ const ScoreboardPreview = React.memo(function ScoreboardPreview({ gameState, cla
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.contentRect.width > 0) {
-          // Cropped scorebug is exactly 682px wide on the 1920x1080 canvas
-          const next = entry.contentRect.width / 682;
-          setPreviewScale((prev) => (Math.abs(prev - next) > 0.001 ? next : prev));
+          // Cropped scorebug is 1364px wide on the native 3840x2160 (4K) canvas
+          const next = entry.contentRect.width / 1364;
+          setPreviewScale((prev) => (Math.abs(prev - next) > 0.0005 ? next : prev));
         }
       }
     });

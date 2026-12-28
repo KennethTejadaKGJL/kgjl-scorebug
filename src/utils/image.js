@@ -2,7 +2,7 @@
  * Resizes and compresses an uploaded logo image file to fit within maxSize x maxSize
  * while preserving aspect ratio and PNG alpha transparency.
  */
-export const compressLogoFile = (file, maxSize = 256) =>
+export const compressLogoFile = (file, maxSize = 512) =>
   new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file);
     const img = new Image();
