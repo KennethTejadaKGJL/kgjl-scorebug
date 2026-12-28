@@ -1,30 +1,46 @@
-# 🏆 KGJL Scorebug - Version 0.1.0 alpha 1
+# 🏆 KGJL Scorebug
 
-KGJL Scorebug is a standalone web-based basketball scorebug application designed for live sports broadcasts. It provides a real-time control panel and a dynamic 1920×1080 overlay built for OBS or any browser-source broadcast software.
+**KGJL Scorebug** is a standalone, web-based basketball scorebug and live control panel designed for OBS Studio and browser-source live sports broadcasts.
 
-## 🚀 Features
+> **Design Inspiration & Disclaimer:** The overlay layout and visual styling are inspired by the **NBA on NBC** broadcast scorebug. This is an independent, non-commercial/community project created for local and amateur live sports broadcasts. It is not affiliated with, endorsed by, or sponsored by the NBA, NBC, or NBCUniversal, and no copyright or trademark infringement is intended. All trademarks and broadcast designs belong to their respective owners.
 
-- **Standalone Executable**: No Node.js installation required. Build and run directly on Windows or macOS (`release/`).
-- **Resilient Real-time Sync**: WebSocket synchronization between Control Panels and OBS Overlays with automatic exponential-backoff reconnection, heartbeat monitoring, and a live connection indicator.
-- **Authoritative Game & Shot Clock**: Server-driven monotonic clock ticking with quick presets (`10:00`, `12:00`, `5:00`), fine-tuning (`±1s`, `±0.1s`), configurable shot-clock tenths (`Under 10.0s`, `Under 5.0s`, or `Full Duration`), and low-time color alerts.
-- **Operator Guardrails & Shortcuts**: `End Game` confirmation dialog, period-change lock at `> 0:00` (with an optional override in Settings), one-click team swap, and toggleable keyboard shortcuts.
-- **Custom Branding**: Team colors (mouse & touch color picker), compressed team/center logo uploads with default reset, and bottom banner ticker.
-- **Activity Logging**: Automated game logs saved to `Logs/` when a game ends, with atomic state persistence in `gameState.json`.
-- **Multi-Device Support**: Control the scoreboard from any phone, tablet, or laptop on your local network.
+---
 
-## 🛠 Quick Start
+## ✨ Features
 
-1. **Download the Executable** for your platform (Windows/macOS) from the [Releases](https://github.com/KennethTejadaKGJL/skbl-scorebug/releases) page.
-2. **Run the file**:
+- **1920×1080 Broadcast Overlay**: Clean, transparent OBS Browser Source (`/?overlay=true`) with smooth score flip animations, dynamic team-name fitting, tabular numerals, customizable team colors, and a bottom ticker banner.
+- **Authoritative Game & Shot Clock**: Server-driven monotonic clock engine (immune to device clock skew) with:
+  - Quick presets (`10:00`, `12:00`, `5:00`) and fine-tuning (`±1s`, `±0.1s`)
+  - Configurable overlay shot-clock tenths display: **Under 10.0s** (default), **Under 5.0s** (FIBA/NBA), or **Full Shot Clock Duration**
+  - Automatic shot-clock warning/expired color alerts (`≤ 5.0s` amber, `0.0` red) and clean `OFF` handling when under 24 seconds
+- **Resilient Real-Time Sync**: WebSocket synchronization between Control Panels and OBS Overlays with automatic exponential-backoff reconnection, heartbeat monitoring, wake/online re-sync, and a live connection status badge.
+- **Multi-Device LAN Control**: Control the scorebug from any laptop, tablet, or phone on your local Wi-Fi network, complete with touch-friendly color pickers and one-click OBS URL copying.
+- **Operator Guardrails**:
+  - Confirmation dialog before **End Game** to prevent accidental mid-game resets
+  - Period controls locked while the game clock is above `0:00` (with an emergency **Unlock Period Controls** toggle in Settings)
+  - One-click **Swap Teams** button
+  - Toggleable keyboard shortcuts
+- **Branding & Logos**: Customize 4 color slots per team and upload team/center logos (automatically resized and compressed client-side) with one-click reset to defaults.
+- **Persistence & Game Logs**: Active game state is saved atomically to `gameState.json` and restored on restart; ending a game exports a timestamped play/score log to `Logs/`.
+- **Standalone Executables**: Package into single-file Windows and macOS executables (no Node.js required on the broadcast PC).
+
+---
+
+## 🚀 Quick Start (Standalone Executable)
+
+1. Download the latest executable for your OS from the [Releases](https://github.com/KennethTejadaKGJL/kgjl-scorebug/releases) page.
+2. Run the executable:
    - **Windows**: Double-click `kgjl-scorebug-win-x64.exe`.
-   - **macOS**: Run the binary in your terminal (requires ad-hoc signing if transferred from another device: `codesign --sign - <executable>`).
-3. **Access the Application**:
-   - **Control Panel**: Open `http://localhost:5173/` in your browser.
-   - **OBS Overlay**: Add a Browser Source with the URL `http://localhost:5173/?overlay=true` (Resolution: `1920×1080`).
+   - **macOS**: Run the binary in Terminal (if transferred from another device, ad-hoc sign first: `codesign --sign - ./kgjl-scorebug-macos-arm64`).
+3. Open the interfaces:
+   - **Control Panel**: `http://localhost:5173/` (or `http://<YOUR-LOCAL-IP>:5173/` from a phone/tablet on the same network)
+   - **OBS Browser Source**: Add a Browser Source pointing to `http://localhost:5173/?overlay=true` with resolution **1920 × 1080**
+
+---
 
 ## ⌨️ Keyboard Shortcuts (Control Panel)
 
-Keyboard shortcuts are enabled by default (toggleable in **Settings**) and automatically pause while typing in any input field or when a modal is open:
+Shortcuts are enabled by default (toggleable in **Settings**) and automatically pause while typing in inputs or when a modal is open:
 
 | Key | Action |
 | --- | --- |
@@ -35,37 +51,89 @@ Keyboard shortcuts are enabled by default (toggleable in **Settings**) and autom
 | `1` | Reset Shot Clock to `14` |
 | `0` or `O` | Turn Shot Clock `OFF` |
 
-## 📋 Configuration
+---
 
-- **Settings Modal**: Configure overlay shot-clock tenths display (`Under 10.0s`, `Under 5.0s`, or `Full Shot Clock Duration`), unlock period controls while clock > `0:00`, toggle team color pickers and keyboard shortcuts, and upload/reset logos.
-- **Persistence**: Active game state is automatically saved atomically to `gameState.json` and restored on startup.
-- **Logs**: Detailed activity logs are written to the `Logs/` directory when a game ends.
+## ⚙️ Settings & Files
 
-## 💻 Development
+Open **⚙ Settings** in the Control Panel header to configure:
+- **Overlay Shot Clock Tenths**: `Under 10.0s (Default)`, `Under 5.0s (FIBA / NBA)`, or `Full Shot Clock Duration`
+- **Unlock Period Controls**: Override the `0:00` period-change lock if needed mid-quarter
+- **Show Team Color Pickers**: Toggle inline color cards for a more compact operator view
+- **Enable Keyboard Shortcuts**: Toggle hotkeys on/off
+- **Team & Center Logos**: Upload custom PNG/JPG/WebP logos or reset back to defaults
 
-1. Clone the repository and install dependencies:
-   ```bash
-   npm install
-   ```
-2. Run the backend and Vite dev server in two terminals (Vite proxies `/api` and `/sync` to port `3001`):
-   ```bash
-   npm run dev:server
-   npm run dev
-   ```
-3. Or build the frontend and run the production server directly on port `5173`:
-   ```bash
-   npm run build
-   npm run server
-   ```
-4. Run linter and unit tests:
-   ```bash
-   npm run lint
-   npm test
-   ```
-5. Build standalone executables into `release/`:
-   ```bash
-   npm run build-exe
-   ```
+Runtime files created next to the server/executable:
+- `gameState.json` — Automatically persisted active game state (restored on startup, cleared on **End Game**)
+- `Logs/Game_Log_<timestamp>.txt` — Exported game summary and activity log created when a game ends
 
 ---
-*Developed for professional live production.*
+
+## 💻 Development & Building from Source
+
+Requires **Node.js 20+** (LTS recommended).
+
+```bash
+git clone https://github.com/KennethTejadaKGJL/kgjl-scorebug.git
+cd kgjl-scorebug
+npm install
+```
+
+> **Windows PowerShell note:** If PowerShell blocks `npm.ps1`, use `npm.cmd` instead (e.g. `npm.cmd install`, `npm.cmd run build`, `npm.cmd run server`).
+
+### Run in Production Mode (Single Port `5173`)
+```bash
+npm run build
+npm run server
+```
+
+### Run in Development Mode (Hot Reload)
+Start the backend and Vite dev server in two terminals (Vite automatically proxies `/api` and `/sync` to port `3001`):
+```bash
+# Terminal 1
+npm run dev:server
+
+# Terminal 2
+npm run dev
+```
+
+### Lint & Unit Tests
+```bash
+npm run lint
+npm test
+```
+
+### Build Standalone Executables
+Outputs Windows and macOS binaries into the gitignored `release/` directory:
+```bash
+npm run build-exe
+```
+
+---
+
+## 🗂 Project Structure
+
+```text
+kgjl-scorebug/
+├── server.cjs                  # Express + WebSocket server, heartbeat, atomic persistence
+├── server/
+│   └── gameEngine.cjs          # Authoritative clock engine, validation, log formatting
+├── src/
+│   ├── App.jsx                 # Mode router (Control Panel vs Overlay) & top bar
+│   ├── ControlPanel.jsx        # Operator control panel UI & keyboard shortcuts
+│   ├── Overlay.jsx             # 1920x1080 broadcast overlay & animations
+│   ├── components/
+│   │   ├── ColorPicker.jsx     # Pointer-event HSV color picker
+│   │   ├── SettingsModal.jsx   # Native <dialog> settings modal
+│   │   └── ConfirmDialog.jsx   # Native <dialog> confirmation prompt
+│   ├── hooks/
+│   │   └── useScorebugSync.js  # Auto-reconnecting WebSocket sync hook
+│   ├── constants/
+│   │   └── defaultState.js     # Shared default state & merge helpers
+│   └── utils/
+│       ├── clock.js            # Unified basketball clock formatting & parsing
+│       ├── color.js            # Hex/HSV color conversion
+│       └── image.js            # Client-side logo resize/compression
+└── tests/
+    ├── clock.test.mjs          # Clock & color unit tests
+    └── gameEngine.test.mjs     # Server engine unit tests
+```
