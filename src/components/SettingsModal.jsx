@@ -4,9 +4,9 @@ import { formatGameClock, parseTimeInput } from '../utils/clock';
 import { UI_STYLES, UI_THEMES, useUiPreferences } from '../utils/uiPreferences';
 import ModernColorPicker from './ColorPicker';
 import ScoreboardPreview from './ScoreboardPreview';
-import leftTeamLogoAsset from '../assets/left-team-logo.png';
-import rightTeamLogoAsset from '../assets/right-team-logo.png';
-import mainLogoAsset from '../assets/logo.png';
+import leftTeamLogoAsset from '../assets/left-team-logo.webp';
+import rightTeamLogoAsset from '../assets/right-team-logo.webp';
+import mainLogoAsset from '../assets/logo.webp';
 
 const TABS = [
   { id: 'appearance', label: 'Appearance' },
@@ -60,9 +60,17 @@ const SettingsModal = React.memo(function SettingsModal({
 
     let pressedOutside = false;
     const onPointerDown = (e) => {
+      if (e.target instanceof Element && e.target.closest('[popover]')) {
+        pressedOutside = false;
+        return;
+      }
       pressedOutside = isOutside(e);
     };
     const onPointerUp = (e) => {
+      if (e.target instanceof Element && e.target.closest('[popover]')) {
+        pressedOutside = false;
+        return;
+      }
       if (pressedOutside && isOutside(e)) {
         dialog.close();
       }
@@ -734,6 +742,6 @@ const SettingsModal = React.memo(function SettingsModal({
       )}
     </dialog>
   );
-});
+}, (prev, next) => !prev.open && !next.open);
 
 export default SettingsModal;

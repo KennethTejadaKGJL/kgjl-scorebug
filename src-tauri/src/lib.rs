@@ -49,6 +49,7 @@ pub struct AppManager {
     port: AtomicU16,
     client_count: AtomicUsize,
     minimize_to_tray: AtomicBool,
+    window_visible: AtomicBool,
     last_error: std::sync::Mutex<Option<String>>,
     logs: std::sync::Mutex<VecDeque<ServerLogEvent>>,
     next_log_id: AtomicU64,
@@ -70,11 +71,16 @@ impl AppManager {
             port: AtomicU16::new(DEFAULT_PORT),
             client_count: AtomicUsize::new(0),
             minimize_to_tray: AtomicBool::new(true),
+            window_visible: AtomicBool::new(true),
             last_error: std::sync::Mutex::new(None),
             logs: std::sync::Mutex::new(VecDeque::with_capacity(MAX_LOG_BUFFER)),
             next_log_id: AtomicU64::new(1),
             latest_state: std::sync::Mutex::new(initial_state),
         })
+    }
+
+    fn is_window_visible(&self) -> bool {
+        self.window_visible.load(Ordering::Relaxed)
     }
 
     fn push_log(&self, level: &str, message: &str) {
@@ -90,7 +96,9 @@ impl AppManager {
             }
             buf.push_back(entry.clone());
         }
-        let _ = self.app.emit("server-log", &entry);
+        if self.is_window_visible() {
+            let _ = self.app.emit("server-log", &entry);
+        }
     }
 
     async fn build_status(&self) -> ServerStatus {
@@ -204,16 +212,24 @@ impl ServerCallbacks for AppManager {
         if let Ok(mut latest) = self.latest_state.lock() {
             *latest = state.clone();
         }
-        let _ = self.app.emit("game-state", state);
+        if self.is_window_visible() {
+            if let Ok(wire) = state.to_wire_value() {
+                let _ = self.app.emit("game-state", &wire);
+            }
+        }
     }
 
     fn on_state_patch(&self, patch: &serde_json::Value) {
-        let _ = self.app.emit("game-patch", patch);
+        if self.is_window_visible() {
+            let _ = self.app.emit("game-patch", patch);
+        }
     }
 
     fn on_clients_changed(&self, count: usize) {
         self.client_count.store(count, Ordering::Relaxed);
-        let _ = self.app.emit("client-count", count);
+        if self.is_window_visible() {
+            let _ = self.app.emit("client-count", count);
+        }
     }
 }
 
@@ -223,17 +239,23 @@ async fn get_server_status(manager: State<'_, Arc<AppManager>>) -> Result<Server
 }
 
 #[tauri::command]
-async fn get_game_state(manager: State<'_, Arc<AppManager>>) -> Result<GameState, String> {
-    let guard = manager.running.lock().await;
-    if let Some(srv) = guard.as_ref() {
-        return Ok(srv.current_state().await);
-    }
-    drop(guard);
-    manager
-        .latest_state
-        .lock()
-        .map(|g| g.clone())
-        .map_err(|_| "Failed to read game state".to_string())
+async fn get_game_state(manager: State<'_, Arc<AppManager>>) -> Result<serde_json::Value, String> {
+    let state = {
+        let guard = manager.running.lock().await;
+        if let Some(srv) = guard.as_ref() {
+            srv.current_state().await
+        } else {
+            drop(guard);
+            manager
+                .latest_state
+                .lock()
+                .map(|g| g.clone())
+                .map_err(|_| "Failed to read game state".to_string())?
+        }
+    };
+    state
+        .to_wire_value()
+        .map_err(|_| "Failed to serialize game state".to_string())
 }
 
 #[tauri::command]
@@ -309,10 +331,42 @@ fn open_logs_dir(app: AppHandle, manager: State<'_, Arc<AppManager>>) -> Result<
 }
 
 fn show_main_window(app: &AppHandle) {
+    let mgr = app.state::<Arc<AppManager>>().inner().clone();
+    let was_hidden = !mgr.window_visible.swap(true, Ordering::Relaxed);
+
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+    }
+
+    if was_hidden {
+        let app_clone = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let status = mgr.build_status().await;
+            let _ = app_clone.emit("server-status", &status);
+
+            let state = {
+                let guard = mgr.running.lock().await;
+                if let Some(srv) = guard.as_ref() {
+                    srv.current_state().await
+                } else {
+                    drop(guard);
+                    mgr.latest_state
+                        .lock()
+                        .map(|g| g.clone())
+                        .unwrap_or_default()
+                }
+            };
+            if let Ok(wire) = state.to_wire_value() {
+                let _ = app_clone.emit("game-state", &wire);
+            }
+
+            if let Ok(buf) = mgr.logs.lock() {
+                let all_logs: Vec<ServerLogEvent> = buf.iter().cloned().collect();
+                let _ = app_clone.emit("server-logs-sync", &all_logs);
+            }
+        });
     }
 }
 
@@ -406,6 +460,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     let is_running = mgr.running.lock().await.is_some();
                     if minimize_enabled && is_running {
+                        mgr.window_visible.store(false, Ordering::Relaxed);
                         let _ = win_clone.hide();
                         mgr.push_log(
                             "INFO",

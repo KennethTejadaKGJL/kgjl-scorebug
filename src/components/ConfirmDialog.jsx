@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 
-export default function ConfirmDialog({
+const ConfirmDialog = React.memo(function ConfirmDialog({
   open,
   title,
   message,
@@ -42,28 +42,34 @@ export default function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
       onClose={handleClose}
     >
-      <div className="cp-modal-header">
-        <h1 id="confirm-dialog-title">{title}</h1>
-        <button
-          type="button"
-          className="cp-modal-close"
-          aria-label="Close confirmation"
-          onClick={() => dialogRef.current?.close('cancel')}
-        >
-          ×
-        </button>
-      </div>
-      <div className="cp-modal-body">
-        <p className="cp-confirm-message">{message}</p>
-        <form method="dialog" className="cp-confirm-actions">
-          <button type="submit" value="cancel" className="cp-btn" autoFocus>
-            {cancelLabel}
-          </button>
-          <button type="submit" value="confirm" className="cp-btn cp-btn-stop">
-            {confirmLabel}
-          </button>
-        </form>
-      </div>
+      {open && (
+        <>
+          <div className="cp-modal-header">
+            <h1 id="confirm-dialog-title">{title}</h1>
+            <button
+              type="button"
+              className="cp-modal-close"
+              aria-label="Close confirmation"
+              onClick={() => dialogRef.current?.close('cancel')}
+            >
+              ×
+            </button>
+          </div>
+          <div className="cp-modal-body">
+            <p className="cp-confirm-message">{message}</p>
+            <form method="dialog" className="cp-confirm-actions">
+              <button type="submit" value="cancel" className="cp-btn" autoFocus>
+                {cancelLabel}
+              </button>
+              <button type="submit" value="confirm" className="cp-btn cp-btn-stop">
+                {confirmLabel}
+              </button>
+            </form>
+          </div>
+        </>
+      )}
     </dialog>
   );
-}
+}, (prev, next) => !prev.open && !next.open);
+
+export default ConfirmDialog;

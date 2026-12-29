@@ -37,6 +37,8 @@ All operator surfaces mount `useOperatorSurface()`, which sets `data-ui-surface=
   - Legacy `@supports not (scrollbar-color: auto)` WebKit pill fallback with `scrollbar-width: auto` reset.
 - **Dialogs (`SettingsModal`, `ConfirmDialog`)**:
   - Native `<dialog>` opened via `.showModal()`, no redundant `role="dialog"`/`aria-modal`, mandatory scroll containment (`dialog:modal { overscroll-behavior: contain; }` + `dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }`).
+  - `SettingsModal` uses a uniform fixed frame (`width: min(720px, 94vw); height: min(740px, 88dvh);` + `scrollbar-gutter: stable`) on desktop/tablet so switching tabs never resizes or jumps the modal, and transitions to a full-screen edge-to-edge sheet (`100dvw × 100dvh`, safe-area padded) on mobile (`<= 640px`).
+  - `ColorPicker` uses the native Top Layer Popover API (`popover="auto"` + `popoverTarget`) so it floats above all dialogs and scroll containers with zero clipping — anchored with edge-flip fallbacks (`@supports (position-area: block-end)`) on desktop/tablet and rendered as a centered touch-friendly popup with a dimmed `::backdrop` on mobile (`<= 640px`).
   - Single-row `role="tablist"` with arrow-key navigation, `role="tabpanel"` + `aria-labelledby`, and shape-based underline (`::after` `border-block-end`) keyed to `[aria-selected="true"]`.
 - **Accessibility & Ergonomics**:
   - WCAG AA 4.5:1 text contrast & 3:1 interactive border contrast; never convey state by color alone.

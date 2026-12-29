@@ -4,7 +4,7 @@ use axum::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         State,
     },
-    http::{header, StatusCode, Uri},
+    http::{header, HeaderMap, StatusCode, Uri},
     response::{IntoResponse, Response},
     routing::get,
     Json, Router,
@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use std::{
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc,
     },
     time::{Duration, Instant},
@@ -31,6 +31,20 @@ use tokio::{
 #[derive(RustEmbed)]
 #[folder = "../dist"]
 struct DistAssets;
+
+const SAVE_EPOCH_OFFSET_MS: u64 = 10_000;
+
+fn format_etag(sha256: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(34);
+    out.push('"');
+    for &b in &sha256[..16] {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out.push('"');
+    out
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,14 +74,30 @@ struct SharedState {
     state_tmp_file: PathBuf,
     client_count: AtomicUsize,
     next_client_id: AtomicU64,
+    is_game_active: AtomicBool,
     start_instant: Instant,
-    last_save: Mutex<Instant>,
+    last_save_ms: AtomicU64,
     callbacks: Arc<dyn ServerCallbacks>,
 }
 
 impl SharedState {
     fn now_ms(&self) -> f64 {
         self.start_instant.elapsed().as_secs_f64() * 1000.0
+    }
+
+    fn save_clock_ms(&self) -> u64 {
+        (self.start_instant.elapsed().as_millis() as u64).saturating_add(SAVE_EPOCH_OFFSET_MS)
+    }
+
+    fn is_save_due(&self, min_interval_ms: u64) -> bool {
+        let now = self.save_clock_ms();
+        let last = self.last_save_ms.load(Ordering::Relaxed);
+        now.saturating_sub(last) >= min_interval_ms
+    }
+
+    fn mark_saved_now(&self) {
+        self.last_save_ms
+            .store(self.save_clock_ms(), Ordering::Relaxed);
     }
 
     async fn persist_state_now(&self, state: &GameState) {
@@ -91,7 +121,7 @@ impl SharedState {
                         .on_log("ERROR", &format!("Failed renaming gameState.json: {e}"));
                     return;
                 }
-                *self.last_save.lock().await = Instant::now();
+                self.mark_saved_now();
             }
             Err(e) => {
                 self.callbacks
@@ -100,16 +130,12 @@ impl SharedState {
         }
     }
 
-    async fn enqueue_persist_if_due(&self, state: GameState, force: bool, min_interval: Duration) {
+    fn enqueue_persist(&self, state: GameState) {
         if !state.is_game_active {
             return;
         }
-        let mut last = self.last_save.lock().await;
-        if force || last.elapsed() >= min_interval {
-            *last = Instant::now();
-            drop(last);
-            let _ = self.persist_tx.send(Some(Arc::new(state)));
-        }
+        self.mark_saved_now();
+        let _ = self.persist_tx.send(Some(Arc::new(state)));
     }
 
     async fn write_session_log(&self, log_text: String) {
@@ -213,6 +239,7 @@ pub async fn start_http_server(
     }
 
     let engine = GameEngine::new(initial);
+    let initial_active = engine.state.is_game_active;
     let initial_snapshot = engine.state.clone();
     let (broadcast_tx, _) = broadcast::channel::<(Option<u64>, Arc<str>)>(256);
     let (persist_tx, mut persist_rx) = watch::channel::<Option<Arc<GameState>>>(None);
@@ -229,8 +256,9 @@ pub async fn start_http_server(
         data_dir,
         client_count: AtomicUsize::new(0),
         next_client_id: AtomicU64::new(1),
+        is_game_active: AtomicBool::new(initial_active),
         start_instant: Instant::now(),
-        last_save: Mutex::new(Instant::now() - Duration::from_secs(10)),
+        last_save_ms: AtomicU64::new(0),
         callbacks: callbacks.clone(),
     });
 
@@ -299,13 +327,13 @@ pub async fn start_http_server(
                 tokio::select! {
                     _ = interval.tick() => {
                         let now_ms = tick_shared.now_ms();
-                        let should_check_save = tick_shared.last_save.lock().await.elapsed() >= Duration::from_secs(10);
+                        let save_due = tick_shared.is_save_due(10_000);
                         let (result, persist_snap, still_running) = {
                             let mut engine = tick_shared.engine.lock().await;
                             let r = engine.tick(now_ms);
                             let still = engine.is_any_clock_running();
                             let snap = if engine.state.is_game_active
-                                && (r.force_save || (r.changed && should_check_save))
+                                && (r.force_save || (r.changed && save_due))
                             {
                                 Some(engine.state.clone())
                             } else {
@@ -320,13 +348,7 @@ pub async fn start_http_server(
                             }
 
                             if let Some(snap) = persist_snap {
-                                tick_shared
-                                    .enqueue_persist_if_due(
-                                        snap,
-                                        result.force_save,
-                                        Duration::from_secs(10),
-                                    )
-                                    .await;
+                                tick_shared.enqueue_persist(snap);
                             }
 
                             if result.should_broadcast {
@@ -382,7 +404,7 @@ async fn api_ip(State(state): State<Arc<SharedState>>) -> Json<Value> {
 }
 
 async fn api_health(State(state): State<Arc<SharedState>>) -> Json<Value> {
-    let is_game_active = state.engine.lock().await.state.is_game_active;
+    let is_game_active = state.is_game_active.load(Ordering::Relaxed);
     let clients = state.client_count.load(Ordering::Relaxed);
     Json(json!({
         "status": "ok",
@@ -391,7 +413,7 @@ async fn api_health(State(state): State<Arc<SharedState>>) -> Json<Value> {
     }))
 }
 
-async fn static_handler(uri: Uri) -> Response {
+async fn static_handler(uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     let requested = if path.is_empty() { "index.html" } else { path };
 
@@ -402,16 +424,34 @@ async fn static_handler(uri: Uri) -> Response {
 
     match asset {
         Some(content) => {
-            let mime = mime_guess::from_path(mime_path).first_or_octet_stream();
+            let etag = format_etag(&content.metadata.sha256_hash());
             let cache_control = if is_hashed {
                 "public, max-age=31536000, immutable"
             } else {
                 "no-cache"
             };
+
+            if headers
+                .get(header::IF_NONE_MATCH)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v == etag || v == "*")
+            {
+                return (
+                    StatusCode::NOT_MODIFIED,
+                    [
+                        (header::ETAG, etag),
+                        (header::CACHE_CONTROL, cache_control.to_string()),
+                    ],
+                )
+                    .into_response();
+            }
+
+            let mime = mime_guess::from_path(mime_path).first_or_octet_stream();
             (
                 [
-                    (header::CONTENT_TYPE, mime.as_ref()),
-                    (header::CACHE_CONTROL, cache_control),
+                    (header::CONTENT_TYPE, mime.as_ref().to_string()),
+                    (header::CACHE_CONTROL, cache_control.to_string()),
+                    (header::ETAG, etag),
                 ],
                 content.data,
             )
@@ -485,11 +525,11 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
         let msg_type = data.get("type").and_then(|v| v.as_str());
 
         if msg_type == Some("REQUEST_STATE") {
-            let snapshot = state.engine.lock().await.state.clone();
-            if let Ok(payload) = serde_json::to_string(&json!({
-                "type": "LOAD_STATE",
-                "state": snapshot
-            })) {
+            let payload = {
+                let engine = state.engine.lock().await;
+                engine.state.to_wire_envelope("LOAD_STATE")
+            };
+            if let Ok(payload) = payload {
                 let _ = direct_tx.send(payload);
             }
             continue;
@@ -497,12 +537,16 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
 
         if msg_type == Some("SAVE_STATE") {
             let now_ms = state.now_ms();
-            let (snapshot, events, any_running) = {
+            let (snapshot, events, any_running, wire_payload) = {
                 let mut engine = state.engine.lock().await;
                 let events = engine.start_game(data.get("state"), now_ms);
                 let any = engine.is_any_clock_running();
-                (engine.state.clone(), events, any)
+                let wire = engine.state.to_wire_envelope("LOAD_STATE");
+                (engine.state.clone(), events, any, wire)
             };
+            state
+                .is_game_active
+                .store(snapshot.is_game_active, Ordering::Relaxed);
             if any_running {
                 state.tick_wake.notify_one();
             }
@@ -510,16 +554,11 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
                 state.callbacks.on_log("GAME", &ev);
             }
             state.callbacks.on_state_changed(&snapshot);
-            state
-                .enqueue_persist_if_due(snapshot.clone(), true, Duration::from_secs(0))
-                .await;
+            state.enqueue_persist(snapshot);
             state
                 .callbacks
                 .on_log("INFO", "Game started and state saved.");
-            if let Ok(payload) = serde_json::to_string(&json!({
-                "type": "LOAD_STATE",
-                "state": snapshot
-            })) {
+            if let Ok(payload) = wire_payload {
                 let shared_text: Arc<str> = Arc::from(payload);
                 let _ = state.broadcast_tx.send((None, shared_text));
             }
@@ -527,10 +566,15 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
         }
 
         if msg_type == Some("RESET_STATE") {
-            let (snapshot, log_text, events) = {
+            let (snapshot, log_text, events, wire_payload) = {
                 let mut engine = state.engine.lock().await;
-                engine.reset_game()
+                let (snap, log_text, events) = engine.reset_game();
+                let wire = snap.to_wire_envelope("RESET_STATE");
+                (snap, log_text, events, wire)
             };
+            state
+                .is_game_active
+                .store(snapshot.is_game_active, Ordering::Relaxed);
             for ev in events {
                 state.callbacks.on_log("GAME", &ev);
             }
@@ -545,10 +589,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
             state
                 .callbacks
                 .on_log("INFO", "Game ended and scoreboard reset.");
-            if let Ok(payload) = serde_json::to_string(&json!({
-                "type": "RESET_STATE",
-                "state": snapshot
-            })) {
+            if let Ok(payload) = wire_payload {
                 let shared_text: Arc<str> = Arc::from(payload);
                 let _ = state.broadcast_tx.send((None, shared_text));
             }
@@ -571,21 +612,23 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
                     state.callbacks.on_log("GAME", &ev);
                 }
                 if let Some(snap) = snapshot {
-                    state
-                        .enqueue_persist_if_due(snap, true, Duration::from_secs(2))
-                        .await;
+                    state.enqueue_persist(snap);
                 }
             }
             continue;
         }
 
-        // Partial state patch
+        // Partial state patch — check 2s persist throttle BEFORE cloning full GameState
         let now_ms = state.now_ms();
+        let save_due = state.is_save_due(2_000);
         let (result, persist_snap, any_running) = {
             let mut engine = state.engine.lock().await;
             let res = engine.apply_patch(&data, now_ms, false);
             let any = engine.is_any_clock_running();
-            let snap = if res.changed && engine.state.is_game_active {
+            let snap = if res.changed
+                && engine.state.is_game_active
+                && (res.force_save || save_due)
+            {
                 Some(engine.state.clone())
             } else {
                 None
@@ -606,9 +649,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
         }
 
         if let Some(snap) = persist_snap {
-            state
-                .enqueue_persist_if_due(snap, result.force_save, Duration::from_secs(2))
-                .await;
+            state.enqueue_persist(snap);
         }
 
         if let Some(patch_val) = result.broadcast_patch {

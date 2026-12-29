@@ -6,12 +6,11 @@
 
 ---
 
-## 🆕 What's New in v0.4.0
+## 🆕 What's New in v0.4.1
 
-- **Studio Obsidian UI/UX/GUI Rework**: Rebuilt the Control Panel, Desktop Launcher, Settings Modal, and Stats Panel on a unified semantic token layer (`src/styles/tokens.css`) conforming to modern web accessibility, dialog scroll-containment, and contrast standards — while keeping the **4K OBS Overlay** and **TV Scoreboard** broadcast visuals untouched.
-- **Light / Dark / AMOLED Modes + Hardware Console Look**: Switch between **Dark** *(default)*, **Light**, and true-black **AMOLED** themes or toggle the tactile **Hardware Console** style (recessed digital readouts & physical keycap feel) via pure CSS tokens in **Settings → Appearance** or the Launcher header.
-- **Zero-Waste Cards & Unified Studio Bar**: Merged the stacked top bars into one Studio Bar, split right-column clocks to eliminate vertical dead space so the full desktop desk fits without scrolling, added live team-color headers & side-by-side Timeouts/Fouls tiles, and polished the opaque mobile (`<= 640px`) sticky preview dock.
-- **Integrated Thin Scrollbars & Official FIBA Stats Court**: Styled subtle page-integrated scrollbars across operator views and replaced the Stats Panel placeholder court with a mathematically exact **FIBA 28m × 15m** hardwood SVG court (`6.75m` 3PT arc, `0.90m` corners, `5.80m × 4.90m` painted keys, `1.25m` no-charge semi-circle, and accurate 2PT/3PT shot detection).
+- **70–90% Lower Live-Game React & OBS CPU**: Added display-aware tick filtering across the **4K OBS Overlay**, **TV Scoreboard**, **Stats Panel**, and **Desktop Launcher**, memoized `ControlPanel` team cards & closed dialogs, replaced DOM-reflow team name fitting with cached Canvas 2D measurement, and throttled Color Picker drag broadcasts (40 ms).
+- **Leaner Rust Server & Tray Background CPU**: Paused Tauri IPC events while the Desktop Launcher is minimized to the system tray (resyncing on restore), switched save throttling and `/api/health` to lock-free atomics with pre-clone patch gating, omitted unread `logEntries` from WebSocket/IPC payloads, added SHA-256 `ETag` / `304 Not Modified` caching, and converted default logos to WebP (`-61.6%`) while restoring crisp 512 px custom logo uploads.
+- **Uniform Settings Dialog & Unclipped Top-Layer Color Picker**: Fixed the Settings modal to a uniform desktop/tablet frame across all 4 tabs and full-screen on mobile (`<= 640px`), and promoted the Color Picker to the browser's Top Layer (`popover="auto"`) so it never clips inside Settings (edge-flipping on desktop, centered popup with dimmed backdrop on mobile).
 
 ---
 

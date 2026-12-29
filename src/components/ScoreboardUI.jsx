@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import '../Overlay.css';
 import { formatGameClock, formatShotClock, getPeriodDisplayState } from '../utils/clock';
-import leftTeamLogoAsset from '../assets/left-team-logo.png';
-import rightTeamLogoAsset from '../assets/right-team-logo.png';
-import mainLogoAsset from '../assets/logo.png';
+import { areScoreboardDisplayEqual } from '../utils/displayCompare';
+import leftTeamLogoAsset from '../assets/left-team-logo.webp';
+import rightTeamLogoAsset from '../assets/right-team-logo.webp';
+import mainLogoAsset from '../assets/logo.webp';
 
 const AnimatedScore = React.memo(function AnimatedScore({ score, className, color }) {
   const [animState, setAnimState] = useState({
@@ -57,42 +58,63 @@ const AnimatedScore = React.memo(function AnimatedScore({ score, className, colo
   );
 });
 
+let _measureCtx = null;
+let _fontsLoaded = false;
+const _stretchCache = new Map();
+
+function measureTeamNameStretch(name) {
+  if (!name) return 100;
+  if (_fontsLoaded && _stretchCache.has(name)) {
+    return _stretchCache.get(name);
+  }
+  if (typeof document === 'undefined') return 100;
+
+  if (!_measureCtx) {
+    const canvas = document.createElement('canvas');
+    _measureCtx = canvas.getContext('2d');
+  }
+
+  let measured = 0;
+  if (_measureCtx) {
+    _measureCtx.font = "842 70px 'Google Sans Flex Variable', system-ui, sans-serif";
+    measured = _measureCtx.measureText(name).width;
+  }
+
+  const maxWidth = 120; // 152px container minus padding
+  const nextStretch =
+    measured > maxWidth ? Math.max(25, Math.round((maxWidth / measured) * 100)) : 100;
+
+  if (_fontsLoaded) {
+    if (_stretchCache.size > 200) _stretchCache.clear();
+    _stretchCache.set(name, nextStretch);
+  }
+  return nextStretch;
+}
+
 const FittedTeamName = React.memo(function FittedTeamName({ name = '', className, color }) {
-  const [stretch, setStretch] = useState(100);
+  const [stretch, setStretch] = useState(() => measureTeamNameStretch(name));
 
   useEffect(() => {
     let cancelled = false;
 
-    const measure = () => {
+    const update = () => {
       if (cancelled) return;
-      const span = document.createElement('span');
-      span.style.cssText = `
-        position: absolute; visibility: hidden; white-space: nowrap; pointer-events: none;
-        font-family: 'Google Sans Flex Variable', system-ui, sans-serif;
-        font-size: 70px; font-weight: 842; font-stretch: 100%;
-      `;
-      span.textContent = name;
-      document.body.appendChild(span);
-      const measured = span.offsetWidth;
-      document.body.removeChild(span);
-
-      const maxWidth = 120; // 152px container minus padding
-      const nextStretch =
-        measured > maxWidth ? Math.max(25, Math.round((maxWidth / measured) * 100)) : 100;
-      setStretch(nextStretch);
+      const next = measureTeamNameStretch(name);
+      setStretch((prev) => (prev === next ? prev : next));
     };
 
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(measure);
-      return () => {
-        cancelled = true;
-      };
+    update();
+
+    if (!_fontsLoaded && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        _fontsLoaded = true;
+        _stretchCache.clear();
+        update();
+      });
     }
 
-    const raf = requestAnimationFrame(measure);
     return () => {
       cancelled = true;
-      cancelAnimationFrame(raf);
     };
   }, [name]);
 
@@ -513,6 +535,6 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
       </div>
     </div>
   );
-});
+}, areScoreboardDisplayEqual);
 
 export default ScoreboardUI;

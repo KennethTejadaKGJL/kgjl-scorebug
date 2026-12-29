@@ -17,7 +17,7 @@ import ModernColorPicker from './components/ColorPicker';
 import ScoreboardPreview from './components/ScoreboardPreview';
 import SettingsModal from './components/SettingsModal';
 import ConfirmDialog from './components/ConfirmDialog';
-import mainLogoAsset from './assets/logo.png';
+import mainLogoAsset from './assets/logo.webp';
 
 const CONNECTION_LABELS = {
   connected: 'Live',
@@ -30,6 +30,198 @@ const isEditableElement = (el) => {
   const tag = el.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 };
+
+const TeamControlCard = React.memo(function TeamControlCard({
+  teamKey,
+  sideClass,
+  sideBadge,
+  sideLabel,
+  fallbackAccent,
+  team,
+  inBonus,
+  editMode,
+  isFinalLocked,
+  showColorOptions,
+  onFieldChange,
+  onScoreDelta,
+  onScoreDirect,
+  onTimeoutsDirect,
+  onUseTimeout,
+  onFoulsDelta,
+  onFoulsDirect,
+}) {
+  return (
+    <article
+      className={`cp-card cp-team-card ${sideClass}`}
+      style={{ '--team-accent': team.colorMain || fallbackAccent }}
+    >
+      <header className="cp-team-header-row">
+        <div className="cp-team-id-group">
+          <span className="cp-side-badge">{sideBadge}</span>
+          <input
+            type="text"
+            name={`${teamKey}.name`}
+            aria-label={`${sideLabel} Team Name`}
+            value={team.name}
+            onChange={onFieldChange}
+            disabled={!editMode || isFinalLocked}
+            className="cp-team-input"
+            maxLength={10}
+          />
+        </div>
+        {inBonus && <span className="cp-bonus-pill">★ BONUS</span>}
+      </header>
+
+      <div className="cp-team-body">
+        <div className="cp-score-hero">
+          <input
+            type="number"
+            inputMode="numeric"
+            aria-label={`${sideLabel} Team Score`}
+            className="cp-score-input"
+            min="0"
+            value={team.score}
+            disabled={!editMode || isFinalLocked}
+            onChange={(e) => onScoreDirect(teamKey, e.target.value)}
+          />
+          <div className="cp-score-btns">
+            <button
+              type="button"
+              className="cp-btn cp-btn-sub"
+              disabled={isFinalLocked}
+              onClick={() => onScoreDelta(teamKey, -1)}
+            >
+              −1
+            </button>
+            <button
+              type="button"
+              className="cp-btn"
+              disabled={isFinalLocked}
+              onClick={() => onScoreDelta(teamKey, 1)}
+            >
+              +1
+            </button>
+            <button
+              type="button"
+              className="cp-btn"
+              disabled={isFinalLocked}
+              onClick={() => onScoreDelta(teamKey, 2)}
+            >
+              +2
+            </button>
+            <button
+              type="button"
+              className="cp-btn cp-btn-accent"
+              disabled={isFinalLocked}
+              onClick={() => onScoreDelta(teamKey, 3)}
+            >
+              +3
+            </button>
+          </div>
+        </div>
+
+        {/* Compact Side-by-Side Timeouts & Fouls Telemetry Tiles */}
+        <div className="cp-telemetry-pair">
+          <div className="cp-tile">
+            <div className="cp-tile-top">
+              <span className="cp-tile-label">
+                <span className="cp-lbl-full">Timeouts</span>
+                <span className="cp-lbl-short" aria-hidden="true">TO</span>
+              </span>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label={`${sideLabel} Timeouts`}
+                min="0"
+                max="9"
+                disabled={!editMode || isFinalLocked}
+                className="cp-mini-num"
+                value={team.timeouts ?? 2}
+                onChange={(e) => onTimeoutsDirect(teamKey, e.target.value)}
+              />
+            </div>
+            <div className="cp-tile-actions">
+              <button
+                type="button"
+                className="cp-btn cp-btn-xs cp-use-to-btn"
+                disabled={isFinalLocked || (team.timeouts ?? 0) <= 0}
+                onClick={() => onUseTimeout(teamKey)}
+              >
+                USE TO
+              </button>
+            </div>
+          </div>
+
+          <div className="cp-tile">
+            <div className="cp-tile-top">
+              <span className="cp-tile-label">Fouls</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label={`${sideLabel} Fouls`}
+                min="0"
+                max="99"
+                disabled={!editMode || isFinalLocked}
+                className="cp-mini-num"
+                value={team.fouls ?? 0}
+                onChange={(e) => onFoulsDirect(teamKey, e.target.value)}
+              />
+            </div>
+            <div className="cp-tile-actions">
+              <button
+                type="button"
+                className="cp-btn cp-btn-xs cp-btn-sub"
+                disabled={isFinalLocked || (team.fouls ?? 0) <= 0}
+                onClick={() => onFoulsDelta(teamKey, -1)}
+                aria-label={`Decrease ${sideLabel} Fouls`}
+              >
+                −1
+              </button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-xs"
+                disabled={isFinalLocked}
+                onClick={() => onFoulsDelta(teamKey, 1)}
+                aria-label={`Increase ${sideLabel} Fouls`}
+              >
+                +1
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {showColorOptions && (
+          <div className="cp-colors-grid">
+            <ModernColorPicker
+              label="Primary (Main)"
+              color={team.colorMain}
+              onChange={onFieldChange}
+              name={`${teamKey}.colorMain`}
+            />
+            <ModernColorPicker
+              label="Secondary (BG)"
+              color={team.colorSecondary}
+              onChange={onFieldChange}
+              name={`${teamKey}.colorSecondary`}
+            />
+            <ModernColorPicker
+              label="Tertiary (Logo BG)"
+              color={team.colorTertiary}
+              onChange={onFieldChange}
+              name={`${teamKey}.colorTertiary`}
+            />
+            <ModernColorPicker
+              label="Quaternary (Score)"
+              color={team.colorQuaternary}
+              onChange={onFieldChange}
+              name={`${teamKey}.colorQuaternary`}
+            />
+          </div>
+        )}
+      </div>
+    </article>
+  );
+});
 
 export default function ControlPanel({
   localIp = window.location.hostname,
@@ -65,23 +257,30 @@ export default function ControlPanel({
     () => localStorage.getItem('shortcutsEnabled') !== 'false',
   );
 
-  const toggleColorOptions = (e) => {
+  const handleCloseSettings = useCallback(() => setShowSettings(false), []);
+  const handleCloseEndConfirm = useCallback(() => setShowEndConfirm(false), []);
+  const handleConfirmEndGame = useCallback(() => {
+    setShowEndConfirm(false);
+    resetGame();
+  }, [resetGame]);
+
+  const toggleColorOptions = useCallback((e) => {
     const val = e.target.checked;
     setShowColorOptions(val);
     localStorage.setItem('showColorOptions', String(val));
-  };
+  }, []);
 
-  const toggleUnlockPeriodControls = (e) => {
+  const toggleUnlockPeriodControls = useCallback((e) => {
     const val = e.target.checked;
     setUnlockPeriodControls(val);
     localStorage.setItem('unlockPeriodControls', String(val));
-  };
+  }, []);
 
-  const toggleShortcutsEnabled = (e) => {
+  const toggleShortcutsEnabled = useCallback((e) => {
     const val = e.target.checked;
     setShortcutsEnabled(val);
     localStorage.setItem('shortcutsEnabled', String(val));
-  };
+  }, []);
 
   const cpRef = useRef(null);
   const headerRef = useRef(null);
@@ -111,67 +310,88 @@ export default function ControlPanel({
     return () => observer.disconnect();
   }, []);
 
-  const updateScore = (team, delta) => {
-    const currentScore = gameStateRef.current[team]?.score ?? 0;
-    sendPatch({ [team]: { score: Math.max(0, currentScore + delta) } });
-  };
+  const updateScore = useCallback(
+    (team, delta) => {
+      const currentScore = gameStateRef.current[team]?.score ?? 0;
+      sendPatch({ [team]: { score: Math.max(0, currentScore + delta) } });
+    },
+    [gameStateRef, sendPatch],
+  );
 
-  const updateScoreDirectly = (team, val) => {
-    const score = val === '' ? 0 : parseInt(val, 10);
-    if (Number.isNaN(score)) return;
-    sendPatch({ [team]: { score: Math.max(0, score) } });
-  };
+  const updateScoreDirectly = useCallback(
+    (team, val) => {
+      const score = val === '' ? 0 : parseInt(val, 10);
+      if (Number.isNaN(score)) return;
+      sendPatch({ [team]: { score: Math.max(0, score) } });
+    },
+    [sendPatch],
+  );
 
-  const updateFouls = (team, delta) => {
-    const currentFouls = gameStateRef.current[team]?.fouls ?? 0;
-    sendPatch({ [team]: { fouls: Math.max(0, currentFouls + delta) } });
-  };
+  const updateFouls = useCallback(
+    (team, delta) => {
+      const currentFouls = gameStateRef.current[team]?.fouls ?? 0;
+      sendPatch({ [team]: { fouls: Math.max(0, currentFouls + delta) } });
+    },
+    [gameStateRef, sendPatch],
+  );
 
-  const updateFoulsDirectly = (team, val) => {
-    const fouls = val === '' ? 0 : parseInt(val, 10);
-    if (Number.isNaN(fouls)) return;
-    sendPatch({ [team]: { fouls: Math.max(0, Math.min(99, fouls)) } });
-  };
+  const updateFoulsDirectly = useCallback(
+    (team, val) => {
+      const fouls = val === '' ? 0 : parseInt(val, 10);
+      if (Number.isNaN(fouls)) return;
+      sendPatch({ [team]: { fouls: Math.max(0, Math.min(99, fouls)) } });
+    },
+    [sendPatch],
+  );
 
-  const updateTimeoutsDirectly = (team, val) => {
-    const timeouts = val === '' ? 0 : parseInt(val, 10);
-    if (Number.isNaN(timeouts)) return;
-    sendPatch({ [team]: { timeouts: Math.max(0, Math.min(9, timeouts)) } });
-  };
+  const updateTimeoutsDirectly = useCallback(
+    (team, val) => {
+      const timeouts = val === '' ? 0 : parseInt(val, 10);
+      if (Number.isNaN(timeouts)) return;
+      sendPatch({ [team]: { timeouts: Math.max(0, Math.min(9, timeouts)) } });
+    },
+    [sendPatch],
+  );
 
-  const togglePossession = (team) => {
-    const isLeft = team === 'leftTeam';
-    sendPatch({
-      leftTeam: { possession: isLeft },
-      rightTeam: { possession: !isLeft },
-    });
-  };
+  const togglePossession = useCallback(
+    (team) => {
+      const isLeft = team === 'leftTeam';
+      sendPatch({
+        leftTeam: { possession: isLeft },
+        rightTeam: { possession: !isLeft },
+      });
+    },
+    [sendPatch],
+  );
 
-  const swapTeams = () => {
+  const swapTeams = useCallback(() => {
     const cur = gameStateRef.current;
     sendPatch({
       leftTeam: { ...cur.rightTeam },
       rightTeam: { ...cur.leftTeam },
     });
-  };
+  }, [gameStateRef, sendPatch]);
 
-  const handleUseTimeout = (teamKey) => {
-    const cur = gameStateRef.current;
-    const remaining = cur[teamKey]?.timeouts ?? 0;
-    if (remaining <= 0) return;
+  const handleUseTimeout = useCallback(
+    (teamKey) => {
+      const cur = gameStateRef.current;
+      const remaining = cur[teamKey]?.timeouts ?? 0;
+      if (remaining <= 0) return;
 
-    const durationMs = cur.teamTimeoutDurationMs ?? 60000;
-    const teamName = cur[teamKey]?.name || (teamKey === 'leftTeam' ? 'AWAY' : 'HOME');
-    sendPatch({
-      [teamKey]: { timeouts: Math.max(0, remaining - 1) },
-      clockRunning: false,
-      shotClockRunning: false,
-      timeoutClockMs: durationMs,
-      timeoutClock: formatTimeoutClock(durationMs),
-      timeoutClockRunning: true,
-    });
-    sendLogEvent(`Timeout Called: ${teamName} (${Math.max(0, remaining - 1)} left)`);
-  };
+      const durationMs = cur.teamTimeoutDurationMs ?? 60000;
+      const teamName = cur[teamKey]?.name || (teamKey === 'leftTeam' ? 'AWAY' : 'HOME');
+      sendPatch({
+        [teamKey]: { timeouts: Math.max(0, remaining - 1) },
+        clockRunning: false,
+        shotClockRunning: false,
+        timeoutClockMs: durationMs,
+        timeoutClock: formatTimeoutClock(durationMs),
+        timeoutClockRunning: true,
+      });
+      sendLogEvent(`Timeout Called: ${teamName} (${Math.max(0, remaining - 1)} left)`);
+    },
+    [gameStateRef, sendPatch, sendLogEvent],
+  );
 
   const handleOfficialTimeout = () => {
     const cur = gameStateRef.current;
@@ -390,48 +610,60 @@ export default function ControlPanel({
     }
   };
 
-  const handleShotClockTenthsModeChange = (mode) => {
-    const cur = gameStateRef.current;
-    sendPatch({
-      shotClockTenthsMode: mode,
-      shotClock: formatShotClock(cur.shotClockMs, mode),
-    });
-  };
+  const handleShotClockTenthsModeChange = useCallback(
+    (mode) => {
+      const cur = gameStateRef.current;
+      sendPatch({
+        shotClockTenthsMode: mode,
+        shotClock: formatShotClock(cur.shotClockMs, mode),
+      });
+    },
+    [gameStateRef, sendPatch],
+  );
 
-  const handleLogoUpload = async (target, e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const handleLogoUpload = useCallback(
+    async (target, e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
 
-    try {
-      const dataUrl = await compressLogoFile(file, 256);
-      if (target === 'leftTeam' || target === 'rightTeam') {
-        sendPatch({ [target]: { logo: dataUrl } });
-      } else if (target === 'mainLogo') {
-        sendPatch({ mainLogo: dataUrl });
+      try {
+        const dataUrl = await compressLogoFile(file);
+        if (target === 'leftTeam' || target === 'rightTeam') {
+          sendPatch({ [target]: { logo: dataUrl } });
+        } else if (target === 'mainLogo') {
+          sendPatch({ mainLogo: dataUrl });
+        }
+      } catch (err) {
+        console.error('Failed to process logo upload:', err);
       }
-    } catch (err) {
-      console.error('Failed to process logo upload:', err);
-    }
-  };
+    },
+    [sendPatch],
+  );
 
-  const handleLogoReset = (target) => {
-    if (target === 'leftTeam' || target === 'rightTeam') {
-      sendPatch({ [target]: { logo: null } });
-    } else if (target === 'mainLogo') {
-      sendPatch({ mainLogo: null });
-    }
-  };
+  const handleLogoReset = useCallback(
+    (target) => {
+      if (target === 'leftTeam' || target === 'rightTeam') {
+        sendPatch({ [target]: { logo: null } });
+      } else if (target === 'mainLogo') {
+        sendPatch({ mainLogo: null });
+      }
+    },
+    [sendPatch],
+  );
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    if (name.includes('.')) {
-      const [team, field] = name.split('.');
-      sendPatch({ [team]: { [field]: value } });
-    } else {
-      sendPatch({ [name]: value });
-    }
-  };
+  const handleChange = useCallback(
+    (e) => {
+      const { name, value } = e.target;
+      if (name.includes('.')) {
+        const [team, field] = name.split('.');
+        sendPatch({ [team]: { [field]: value } });
+      } else {
+        sendPatch({ [name]: value });
+      }
+    },
+    [sendPatch],
+  );
 
   // Operator keyboard shortcuts (disabled while typing in fields or when a modal is open)
   useEffect(() => {
@@ -632,175 +864,25 @@ export default function ControlPanel({
         {/* Teams Row (Away | Possession/Swap | Home) */}
         <section className={`cp-teams cp-area-teams ${lockedCardClass}`} aria-label="Team Scores">
           {/* Left Team (Away) */}
-          <article
-            className="cp-card cp-team-card cp-team-away"
-            style={{ '--team-accent': gameState.leftTeam.colorMain || '#2563eb' }}
-          >
-            <header className="cp-team-header-row">
-              <div className="cp-team-id-group">
-                <span className="cp-side-badge">AWAY</span>
-                <input
-                  type="text"
-                  name="leftTeam.name"
-                  aria-label="Away Team Name"
-                  value={gameState.leftTeam.name}
-                  onChange={handleChange}
-                  disabled={!editMode || isFinalLocked}
-                  className="cp-team-input"
-                  maxLength={10}
-                />
-              </div>
-              {leftInBonus && <span className="cp-bonus-pill">★ BONUS</span>}
-            </header>
-
-            <div className="cp-team-body">
-              <div className="cp-score-hero">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  aria-label="Away Team Score"
-                  className="cp-score-input"
-                  min="0"
-                  value={gameState.leftTeam.score}
-                  disabled={!editMode || isFinalLocked}
-                  onChange={(e) => updateScoreDirectly('leftTeam', e.target.value)}
-                />
-                <div className="cp-score-btns">
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-sub"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('leftTeam', -1)}
-                  >
-                    −1
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('leftTeam', 1)}
-                  >
-                    +1
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('leftTeam', 2)}
-                  >
-                    +2
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-accent"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('leftTeam', 3)}
-                  >
-                    +3
-                  </button>
-                </div>
-              </div>
-
-              {/* Compact Side-by-Side Timeouts & Fouls Telemetry Tiles */}
-              <div className="cp-telemetry-pair">
-                <div className="cp-tile">
-                  <div className="cp-tile-top">
-                    <span className="cp-tile-label">
-                      <span className="cp-lbl-full">Timeouts</span>
-                      <span className="cp-lbl-short" aria-hidden="true">TO</span>
-                    </span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      aria-label="Away Timeouts"
-                      min="0"
-                      max="9"
-                      disabled={!editMode || isFinalLocked}
-                      className="cp-mini-num"
-                      value={gameState.leftTeam.timeouts ?? 2}
-                      onChange={(e) => updateTimeoutsDirectly('leftTeam', e.target.value)}
-                    />
-                  </div>
-                  <div className="cp-tile-actions">
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-xs cp-use-to-btn"
-                      disabled={isFinalLocked || (gameState.leftTeam.timeouts ?? 0) <= 0}
-                      onClick={() => handleUseTimeout('leftTeam')}
-                    >
-                      USE TO
-                    </button>
-                  </div>
-                </div>
-
-                <div className="cp-tile">
-                  <div className="cp-tile-top">
-                    <span className="cp-tile-label">Fouls</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      aria-label="Away Fouls"
-                      min="0"
-                      max="99"
-                      disabled={!editMode || isFinalLocked}
-                      className="cp-mini-num"
-                      value={gameState.leftTeam.fouls ?? 0}
-                      onChange={(e) => updateFoulsDirectly('leftTeam', e.target.value)}
-                    />
-                  </div>
-                  <div className="cp-tile-actions">
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-xs cp-btn-sub"
-                      disabled={isFinalLocked || (gameState.leftTeam.fouls ?? 0) <= 0}
-                      onClick={() => updateFouls('leftTeam', -1)}
-                      aria-label="Decrease Away Fouls"
-                    >
-                      −1
-                    </button>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-xs"
-                      disabled={isFinalLocked}
-                      onClick={() => updateFouls('leftTeam', 1)}
-                      aria-label="Increase Away Fouls"
-                    >
-                      +1
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {showColorOptions && (
-                <div className="cp-colors-grid">
-                  <ModernColorPicker
-                    label="Primary (Main)"
-                    color={gameState.leftTeam.colorMain}
-                    onChange={handleChange}
-                    name="leftTeam.colorMain"
-                  />
-                  <ModernColorPicker
-                    label="Secondary (BG)"
-                    color={gameState.leftTeam.colorSecondary}
-                    onChange={handleChange}
-                    name="leftTeam.colorSecondary"
-                  />
-                  <ModernColorPicker
-                    label="Tertiary (Logo BG)"
-                    color={gameState.leftTeam.colorTertiary}
-                    onChange={handleChange}
-                    name="leftTeam.colorTertiary"
-                  />
-                  <ModernColorPicker
-                    label="Quaternary (Score)"
-                    color={gameState.leftTeam.colorQuaternary}
-                    onChange={handleChange}
-                    name="leftTeam.colorQuaternary"
-                  />
-                </div>
-              )}
-            </div>
-          </article>
+          <TeamControlCard
+            teamKey="leftTeam"
+            sideClass="cp-team-away"
+            sideBadge="AWAY"
+            sideLabel="Away"
+            fallbackAccent="#2563eb"
+            team={gameState.leftTeam}
+            inBonus={leftInBonus}
+            editMode={editMode}
+            isFinalLocked={isFinalLocked}
+            showColorOptions={showColorOptions}
+            onFieldChange={handleChange}
+            onScoreDelta={updateScore}
+            onScoreDirect={updateScoreDirectly}
+            onTimeoutsDirect={updateTimeoutsDirectly}
+            onUseTimeout={handleUseTimeout}
+            onFoulsDelta={updateFouls}
+            onFoulsDirect={updateFoulsDirectly}
+          />
 
           {/* Center Possession + Swap Rail */}
           <div className="cp-possession-center">
@@ -842,175 +924,25 @@ export default function ControlPanel({
           </div>
 
           {/* Right Team (Home) */}
-          <article
-            className="cp-card cp-team-card cp-team-home"
-            style={{ '--team-accent': gameState.rightTeam.colorMain || '#dc2626' }}
-          >
-            <header className="cp-team-header-row">
-              <div className="cp-team-id-group">
-                <span className="cp-side-badge">HOME</span>
-                <input
-                  type="text"
-                  name="rightTeam.name"
-                  aria-label="Home Team Name"
-                  value={gameState.rightTeam.name}
-                  onChange={handleChange}
-                  disabled={!editMode || isFinalLocked}
-                  className="cp-team-input"
-                  maxLength={10}
-                />
-              </div>
-              {rightInBonus && <span className="cp-bonus-pill">★ BONUS</span>}
-            </header>
-
-            <div className="cp-team-body">
-              <div className="cp-score-hero">
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  aria-label="Home Team Score"
-                  className="cp-score-input"
-                  min="0"
-                  value={gameState.rightTeam.score}
-                  disabled={!editMode || isFinalLocked}
-                  onChange={(e) => updateScoreDirectly('rightTeam', e.target.value)}
-                />
-                <div className="cp-score-btns">
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-sub"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('rightTeam', -1)}
-                  >
-                    −1
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('rightTeam', 1)}
-                  >
-                    +1
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('rightTeam', 2)}
-                  >
-                    +2
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-accent"
-                    disabled={isFinalLocked}
-                    onClick={() => updateScore('rightTeam', 3)}
-                  >
-                    +3
-                  </button>
-                </div>
-              </div>
-
-              {/* Compact Side-by-Side Timeouts & Fouls Telemetry Tiles */}
-              <div className="cp-telemetry-pair">
-                <div className="cp-tile">
-                  <div className="cp-tile-top">
-                    <span className="cp-tile-label">
-                      <span className="cp-lbl-full">Timeouts</span>
-                      <span className="cp-lbl-short" aria-hidden="true">TO</span>
-                    </span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      aria-label="Home Timeouts"
-                      min="0"
-                      max="9"
-                      disabled={!editMode || isFinalLocked}
-                      className="cp-mini-num"
-                      value={gameState.rightTeam.timeouts ?? 2}
-                      onChange={(e) => updateTimeoutsDirectly('rightTeam', e.target.value)}
-                    />
-                  </div>
-                  <div className="cp-tile-actions">
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-xs cp-use-to-btn"
-                      disabled={isFinalLocked || (gameState.rightTeam.timeouts ?? 0) <= 0}
-                      onClick={() => handleUseTimeout('rightTeam')}
-                    >
-                      USE TO
-                    </button>
-                  </div>
-                </div>
-
-                <div className="cp-tile">
-                  <div className="cp-tile-top">
-                    <span className="cp-tile-label">Fouls</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      aria-label="Home Fouls"
-                      min="0"
-                      max="99"
-                      disabled={!editMode || isFinalLocked}
-                      className="cp-mini-num"
-                      value={gameState.rightTeam.fouls ?? 0}
-                      onChange={(e) => updateFoulsDirectly('rightTeam', e.target.value)}
-                    />
-                  </div>
-                  <div className="cp-tile-actions">
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-xs cp-btn-sub"
-                      disabled={isFinalLocked || (gameState.rightTeam.fouls ?? 0) <= 0}
-                      onClick={() => updateFouls('rightTeam', -1)}
-                      aria-label="Decrease Home Fouls"
-                    >
-                      −1
-                    </button>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-xs"
-                      disabled={isFinalLocked}
-                      onClick={() => updateFouls('rightTeam', 1)}
-                      aria-label="Increase Home Fouls"
-                    >
-                      +1
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {showColorOptions && (
-                <div className="cp-colors-grid">
-                  <ModernColorPicker
-                    label="Primary (Main)"
-                    color={gameState.rightTeam.colorMain}
-                    onChange={handleChange}
-                    name="rightTeam.colorMain"
-                  />
-                  <ModernColorPicker
-                    label="Secondary (BG)"
-                    color={gameState.rightTeam.colorSecondary}
-                    onChange={handleChange}
-                    name="rightTeam.colorSecondary"
-                  />
-                  <ModernColorPicker
-                    label="Tertiary (Logo BG)"
-                    color={gameState.rightTeam.colorTertiary}
-                    onChange={handleChange}
-                    name="rightTeam.colorTertiary"
-                  />
-                  <ModernColorPicker
-                    label="Quaternary (Score)"
-                    color={gameState.rightTeam.colorQuaternary}
-                    onChange={handleChange}
-                    name="rightTeam.colorQuaternary"
-                  />
-                </div>
-              )}
-            </div>
-          </article>
+          <TeamControlCard
+            teamKey="rightTeam"
+            sideClass="cp-team-home"
+            sideBadge="HOME"
+            sideLabel="Home"
+            fallbackAccent="#dc2626"
+            team={gameState.rightTeam}
+            inBonus={rightInBonus}
+            editMode={editMode}
+            isFinalLocked={isFinalLocked}
+            showColorOptions={showColorOptions}
+            onFieldChange={handleChange}
+            onScoreDelta={updateScore}
+            onScoreDirect={updateScoreDirectly}
+            onTimeoutsDirect={updateTimeoutsDirectly}
+            onUseTimeout={handleUseTimeout}
+            onFoulsDelta={updateFouls}
+            onFoulsDirect={updateFoulsDirectly}
+          />
         </section>
 
         {/* Right Column on Desktop / Immediate Stack on Mobile: Game Clock + Shot Clock + Timeout */}
@@ -1430,7 +1362,7 @@ export default function ControlPanel({
       {/* Native <dialog> Modals */}
       <SettingsModal
         open={showSettings}
-        onClose={() => setShowSettings(false)}
+        onClose={handleCloseSettings}
         gameState={gameState}
         onFieldChange={handleChange}
         onPatch={sendPatch}
@@ -1452,11 +1384,8 @@ export default function ControlPanel({
         message="This will save the game log to the Logs/ folder, clear the active game state, and reset scores and clocks back to defaults."
         confirmLabel="End & Reset Game"
         cancelLabel="Cancel"
-        onConfirm={() => {
-          setShowEndConfirm(false);
-          resetGame();
-        }}
-        onCancel={() => setShowEndConfirm(false)}
+        onConfirm={handleConfirmEndGame}
+        onCancel={handleCloseEndConfirm}
       />
     </div>
   );

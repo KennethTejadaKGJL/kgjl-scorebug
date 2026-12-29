@@ -131,6 +131,26 @@ impl Default for GameState {
     }
 }
 
+impl GameState {
+    /// Serializes the game state for WebSocket / IPC clients without `logEntries`
+    /// (which only grows for server-side disk persistence and `Logs/` export).
+    pub fn to_wire_value(&self) -> Result<Value, serde_json::Error> {
+        let mut val = serde_json::to_value(self)?;
+        if let Some(obj) = val.as_object_mut() {
+            obj.remove("logEntries");
+        }
+        Ok(val)
+    }
+
+    pub fn to_wire_envelope(&self, msg_type: &str) -> Result<String, serde_json::Error> {
+        let state_val = self.to_wire_value()?;
+        serde_json::to_string(&serde_json::json!({
+            "type": msg_type,
+            "state": state_val
+        }))
+    }
+}
+
 pub fn format_game_clock(ms: f64) -> String {
     let safe_ms = if ms.is_finite() { ms.max(0.0) } else { 0.0 };
     let ceiled_tenths = (safe_ms / 100.0).ceil() as i64;
@@ -1494,5 +1514,27 @@ mod tests {
 
         engine.apply_patch(&json!({ "timeoutClockRunning": false }), 300.0, true);
         assert!(!engine.is_any_clock_running());
+    }
+
+    #[test]
+    fn test_wire_serialization_omits_log_entries() {
+        let mut engine = GameEngine::new(None);
+        engine.start_game(None, 0.0);
+        engine.apply_patch(&json!({ "leftTeam": { "score": 3 } }), 100.0, false);
+        assert!(!engine.state.log_entries.is_empty());
+
+        let disk_json = serde_json::to_string(&engine.state).expect("disk serialize");
+        assert!(disk_json.contains("\"logEntries\""));
+
+        let wire_val = engine.state.to_wire_value().expect("wire value");
+        assert!(wire_val.get("logEntries").is_none());
+        assert_eq!(wire_val["leftTeam"]["score"], 3);
+
+        let envelope = engine
+            .state
+            .to_wire_envelope("LOAD_STATE")
+            .expect("wire envelope");
+        assert!(envelope.contains("\"type\":\"LOAD_STATE\""));
+        assert!(!envelope.contains("\"logEntries\""));
     }
 }

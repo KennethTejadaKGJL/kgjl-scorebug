@@ -6,11 +6,40 @@ import { useOperatorSurface } from './utils/uiPreferences';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import FibaCourtSvg from './components/FibaCourtSvg';
 
+const areStatsTeamsEqual = (a, b) =>
+  a === b ||
+  (Boolean(a && b) &&
+    a.name === b.name &&
+    a.score === b.score &&
+    a.fouls === b.fouls &&
+    a.timeouts === b.timeouts &&
+    a.colorMain === b.colorMain);
+
+const hasStatsPanelVisualChange = (prev, next) => {
+  if (prev === next) return false;
+  if (!prev || !next) return true;
+  if (
+    prev.period !== next.period ||
+    prev.clockRunning !== next.clockRunning ||
+    prev.timeoutClockRunning !== next.timeoutClockRunning ||
+    prev.isGameActive !== next.isGameActive ||
+    !areStatsTeamsEqual(prev.leftTeam, next.leftTeam) ||
+    !areStatsTeamsEqual(prev.rightTeam, next.rightTeam)
+  ) {
+    return true;
+  }
+  return (
+    formatGameClock(prev.gameTimeMs) !== formatGameClock(next.gameTimeMs) ||
+    formatTimeoutClock(prev.timeoutClockMs) !== formatTimeoutClock(next.timeoutClockMs)
+  );
+};
+
 export default function StatsPanel() {
   useOperatorSurface();
 
   const { gameState, gameStateRef, connectionStatus, sendPatch, sendLogEvent } = useScorebugSync({
     role: 'Stats Panel',
+    shouldCommitState: hasStatsPanelVisualChange,
   });
 
   const [syncToLive, setSyncToLive] = useState(false);

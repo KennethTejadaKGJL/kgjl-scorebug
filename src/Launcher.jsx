@@ -3,12 +3,18 @@ import QRCode from 'qrcode';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ScoreboardUI } from './components/ScoreboardUI';
+import { areScoreboardDisplayEqual } from './utils/displayCompare';
 import { createDefaultGameState, mergeGameState } from './constants/defaultState';
 import { UI_STYLES, UI_THEMES, useOperatorSurface, useUiPreferences } from './utils/uiPreferences';
-import mainLogoAsset from './assets/logo.png';
+import mainLogoAsset from './assets/logo.webp';
 import './Launcher.css';
 
 const isTauriRuntime = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+const hasLauncherPreviewChange = (prev, next) =>
+  prev.isGameActive !== next.isGameActive ||
+  prev.clock !== next.clock ||
+  !areScoreboardDisplayEqual({ gameState: prev }, { gameState: next });
 
 const LOG_FILTERS = [
   { id: 'all', label: 'All' },
@@ -52,11 +58,13 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.4.0',
+    version: '0.4.1',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
   const [gameState, setGameState] = useState(createDefaultGameState);
+  const gameStateRef = useRef(gameState);
+  const committedGameStateRef = useRef(gameState);
   const [logs, setLogs] = useState([]);
   const [logFilter, setLogFilter] = useState('all');
   const [logSearch, setLogSearch] = useState('');
@@ -97,6 +105,22 @@ export default function Launcher() {
     let cancelled = false;
     const unlisteners = [];
 
+    const applyFullState = (raw) => {
+      const next = mergeGameState(createDefaultGameState(), raw);
+      gameStateRef.current = next;
+      committedGameStateRef.current = next;
+      setGameState(next);
+    };
+
+    const applyPatchState = (patch) => {
+      const next = mergeGameState(gameStateRef.current, patch);
+      gameStateRef.current = next;
+      if (hasLauncherPreviewChange(committedGameStateRef.current, next)) {
+        committedGameStateRef.current = next;
+        setGameState(next);
+      }
+    };
+
     if (isTauri) {
       const bootstrap = async () => {
         try {
@@ -109,7 +133,7 @@ export default function Launcher() {
           setStatus(initialStatus);
           setPortInput(String(initialStatus.port));
           if (initialState) {
-            setGameState(mergeGameState(createDefaultGameState(), initialState));
+            applyFullState(initialState);
           }
           if (Array.isArray(initialLogs)) {
             setLogs(initialLogs);
@@ -126,14 +150,19 @@ export default function Launcher() {
               setLogs((prev) => [...prev.slice(-499), e.payload]);
             }
           });
+          const u2Sync = await listen('server-logs-sync', (e) => {
+            if (Array.isArray(e.payload)) {
+              setLogs(e.payload);
+            }
+          });
           const u3 = await listen('game-state', (e) => {
             if (e.payload) {
-              setGameState(mergeGameState(createDefaultGameState(), e.payload));
+              applyFullState(e.payload);
             }
           });
           const u4 = await listen('game-patch', (e) => {
             if (e.payload && typeof e.payload === 'object') {
-              setGameState((prev) => mergeGameState(prev, e.payload));
+              applyPatchState(e.payload);
             }
           });
           const u5 = await listen('client-count', (e) => {
@@ -145,11 +174,12 @@ export default function Launcher() {
           if (cancelled) {
             u1();
             u2();
+            u2Sync();
             u3();
             u4();
             u5();
           } else {
-            unlisteners.push(u1, u2, u3, u4, u5);
+            unlisteners.push(u1, u2, u2Sync, u3, u4, u5);
           }
         } catch (err) {
           console.error('Launcher bootstrap failed:', err);
@@ -201,11 +231,11 @@ export default function Launcher() {
       try {
         const data = JSON.parse(event.data);
         if (data.type === 'LOAD_STATE' && data.state) {
-          setGameState(mergeGameState(createDefaultGameState(), data.state));
+          applyFullState(data.state);
         } else if (data.type === 'RESET_STATE') {
-          setGameState(createDefaultGameState());
+          applyFullState(data.state || {});
         } else if (!data.type) {
-          setGameState((prev) => mergeGameState(prev, data));
+          applyPatchState(data);
         }
       } catch {
         // Ignore malformed message

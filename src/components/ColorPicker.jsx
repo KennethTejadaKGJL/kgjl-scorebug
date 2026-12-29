@@ -1,11 +1,50 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { hexToHsv, hsvToHex } from '../utils/color';
 
-function CustomColorPicker({ color, onChange, onClose }) {
+const COLOR_PATCH_THROTTLE_MS = 40;
+const SUPPORTS_POPOVER =
+  typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
+
+function CustomColorPicker({ label, color, onChange, onClose }) {
   const [hsv, setHsv] = useState(() => hexToHsv(color));
   const [lastPropColor, setLastPropColor] = useState(color);
   const boxRef = useRef(null);
   const draggingRef = useRef(false);
+  const onChangeRef = useRef(onChange);
+  const throttleTimerRef = useRef(null);
+  const pendingHexRef = useRef(null);
+  const lastEmitAtRef = useRef(0);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  const flushPendingColor = () => {
+    if (throttleTimerRef.current) {
+      clearTimeout(throttleTimerRef.current);
+      throttleTimerRef.current = null;
+    }
+    if (pendingHexRef.current !== null) {
+      const hex = pendingHexRef.current;
+      pendingHexRef.current = null;
+      lastEmitAtRef.current = performance.now();
+      onChangeRef.current(hex);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (throttleTimerRef.current) {
+        clearTimeout(throttleTimerRef.current);
+        throttleTimerRef.current = null;
+      }
+      if (pendingHexRef.current !== null) {
+        const hex = pendingHexRef.current;
+        pendingHexRef.current = null;
+        onChangeRef.current(hex);
+      }
+    };
+  }, []);
 
   if (color !== lastPropColor) {
     setLastPropColor(color);
@@ -19,9 +58,36 @@ function CustomColorPicker({ color, onChange, onClose }) {
     }
   }
 
+  const emitColorThrottled = (hex) => {
+    const now = performance.now();
+    const elapsed = now - lastEmitAtRef.current;
+    if (elapsed >= COLOR_PATCH_THROTTLE_MS) {
+      if (throttleTimerRef.current) {
+        clearTimeout(throttleTimerRef.current);
+        throttleTimerRef.current = null;
+      }
+      pendingHexRef.current = null;
+      lastEmitAtRef.current = now;
+      onChangeRef.current(hex);
+    } else {
+      pendingHexRef.current = hex;
+      if (!throttleTimerRef.current) {
+        throttleTimerRef.current = setTimeout(() => {
+          throttleTimerRef.current = null;
+          if (pendingHexRef.current !== null) {
+            const nextHex = pendingHexRef.current;
+            pendingHexRef.current = null;
+            lastEmitAtRef.current = performance.now();
+            onChangeRef.current(nextHex);
+          }
+        }, COLOR_PATCH_THROTTLE_MS - elapsed);
+      }
+    }
+  };
+
   const updateHsv = (newH, newS, newV) => {
     setHsv({ h: newH, s: newS, v: newV });
-    onChange(hsvToHex(newH, newS, newV));
+    emitColorThrottled(hsvToHex(newH, newS, newV));
   };
 
   const applyPointerPosition = (e) => {
@@ -49,6 +115,7 @@ function CustomColorPicker({ color, onChange, onClose }) {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    flushPendingColor();
   };
 
   const handleEyeDropper = async () => {
@@ -58,7 +125,13 @@ function CustomColorPicker({ color, onChange, onClose }) {
       const result = await eyeDropper.open();
       const hex = result.sRGBHex.toUpperCase();
       setHsv(hexToHsv(hex));
-      onChange(hex);
+      pendingHexRef.current = null;
+      if (throttleTimerRef.current) {
+        clearTimeout(throttleTimerRef.current);
+        throttleTimerRef.current = null;
+      }
+      lastEmitAtRef.current = performance.now();
+      onChangeRef.current(hex);
     } catch {
       // User cancelled eye dropper
     }
@@ -67,7 +140,7 @@ function CustomColorPicker({ color, onChange, onClose }) {
   return (
     <div className="cp-custom-picker">
       <div className="cp-custom-picker-header">
-        <span className="cp-custom-picker-title">Pick Color</span>
+        <span className="cp-custom-picker-title">{label || 'Pick Color'}</span>
         <button
           type="button"
           className="cp-custom-picker-close"
@@ -149,12 +222,20 @@ function CustomColorPicker({ color, onChange, onClose }) {
   );
 }
 
-export default function ModernColorPicker({ label, color = '#000000', onChange, name }) {
+const ModernColorPicker = React.memo(function ModernColorPicker({
+  label,
+  color = '#000000',
+  onChange,
+  name,
+}) {
+  const popoverId = useId();
   const [showPicker, setShowPicker] = useState(false);
   const containerRef = useRef(null);
+  const popoverRef = useRef(null);
 
+  // Legacy light-dismiss fallback only when native Popover API is unavailable
   useEffect(() => {
-    if (!showPicker) return undefined;
+    if (SUPPORTS_POPOVER || !showPicker) return undefined;
 
     const handlePointerDownOutside = (event) => {
       if (containerRef.current && !containerRef.current.contains(event.target)) {
@@ -175,13 +256,29 @@ export default function ModernColorPicker({ label, color = '#000000', onChange, 
     };
   }, [showPicker]);
 
+  const handleClose = useCallback(() => {
+    if (SUPPORTS_POPOVER && popoverRef.current?.matches(':popover-open')) {
+      popoverRef.current.hidePopover();
+    } else {
+      setShowPicker(false);
+    }
+  }, []);
+
+  const handleColorChange = useCallback(
+    (newColor) => {
+      onChange({ target: { name, value: newColor } });
+    },
+    [name, onChange],
+  );
+
   return (
     <div className="cp-color-group" ref={containerRef}>
       <button
         type="button"
         className="cp-color-swatch-wrapper"
         aria-expanded={showPicker}
-        onClick={() => setShowPicker((prev) => !prev)}
+        popoverTarget={SUPPORTS_POPOVER ? popoverId : undefined}
+        onClick={SUPPORTS_POPOVER ? undefined : () => setShowPicker((prev) => !prev)}
       >
         <div className="cp-color-swatch" style={{ backgroundColor: color }}>
           <div className="cp-color-swatch-inner" />
@@ -191,17 +288,42 @@ export default function ModernColorPicker({ label, color = '#000000', onChange, 
           <span className="cp-color-hex">{(color || '#000000').toUpperCase()}</span>
         </div>
       </button>
-      {showPicker && (
-        <div className="cp-picker-popover" onClick={(e) => e.stopPropagation()}>
-          <CustomColorPicker
-            color={color}
-            onChange={(newColor) => {
-              onChange({ target: { name, value: newColor } });
-            }}
-            onClose={() => setShowPicker(false)}
-          />
+
+      {SUPPORTS_POPOVER ? (
+        <div
+          ref={popoverRef}
+          id={popoverId}
+          popover="auto"
+          className="cp-picker-popover"
+          onToggle={(e) => setShowPicker(e.newState === 'open')}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {showPicker && (
+            <CustomColorPicker
+              label={label}
+              color={color}
+              onChange={handleColorChange}
+              onClose={handleClose}
+            />
+          )}
         </div>
+      ) : (
+        showPicker && (
+          <div
+            className="cp-picker-popover is-legacy-fallback"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CustomColorPicker
+              label={label}
+              color={color}
+              onChange={handleColorChange}
+              onClose={handleClose}
+            />
+          </div>
+        )
       )}
     </div>
   );
-}
+});
+
+export default ModernColorPicker;

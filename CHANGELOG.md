@@ -8,10 +8,19 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
-- 2026-12-29 `10180df` — release: v0.4.0 — Studio Obsidian UI/UX rework, multi-theme tokens, integrated scrollbars & FIBA court
-- 2026-12-28 `b881037` — release: v0.3.2 — native 4K OBS overlay, Broadcast Desk Control Panel & mobile sticky preview
-- 2026-12-28 `fb37790` — feat: native 4K (3840x2160) OBS overlay viewport (v0.3.2-beta.1)
 <!-- AUTO-COMMIT-LOG-END -->
+
+---
+
+## [v0.4.1] — 2026-12-28
+
+**Theme:** Runtime CPU / Rust Server Optimizations, Uniform & Full-Screen Settings, and Top-Layer Color Picker
+
+- **React 10 Hz Render Reduction**: Added `areScoreboardDisplayEqual` (`src/utils/displayCompare.js`) and `shouldCommitState` filtering in `useScorebugSync` so `Overlay` (4K OBS), `Scoreboard` (TV), `StatsPanel`, and `Launcher` skip invisible sub-second clock renders; extracted memoized `TeamControlCard`, stabilized `ControlPanel` callbacks, and added closed-state bailouts to `SettingsModal` & `ConfirmDialog`.
+- **Zero-Reflow Text Fitting & Throttled Color Dragging**: Replaced `FittedTeamName` DOM `<span>` reflows with a cached Canvas 2D `measureText` helper and added a 40 ms trailing throttle (with immediate release flush) to `ColorPicker`.
+- **Rust Backend, Tray IPC & Asset Optimizations**: Gated Tauri IPC emits while minimized to the system tray (resyncing status, wire state, and `server-logs-sync` on restore); replaced `Mutex<Instant>` with lock-free `AtomicU64` save throttling and `AtomicBool` health checks; checked the 2 s save throttle before cloning `GameState`; omitted unread `logEntries` from WS/IPC wire envelopes; added SHA-256 `ETag` / `304 Not Modified` static caching; trimmed `chrono` default features; converted bundled default logos to WebP (`155.8 KB → 59.8 KB`, `-61.6%`) and restored 512 px custom logo upload compression.
+- **Uniform Settings Frame & Mobile Full-Screen Settings**: Locked `dialog.cp-settings-dialog` to a uniform desktop/tablet size (`min(720px, 94vw) × min(740px, 88dvh)` + `scrollbar-gutter: stable`) with zero tab-switch jumping, and made Settings full-screen (`100dvw × 100dvh`) with safe-area padding on mobile (`<= 640px`).
+- **Unclipped Top-Layer Color Picker**: Upgraded `ColorPicker` to native `popover="auto"` + `popoverTarget` so it floats above Settings with zero clipping — anchored with edge-flip fallbacks on desktop/tablet and displayed as a centered dimmed-backdrop popup on mobile (`<= 640px`).
 
 ---
 

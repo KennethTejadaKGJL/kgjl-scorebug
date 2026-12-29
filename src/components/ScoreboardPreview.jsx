@@ -1,5 +1,9 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ScoreboardUI } from './ScoreboardUI';
+import { areScoreboardDisplayEqual } from '../utils/displayCompare';
+
+const arePreviewPropsEqual = (prev, next) =>
+  prev.className === next.className && areScoreboardDisplayEqual(prev, next);
 
 const ScoreboardPreview = React.memo(function ScoreboardPreview({ gameState, className = '' }) {
   const previewRef = useRef(null);
@@ -30,6 +34,6 @@ const ScoreboardPreview = React.memo(function ScoreboardPreview({ gameState, cla
       </div>
     </div>
   );
-});
+}, arePreviewPropsEqual);
 
 export default ScoreboardPreview;

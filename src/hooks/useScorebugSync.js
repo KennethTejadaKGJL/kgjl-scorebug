@@ -4,15 +4,21 @@ import { createDefaultGameState, mergeGameState } from '../constants/defaultStat
 const BASE_RECONNECT_DELAY_MS = 500;
 const MAX_RECONNECT_DELAY_MS = 5000;
 
-export function useScorebugSync({ role = 'client' } = {}) {
+export function useScorebugSync({ role = 'client', shouldCommitState } = {}) {
   const [gameState, setGameState] = useState(createDefaultGameState);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
 
   const wsRef = useRef(null);
   const gameStateRef = useRef(gameState);
+  const committedStateRef = useRef(gameState);
+  const shouldCommitRef = useRef(shouldCommitState);
   const reconnectTimerRef = useRef(null);
   const reconnectAttemptRef = useRef(0);
   const unmountedRef = useRef(false);
+
+  useEffect(() => {
+    shouldCommitRef.current = shouldCommitState;
+  }, [shouldCommitState]);
 
   const sendRaw = useCallback((payload) => {
     const ws = wsRef.current;
@@ -66,17 +72,22 @@ export function useScorebugSync({ role = 'client' } = {}) {
           if (data.type === 'LOAD_STATE' && data.state) {
             const next = mergeGameState(createDefaultGameState(), data.state);
             gameStateRef.current = next;
+            committedStateRef.current = next;
             setGameState(next);
           } else if (data.type === 'RESET_STATE') {
             const next = data.state
               ? mergeGameState(createDefaultGameState(), data.state)
               : createDefaultGameState();
             gameStateRef.current = next;
+            committedStateRef.current = next;
             setGameState(next);
           } else if (!data.type) {
             const next = mergeGameState(gameStateRef.current, data);
             gameStateRef.current = next;
-            setGameState(next);
+            if (!shouldCommitRef.current || shouldCommitRef.current(committedStateRef.current, next)) {
+              committedStateRef.current = next;
+              setGameState(next);
+            }
           }
         } catch (e) {
           console.error('Failed to parse WS message', e);
@@ -150,6 +161,7 @@ export function useScorebugSync({ role = 'client' } = {}) {
       if (!patch || typeof patch !== 'object') return;
       const next = mergeGameState(gameStateRef.current, patch);
       gameStateRef.current = next;
+      committedStateRef.current = next;
       setGameState(next);
       sendRaw(patch);
     },

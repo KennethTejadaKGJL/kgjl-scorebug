@@ -2,16 +2,58 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './Scoreboard.css';
 import { formatGameClock, formatShotClock, getPeriodDisplayState } from './utils/clock';
 import { useScorebugSync } from './hooks/useScorebugSync';
-import leftTeamLogoAsset from './assets/left-team-logo.png';
-import rightTeamLogoAsset from './assets/right-team-logo.png';
+import leftTeamLogoAsset from './assets/left-team-logo.webp';
+import rightTeamLogoAsset from './assets/right-team-logo.webp';
 
 const getDigitOnlyPeriod = (periodStr) => {
   const match = String(periodStr || '').match(/\d+/);
   return match ? match[0] : String(periodStr || '').replace(/[^0-9]/g, '');
 };
 
+const areTvTeamsEqual = (a, b) =>
+  a === b ||
+  (Boolean(a && b) &&
+    a.name === b.name &&
+    a.score === b.score &&
+    a.fouls === b.fouls &&
+    a.timeouts === b.timeouts &&
+    a.possession === b.possession &&
+    a.colorMain === b.colorMain &&
+    a.colorSecondary === b.colorSecondary &&
+    a.logo === b.logo);
+
+const hasTvScoreboardVisualChange = (prev, next) => {
+  if (prev === next) return false;
+  if (!prev || !next) return true;
+  if (
+    prev.period !== next.period ||
+    prev.periodFormat !== next.periodFormat ||
+    prev.isEndOfPeriod !== next.isEndOfPeriod ||
+    prev.isFinal !== next.isFinal ||
+    prev.showPossessionArrows !== next.showPossessionArrows ||
+    prev.bonusFoulThreshold !== next.bonusFoulThreshold ||
+    prev.showTvSponsors !== next.showTvSponsors ||
+    prev.tvSponsorLeft !== next.tvSponsorLeft ||
+    prev.tvSponsorRight !== next.tvSponsorRight ||
+    (prev.gameTimeMs === 0) !== (next.gameTimeMs === 0) ||
+    (prev.shotClockMs < 0) !== (next.shotClockMs < 0) ||
+    !areTvTeamsEqual(prev.leftTeam, next.leftTeam) ||
+    !areTvTeamsEqual(prev.rightTeam, next.rightTeam)
+  ) {
+    return true;
+  }
+  return (
+    formatGameClock(prev.gameTimeMs) !== formatGameClock(next.gameTimeMs) ||
+    formatShotClock(prev.shotClockMs, prev.shotClockTenthsMode) !==
+      formatShotClock(next.shotClockMs, next.shotClockTenthsMode)
+  );
+};
+
 export default function Scoreboard() {
-  const { gameState } = useScorebugSync({ role: 'TV Scoreboard' });
+  const { gameState } = useScorebugSync({
+    role: 'TV Scoreboard',
+    shouldCommitState: hasTvScoreboardVisualChange,
+  });
   const viewportRef = useRef(null);
   const [scale, setScale] = useState(1);
 

@@ -8,7 +8,7 @@
 | JSON Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `leftTeam` / `rightTeam` | `TeamState` | Away / Home | See below |
-| `mainLogo` | `string \| null` | `null` | Data URL (WebP/PNG) or `null` (uses bundled `src/assets/logo.png`) |
+| `mainLogo` | `string \| null` | `null` | Data URL (WebP/PNG) or `null` (uses bundled `src/assets/logo.webp`) |
 | `clock` | `string` | `"10:00"` | Formatted game clock (computed by Rust engine) |
 | `gameTimeMs` | `number` | `600000` | Authoritative game clock in ms |
 | `clockRunning` | `boolean` | `false` | Game clock running state |
@@ -38,7 +38,7 @@
 | `gameTitle` | `string` | `""` | Header/log title (max 100 chars) |
 | `banner` | `string` | `"KGJL SCOREBUG"` | Bottom overlay ticker (max 200 chars) |
 | `isGameActive` | `boolean` | `false` | Enables `gameState.json` persistence & `logEntries` |
-| `logEntries` | `LogEntry[]` | `[]` | `{ systemTime, gameClock, event }` |
+| `logEntries` | `LogEntry[]` | `[]` | `{ systemTime, gameClock, event }` (persisted to disk & `Logs/`; omitted from WS/IPC wire payloads) |
 
 ### `TeamState` Fields
 | JSON Key | Type | Default (Away / Home) |
@@ -53,22 +53,23 @@
 
 ## WebSocket Protocol (`/sync`, max message 2 MB)
 - **Client → Server**:
-  - `{ "type": "REQUEST_STATE" }` → Server replies directly with `{ "type": "LOAD_STATE", "state": GameState }`.
-  - `{ "type": "SAVE_STATE", "state": partialOrFullState }` → Starts game (`isGameActive = true`), persists, broadcasts `LOAD_STATE` to all clients.
-  - `{ "type": "RESET_STATE" }` → Exports `Logs/Game_Log_<timestamp>.txt`, deletes `gameState.json`, resets to defaults, broadcasts `{ "type": "RESET_STATE", "state": GameState }`.
+  - `{ "type": "REQUEST_STATE" }` → Server replies directly with `{ "type": "LOAD_STATE", "state": WireGameState }` (`logEntries` omitted).
+  - `{ "type": "SAVE_STATE", "state": partialOrFullState }` → Starts game (`isGameActive = true`), persists, broadcasts `LOAD_STATE` (wire state) to all clients.
+  - `{ "type": "RESET_STATE" }` → Exports `Logs/Game_Log_<timestamp>.txt`, deletes `gameState.json`, resets to defaults, broadcasts `{ "type": "RESET_STATE", "state": WireGameState }`.
   - `{ "type": "LOG_EVENT", "message": "..." }` → Appends custom log entry if game active.
   - **Any object without `type`**: Partial patch (`apply_patch`) → Sanitized diff broadcast to all *other* clients (ticks broadcast to *all* clients).
 
 ## HTTP Endpoints (`http_server.rs`)
 - `GET /api/ip` → `{ "ip": "<lan-ip>" }`
-- `GET /api/health` → `{ "status": "ok", "isGameActive": bool, "clients": number }`
-- `GET /*` → Embedded `dist/` (`Cache-Control: public, max-age=31536000, immutable` for `/assets/*`, `no-cache` for `index.html`).
+- `GET /api/health` → `{ "status": "ok", "isGameActive": bool, "clients": number }` (lock-free atomics)
+- `GET /*` → Embedded `dist/` with SHA-256 `ETag` + `If-None-Match` (`304 Not Modified`) and `Cache-Control` (`public, max-age=31536000, immutable` for `/assets/*`, `no-cache` for `index.html`).
 
 ## Tauri v2 IPC (`src-tauri/src/lib.rs` ↔ `src/Launcher.jsx`)
-- **Commands (`invoke`)**: `get_server_status`, `get_game_state`, `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
-- **Events (`listen`)**:
+- **Commands (`invoke`)**: `get_server_status`, `get_game_state` (wire JSON without `logEntries`), `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
+- **Events (`listen`)** *(paused while Launcher window is hidden in system tray; catch-up snapshot emitted on restore)*:
   - `server-status` (`ServerStatus`)
   - `server-log` (`{ id, timestamp, level, message }`)
-  - `game-state` (full `GameState` — startup, `SAVE_STATE`, `RESET_STATE` only)
+  - `server-logs-sync` (`ServerLogEvent[]` — full log catch-up when restored from tray)
+  - `game-state` (wire `GameState` — startup, `SAVE_STATE`, `RESET_STATE`, and tray restore)
   - `game-patch` (partial JSON diff — ticks and partial patches)
   - `client-count` (`number`)

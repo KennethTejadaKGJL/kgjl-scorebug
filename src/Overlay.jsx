@@ -1,9 +1,13 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import { ScoreboardUI } from './components/ScoreboardUI';
+import { areScoreboardDisplayEqual } from './utils/displayCompare';
 
 const OVERLAY_WIDTH = 3840;
 const OVERLAY_HEIGHT = 2160;
+
+const hasOverlayVisualChange = (prev, next) =>
+  !areScoreboardDisplayEqual({ gameState: prev }, { gameState: next });
 
 const getInitialScale = () => {
   if (typeof window === 'undefined') return 1;
@@ -13,7 +17,10 @@ const getInitialScale = () => {
 };
 
 export default function Overlay() {
-  const { gameState } = useScorebugSync({ role: 'Overlay' });
+  const { gameState } = useScorebugSync({
+    role: 'Overlay',
+    shouldCommitState: hasOverlayVisualChange,
+  });
   const stageRef = useRef(null);
   const [scale, setScale] = useState(getInitialScale);
 

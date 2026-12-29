@@ -1214,16 +1214,39 @@
 }
 
 .cp-picker-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 60;
-  width: 224px;
+  margin: auto;
+  inset: 0;
+  width: 236px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
   background: var(--ui-bg-surface);
+  color: var(--ui-text-primary);
   border: 1px solid var(--ui-border-strong);
   border-radius: var(--ui-radius-card);
   padding: 12px;
   box-shadow: var(--ui-modal-shadow);
+  overscroll-behavior: contain;
+}
+
+.cp-picker-popover::backdrop {
+  background: transparent;
+}
+
+.cp-picker-popover.is-legacy-fallback {
+  position: fixed;
+  z-index: 9999;
+}
+
+@media (min-width: 641px) {
+  @supports (position-area: block-end) {
+    .cp-picker-popover:not(.is-legacy-fallback) {
+      inset: auto;
+      margin: 6px 0 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
 }
 
 .cp-custom-picker-header {
@@ -1378,11 +1401,12 @@ dialog.cp-modal-dialog {
 }
 
 dialog.cp-settings-dialog {
-  width: 720px;
+  width: min(720px, 94vw);
+  height: min(740px, 88dvh);
 }
 
 dialog.cp-confirm-dialog {
-  width: 420px;
+  width: min(420px, 94vw);
 }
 
 dialog.cp-modal-dialog[open] {
@@ -1508,6 +1532,12 @@ dialog.cp-modal-dialog::backdrop {
   gap: 16px;
   background: var(--ui-bg-canvas);
   overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.cp-settings-dialog .cp-modal-body {
+  scrollbar-gutter: stable;
 }
 
 .cp-settings-preview-wrap {
@@ -1515,6 +1545,7 @@ dialog.cp-modal-dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 /* Segmented Theme & Style Controls */
@@ -2152,7 +2183,58 @@ dialog.cp-modal-dialog::backdrop {
     font-size: max(1rem, 1em);
   }
 
-  /* Modals on mobile */
+  /* Modals on mobile: Full-screen Settings dialog */
+  dialog.cp-settings-dialog {
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  dialog.cp-settings-dialog[open] {
+    animation: modalSlideUpMobile 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .cp-settings-dialog .cp-modal-header-tabbed {
+    padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0
+      max(14px, env(safe-area-inset-left));
+  }
+
+  .cp-settings-dialog .cp-modal-header-row {
+    padding-bottom: 10px;
+  }
+
+  .cp-settings-dialog .cp-modal-close {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
+  .cp-settings-dialog .cp-tabs {
+    margin: 0 calc(-1 * max(14px, env(safe-area-inset-left)));
+    padding: 0 max(14px, env(safe-area-inset-left));
+    justify-content: space-between;
+  }
+
+  .cp-settings-dialog .cp-tab-btn {
+    flex: 1 0 auto;
+    text-align: center;
+    padding: 11px 10px;
+    font-size: 13px;
+  }
+
+  .cp-settings-dialog .cp-modal-body {
+    padding: 14px max(14px, env(safe-area-inset-right))
+      calc(24px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    scrollbar-gutter: auto;
+  }
+
   .cp-settings-colors-grid,
   .cp-settings-two-col,
   .cp-settings-logos-grid,
@@ -2163,6 +2245,72 @@ dialog.cp-modal-dialog::backdrop {
   .cp-settings-team-names {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  /* Centered modal-like Color Picker popup on smaller screens */
+  .cp-picker-popover {
+    width: min(320px, calc(100dvw - 32px));
+    max-width: calc(100dvw - 32px);
+    max-height: calc(100dvh - 32px);
+    padding: 16px;
+    border-radius: calc(var(--ui-radius-card) + 4px);
+    box-shadow: var(--ui-modal-shadow);
+  }
+
+  .cp-picker-popover:popover-open {
+    animation: modalScaleIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .cp-picker-popover::backdrop {
+    background: var(--ui-bg-backdrop);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+  }
+
+  .cp-custom-picker-title {
+    font-size: 12px;
+  }
+
+  .cp-custom-picker-close {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+    border-radius: var(--ui-radius-btn);
+    background: var(--ui-btn-bg);
+    border: 1px solid var(--ui-border-interactive);
+  }
+
+  .cp-hue-slider {
+    height: 16px;
+  }
+
+  .cp-hue-slider::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .cp-hex-input {
+    font-size: max(1rem, 1em);
+    padding: 7px 10px;
+  }
+
+  .cp-current-color,
+  .cp-eye-dropper-btn {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@keyframes modalSlideUpMobile {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
