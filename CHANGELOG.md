@@ -8,6 +8,7 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2026-12-29 `31c64b0` — release: v0.4.1 — performance optimizations, uniform/fullscreen settings & top-layer color picker
 <!-- AUTO-COMMIT-LOG-END -->
 
 ---
