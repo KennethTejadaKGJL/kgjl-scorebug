@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PERIOD_FORMATS, SHOT_CLOCK_TENTHS_MODES } from '../constants/defaultState';
 import { formatGameClock, parseTimeInput } from '../utils/clock';
+import { UI_STYLES, UI_THEMES, useUiPreferences } from '../utils/uiPreferences';
 import ModernColorPicker from './ColorPicker';
 import ScoreboardPreview from './ScoreboardPreview';
 import leftTeamLogoAsset from '../assets/left-team-logo.png';
@@ -32,7 +33,9 @@ const SettingsModal = React.memo(function SettingsModal({
   onLogoReset,
 }) {
   const dialogRef = useRef(null);
+  const tabRefs = useRef([]);
   const [activeTab, setActiveTab] = useState('appearance');
+  const { uiTheme, uiStyle, setUiTheme, setUiStyle } = useUiPreferences();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -81,6 +84,19 @@ const SettingsModal = React.memo(function SettingsModal({
     onClose();
   };
 
+  const handleTabKeyDown = (e, idx) => {
+    let nextIdx = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = TABS.length - 1;
+    if (nextIdx === null) return;
+
+    e.preventDefault();
+    setActiveTab(TABS[nextIdx].id);
+    tabRefs.current[nextIdx]?.focus();
+  };
+
   const commitDefaultPeriodTime = (e) => {
     const parsed = parseTimeInput(e.target.value);
     if (parsed !== null && parsed > 0) {
@@ -119,45 +135,91 @@ const SettingsModal = React.memo(function SettingsModal({
           <div className="cp-modal-header cp-modal-header-tabbed">
             <div className="cp-modal-header-row">
               <h1 id="settings-modal-title">Settings</h1>
-          <button
-            type="button"
-            className="cp-modal-close"
-            aria-label="Close settings"
-            onClick={() => dialogRef.current?.close()}
-          >
-            ×
-          </button>
-        </div>
+              <button
+                type="button"
+                className="cp-modal-close"
+                aria-label="Close settings"
+                onClick={() => dialogRef.current?.close()}
+              >
+                ×
+              </button>
+            </div>
 
-        <div className="cp-tabs" role="tablist" aria-label="Settings categories">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={`cp-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="cp-modal-body">
-        {/* Live Cropped Scorebug Preview */}
-        {open && (
-          <div className="cp-settings-preview-wrap">
-            <div className="cp-card-label">Live Preview</div>
-            <ScoreboardPreview gameState={gameState} className="cp-preview-shell-modal" />
+            <div className="cp-tabs" role="tablist" aria-label="Settings categories">
+              {TABS.map((tab, idx) => (
+                <button
+                  key={tab.id}
+                  id={`settings-tab-${tab.id}`}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  aria-selected={activeTab === tab.id}
+                  className={`cp-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
 
-        {/* APPEARANCE TAB */}
-        {activeTab === 'appearance' && (
-          <div className="cp-setting-section">
-            <div className="cp-setting-section-title">Teams &amp; Identity</div>
+          <div className="cp-modal-body">
+            {/* Live Cropped Scorebug Preview */}
+            {open && (
+              <div className="cp-settings-preview-wrap">
+                <div className="cp-card-label">Live Preview</div>
+                <ScoreboardPreview gameState={gameState} className="cp-preview-shell-modal" />
+              </div>
+            )}
+
+            {/* APPEARANCE TAB */}
+            {activeTab === 'appearance' && (
+              <div
+                className="cp-setting-section"
+                role="tabpanel"
+                aria-labelledby="settings-tab-appearance"
+              >
+                <div className="cp-setting-section-title">Dashboard Theme &amp; Look</div>
+                <div className="cp-settings-two-col cp-ui-pref-grid">
+                  <div className="cp-setting-group">
+                    <span className="cp-pref-label" id="ui-theme-label">Color Mode</span>
+                    <div className="cp-segmented" role="group" aria-labelledby="ui-theme-label">
+                      {UI_THEMES.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          className={`cp-seg-btn ${uiTheme === t.id ? 'is-active' : ''}`}
+                          aria-pressed={uiTheme === t.id}
+                          onClick={() => setUiTheme(t.id)}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="cp-setting-group">
+                    <span className="cp-pref-label" id="ui-style-label">Interface Style</span>
+                    <div className="cp-segmented" role="group" aria-labelledby="ui-style-label">
+                      {UI_STYLES.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className={`cp-seg-btn ${uiStyle === s.id ? 'is-active' : ''}`}
+                          aria-pressed={uiStyle === s.id}
+                          onClick={() => setUiStyle(s.id)}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="cp-setting-section-title">Teams &amp; Identity</div>
             <div className="cp-settings-team-names">
               <div className="cp-setting-group">
                 <label htmlFor="settingsAwayName">Away Name</label>
@@ -379,7 +441,11 @@ const SettingsModal = React.memo(function SettingsModal({
 
         {/* GAME TAB */}
         {activeTab === 'game' && (
-          <div className="cp-setting-section">
+          <div
+            className="cp-setting-section"
+            role="tabpanel"
+            aria-labelledby="settings-tab-game"
+          >
             <div className="cp-setting-section-title">Period &amp; Clock Rules</div>
 
             <div className="cp-settings-two-col">
@@ -496,7 +562,11 @@ const SettingsModal = React.memo(function SettingsModal({
 
         {/* TIMEOUTS TAB */}
         {activeTab === 'timeouts' && (
-          <div className="cp-setting-section">
+          <div
+            className="cp-setting-section"
+            role="tabpanel"
+            aria-labelledby="settings-tab-timeouts"
+          >
             <div className="cp-setting-section-title">Timeout Durations (Seconds)</div>
 
             <div className="cp-settings-three-col">
@@ -604,7 +674,11 @@ const SettingsModal = React.memo(function SettingsModal({
 
         {/* CONTROLS TAB */}
         {activeTab === 'controls' && (
-          <div className="cp-setting-section">
+          <div
+            className="cp-setting-section"
+            role="tabpanel"
+            aria-labelledby="settings-tab-controls"
+          >
             <div className="cp-setting-section-title">Operator Controls &amp; Safety</div>
 
             <label className="cp-toggle-row" htmlFor="unlockPeriodToggle">

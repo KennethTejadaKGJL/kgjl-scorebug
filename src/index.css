@@ -1,3 +1,5 @@
+@import './styles/tokens.css';
+
 /* Google Sans Flex - Full variable font (wght, wdth, opsz, slnt, GRAD, ROND) for Latin + Latin-Ext */
 @font-face {
   font-family: 'Google Sans Flex Variable';
@@ -37,9 +39,10 @@ body {
 
 /* Control Panel body style override */
 body.control-panel-mode {
-  background-color: #0f1117;
-  color: #e8e9ed;
-  overflow: auto;
+  background-color: var(--ui-bg-canvas);
+  color: var(--ui-text-primary);
+  overflow-x: hidden;
+  overflow-y: auto;
   font-family: var(--font-sports);
 }
 

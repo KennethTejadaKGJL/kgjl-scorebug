@@ -30,22 +30,26 @@
 ### Frontend (`src/`)
 | File | Responsibility |
 | --- | --- |
-| `App.jsx` | Query-param mode router with `React.lazy` + `Suspense`, fetches `/api/ip` for control-panel topbar. |
+| `styles/tokens.css` | Unified operator design tokens (`Dark` default, `Light`, `AMOLED` + pure-CSS `Studio Obsidian` / `Hardware Console` look toggle), integrated slim scrollbars, native `<dialog>` scroll containment, `:focus-visible`, reduced-motion & forced-colors rules. |
+| `utils/uiPreferences.js` | `useOperatorSurface()` (`data-ui-surface="operator"` on `<html>`, excluding OBS Overlay & TV Scoreboard) and `useUiPreferences()` (`localStorage` + cross-tab synced `uiTheme` & `uiStyle`). |
+| `App.jsx` | Query-param mode router with `React.lazy` + `Suspense`, fetches `/api/ip` and passes broadcast view URLs/copy handler to `ControlPanel`. |
 | `hooks/useScorebugSync.js` | Auto-reconnecting WS client (`/sync`), exponential backoff (500ms–5s), visibility/online re-sync, optimistic `sendPatch`, `startGame`, `resetGame`, `sendLogEvent`. |
 | `constants/defaultState.js` | `createDefaultGameState()`, `mergeGameState()`, `PERIOD_FORMATS`, `SHOT_CLOCK_TENTHS_MODES`. |
 | `utils/clock.js` | `formatGameClock`, `formatShotClock`, `formatGameClockCP`, `formatShotClockCP`, `formatTimeoutClock`, `parseTimeInput`, `getPeriodDisplayState`, `getNextPeriodInfo`. |
 | `utils/color.js` | `hexToHsv`, `hsvToHex`. |
+| `utils/fibaCourt.js` | Official FIBA 28.0m × 15.0m court constants (1 unit = 1 cm) and exact `isFibaThreePoint(xPercent, yPercent)` classifier (6.75m arc + 0.90m corners). |
 | `utils/image.js` | `compressLogoFile(file, maxSize=512)` — WebP (`0.88`) with PNG fallback for crisp 4K rendering. |
-| `components/ScoreboardUI.jsx` | Memoized native 3840×2160 (4K) scorebug (`AnimatedScore`, `FittedTeamName`, `FormattedPeriod`, `TimeoutsIndicator`, `FoulIndicator`, inline SVG `PossessionArrow`). |
+| `components/ScoreboardUI.jsx` | Memoized native 3840×2160 (4K) scorebug (`AnimatedScore`, `FittedTeamName`, `FormattedPeriod`, `TimeoutsIndicator`, `FoulIndicator`, inline SVG `PossessionArrow`). Untouched by operator UI themes. |
 | `components/ScoreboardPreview.jsx` | Memoized `ResizeObserver`-scaled wrapper around `ScoreboardUI` (1364px crop width on 4K canvas). |
-| `components/SettingsModal.jsx` | Memoized 4-tab native `<dialog>` (`Appearance`, `Game`, `Timeouts`, `Controls`); inner DOM unmounts when `open === false`. |
+| `components/SettingsModal.jsx` | Memoized 4-tab native `<dialog>` (`Appearance` incl. Dark/Light/AMOLED + Obsidian/Console toggles, `Game`, `Timeouts`, `Controls`) with arrow-key tab navigation & ARIA tabpanels; inner DOM unmounts when `open === false`. |
 | `components/ColorPicker.jsx` | Pointer-event HSV color picker (`touch-action: none` for mobile). |
 | `components/ConfirmDialog.jsx` | Native `<dialog>` confirmation modal. |
-| `ControlPanel.jsx` / `.css` | Option A Broadcast Desk multi-column CSS Grid (`1440px` desktop, `840px+` tablet/foldable) with `@container` queries, Edit Mode (`✏ Edit ON/OFF`), guided period lifecycle, keyboard shortcuts, and mobile (`<= 640px`) merged sticky header+preview with compact side-by-side score cards + above-the-fold clocks. |
-| `Launcher.jsx` / `.css` | Desktop GUI, Tauri IPC (`game-state` + `game-patch`), offline QR (`qrcode`), memoized `LogStream`. |
-| `Scoreboard.jsx` / `.css` | 1920×1080 TV LED scoreboard (`ResizeObserver` viewport fit). |
-| `StatsPanel.jsx` / `.css` | Experimental court logger + roster + action log (sandbox by default). |
-| `tests/clock.test.mjs` | 7 Node built-in unit tests (`npm test`). |
+| `components/FibaCourtSvg.jsx` | Memoized official FIBA 28m × 15m SVG basketball court (`viewBox="0 0 2800 1500"`) with hardwood grain, painted keys, 6.75m 3PT arcs, 1.25m no-charge semi-circles, lane marks, backboards & rims. |
+| `ControlPanel.jsx` / `.css` | Unified Studio Bar + zero-scroll Broadcast Desk (`1100px+` 2-col grid, zero-waste team-accent cards, split Game/Shot/Timeout clock stack, `@container` queries) + mobile (`<= 640px`) opaque sticky header+preview with compact side-by-side score cards & above-the-fold clocks. |
+| `Launcher.jsx` / `.css` | Token-unified Desktop GUI with header Dark/Light/AMOLED & Obsidian/Console toggles, Tauri IPC (`game-state` + `game-patch`), offline QR (`qrcode`), memoized `LogStream`. |
+| `Scoreboard.jsx` / `.css` | 1920×1080 TV LED scoreboard (`ResizeObserver` viewport fit). Untouched by operator UI themes. |
+| `StatsPanel.jsx` / `.css` | Token-unified experimental court logger with official FIBA 28m × 15m SVG court, exact FIBA 3PT/2PT detection, roster, and action log (sandbox by default). |
+| `tests/clock.test.mjs`, `tests/fibaCourt.test.mjs` | 9 Node built-in unit tests (`npm test`). |
 
 ## Engine Invariants & Known Gotchas
 - **Shot-clock coupling**: Shot clock stops when game clock stops; cannot start while game clock is stopped; live resets stay running; auto-hides (`-1`) when `gameTimeMs <= fullShotClockMs` and `shotClockMs == 0`.

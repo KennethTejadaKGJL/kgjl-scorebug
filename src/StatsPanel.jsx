@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import './StatsPanel.css';
 import { formatGameClock, formatTimeoutClock } from './utils/clock';
+import { isFibaThreePoint } from './utils/fibaCourt';
+import { useOperatorSurface } from './utils/uiPreferences';
 import { useScorebugSync } from './hooks/useScorebugSync';
+import FibaCourtSvg from './components/FibaCourtSvg';
 
 export default function StatsPanel() {
+  useOperatorSurface();
+
   const { gameState, gameStateRef, connectionStatus, sendPatch, sendLogEvent } = useScorebugSync({
     role: 'Stats Panel',
   });
@@ -119,8 +124,8 @@ export default function StatsPanel() {
     let pts = 0;
     let actionName = '';
 
-    // Heuristic 2PT vs 3PT zone estimate from horizontal court coordinate
-    const isThree = activeInput.x > 30 && activeInput.x < 70;
+    // Official FIBA 28m × 15m 3-point geometry (6.75m arc + 0.90m corner lines)
+    const isThree = isFibaThreePoint(activeInput.x, activeInput.y);
 
     if (actionKey === 'made') {
       pts = isThree ? 3 : 2;
@@ -450,12 +455,10 @@ export default function StatsPanel() {
               }
             }}
           >
-            <div className="sp-court-bg">
-              <div className="court-paint left" />
-              <div className="court-paint right" />
-              <div className="court-center-circle" />
-              <div className="court-center-line" />
-            </div>
+            <FibaCourtSvg
+              leftColor={gameState.leftTeam.colorMain}
+              rightColor={gameState.rightTeam.colorMain}
+            />
 
             {activeInput.x !== null && activeInput.y !== null && (
               <div
@@ -465,7 +468,7 @@ export default function StatsPanel() {
             )}
           </div>
           <div className="sp-court-hint">
-            Click anywhere on the court → choose an action → tap the player jersey.
+            Official FIBA Court (28m × 15m · 6.75m 3PT arc) — tap spot → choose action → tap player.
           </div>
         </div>
 

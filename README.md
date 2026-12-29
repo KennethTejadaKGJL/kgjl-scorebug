@@ -6,12 +6,12 @@
 
 ---
 
-## 🆕 What's New in v0.3.2
+## 🆕 What's New in v0.4.0
 
-- **Native 4K (`3840×2160`) OBS Overlay**: Promoted `/?overlay=true` from `0.5×` downscaled 1080p to crisp native 1:1 4K (16:9) with zero layout change, automatic fitting on smaller viewports, and `512px` supersampled custom logo uploads.
-- **Broadcast Desk Wide-Screen Control Panel**: Expanded desktop/tablet/foldable workspaces up to `1440px` using a 2-column CSS Grid + `@container` queries — fitting Live Preview, Away/Home Scores, Fouls, Timeouts, Possession, Game Clock, and Shot Clock together without scrolling.
-- **Merged Sticky Preview & Compact Mobile Deck (`<= 640px`)**: Pinned the live scorebug preview directly beneath the mobile header so it stays visible while scrolling, and placed compact Away/Home cards side-by-side so Game & Shot Clocks stay accessible above the fold.
-- **Developer & AI Workflow Docs**: Added on-demand `docs/ai/` context references and automated `CHANGELOG.md` commit tracking.
+- **Studio Obsidian UI/UX/GUI Rework**: Rebuilt the Control Panel, Desktop Launcher, Settings Modal, and Stats Panel on a unified semantic token layer (`src/styles/tokens.css`) conforming to modern web accessibility, dialog scroll-containment, and contrast standards — while keeping the **4K OBS Overlay** and **TV Scoreboard** broadcast visuals untouched.
+- **Light / Dark / AMOLED Modes + Hardware Console Look**: Switch between **Dark** *(default)*, **Light**, and true-black **AMOLED** themes or toggle the tactile **Hardware Console** style (recessed digital readouts & physical keycap feel) via pure CSS tokens in **Settings → Appearance** or the Launcher header.
+- **Zero-Waste Cards & Unified Studio Bar**: Merged the stacked top bars into one Studio Bar, split right-column clocks to eliminate vertical dead space so the full desktop desk fits without scrolling, added live team-color headers & side-by-side Timeouts/Fouls tiles, and polished the opaque mobile (`<= 640px`) sticky preview dock.
+- **Integrated Thin Scrollbars & Official FIBA Stats Court**: Styled subtle page-integrated scrollbars across operator views and replaced the Stats Panel placeholder court with a mathematically exact **FIBA 28m × 15m** hardwood SVG court (`6.75m` 3PT arc, `0.90m` corners, `5.80m × 4.90m` painted keys, `1.25m` no-charge semi-circle, and accurate 2PT/3PT shot detection).
 
 ---
 
@@ -33,7 +33,7 @@
 | :---: | :---: |
 | ![Desktop Launcher](docs/screenshots/launcher.png) | ![Settings Modal](docs/screenshots/settings.png) |
 
-![Experimental Stats Panel](docs/screenshots/stats-panel.png)
+![Experimental Stats Panel — Official FIBA 28m × 15m Court](docs/screenshots/stats-panel.png)
 
 ---
 
@@ -53,7 +53,7 @@ flowchart LR
     CP["Control Panel\nDesktop / Mobile / Tablet"]
     OV["OBS Overlay\n3840×2160 (4K) Transparent"]
     TV["TV Scoreboard\n1920×1080 LED"]
-    ST["Stats Panel (Beta)\nSandbox / Opt-in Sync"]
+    ST["Stats Panel (Beta)\nFIBA Court · Opt-in Sync"]
     LN["Desktop Launcher\nTauri v2 · QR · Logs"]
   end
 
@@ -86,20 +86,20 @@ flowchart LR
   - **Possession Arrows** (`🞀` / `🞂`) with live toggle in Settings
   - **End-of-Period & Final States** (`END OF 1ST`, `HALFTIME`, `END OF REG`, `FINAL`, `FINAL/OT`)
 - **Full-Screen TV / Arena Scoreboard (`/?scoreboard=true`)**: Classic high-contrast 1920×1080 LED scoreboard view with offline-safe fonts, logos, possession arrows, fouls, BONUS indicators, timeouts remaining (`T.O.L.`), and configurable sponsor boxes.
-- **Experimental Stats Panel (`/?stats=true`)**: Interactive court shot/event logger and play-by-play action log with inline roster management and an opt-in **Sync Scores & Fouls to Live Scorebug** toggle (OFF by default for broadcast safety).
+- **Experimental Stats Panel (`/?stats=true`)**: Interactive official **FIBA 28m × 15m** SVG basketball court with exact 3PT/2PT geometry (`6.75m` arc + `0.90m` corners), inline roster management, play-by-play action log, and an opt-in **Sync Scores & Fouls to Live Scorebug** toggle (OFF by default for broadcast safety).
 - **Single Authoritative Rust Clock Engine (`src-tauri`)**: Monotonic high-precision server clock shared by both the desktop Tauri launcher and headless CLI server:
   - Strict shot-clock coupling (shot clock stops when game clock stops; cannot start while game clock is stopped; live resets keep running)
-  - Independent **Timeout / Interval Clock** with Official & Broadcast timeout triggers and auto-stopping of Game & Shot clocks on `USE TIMEOUT`
+  - Independent **Timeout / Interval Clock** with Official & Broadcast timeout triggers and auto-stopping of Game & Shot clocks on `USE TO`
   - Configurable period formats (`4 Quarters`, `2 Halves`, `1 Period`), default period duration, and full/short shot clock (`24s` / `14s`)
   - Configurable overlay shot-clock tenths display: **Under 10.0s** (default), **Under 5.0s** (FIBA/NBA), or **Full Shot Clock Duration**
   - Automatic shot-clock warning/expired color alerts (`≤ 5.0s` amber, `0.0` red)
-- **Resilient Real-Time Sync & Adaptive Broadcast Desk UI**: WebSocket synchronization with exponential-backoff reconnection, heartbeat monitoring, wake/online re-sync, wide-screen 2-column desktop/tablet/foldable workspace (`1440px` max-width) for zero-scroll live operation, and a compact mobile layout (`<= 640px`) featuring a merged sticky header + live scorebug preview and side-by-side score cards so clocks stay visible without scrolling.
+- **Studio Obsidian Adaptive Broadcast Desk & Themes**: Real-time WebSocket synchronization with exponential-backoff reconnection, **Dark / Light / AMOLED** color modes + **Hardware Console** look toggle, integrated thin scrollbars, a zero-scroll 2-column desktop desk (`1460px` max-width) with zero-waste team cards & split clock stack, and a compact mobile layout (`<= 640px`) with an opaque sticky header+preview dock and above-the-fold scores and clocks.
 - **Operator Guardrails**:
-  - **Edit Mode (`✏ Edit ON / OFF`)** protects manual score/clock/name typing from accidental live taps
+  - **Edit Mode (`✎ Edit ON / OFF`)** protects manual score/clock/name typing from accidental live taps
   - **Guided Period Lifecycle** (`End of 1ST` / `Halftime` / `End of Reg` / `FINAL` → `Start Next Period`), plus an **Unlock Period Controls** option in Settings for manual period jumps and `Undo Final / Resume`
   - Confirmation dialog before **End Game**, one-click **Swap Teams**, and toggleable keyboard shortcuts
 - **Persistence & Game Logs**: Active game state is saved atomically to `gameState.json` and restored on restart; ending a game exports a timestamped play/event log to `Logs/`.
-- **Lightweight Desktop Launcher GUI (Tauri v2 + Rust)**: Native desktop app for **Windows (`x64`)** and **macOS (Apple Silicon)** with server Start/Stop/Restart, live preview, offline LAN QR code, live log viewer, quick-open buttons for all views, and optional minimize-to-tray.
+- **Lightweight Desktop Launcher GUI (Tauri v2 + Rust)**: Native desktop app for **Windows (`x64`)** and **macOS (Apple Silicon)** with server Start/Stop/Restart, live preview, offline LAN QR code, live log viewer, quick theme/style switcher, quick-open buttons for all views, and optional minimize-to-tray.
 
 ---
 

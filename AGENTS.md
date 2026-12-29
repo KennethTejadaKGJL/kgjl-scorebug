@@ -3,10 +3,17 @@
 ## AI Context Index (Read On-Demand to Save Tokens)
 Before grepping or reading multiple source files, read only the relevant doc below:
 - `docs/ai/ARCHITECTURE.md` — File map, URL query modes, Rust/React invariants, and known gotchas.
+- `docs/ai/DESIGN_SYSTEM.md` — Canonical Studio Obsidian operator UI/UX Design System (Dark/Light/AMOLED + Hardware Console tokens, zero-waste card anatomy, integrated scrollbars, FIBA court rules, and OBS/TV exclusion).
 - `docs/ai/STATE_SCHEMA.md` — Exact `GameState` / `TeamState` JSON keys, `/sync` WebSocket protocol, and Tauri IPC commands/events.
 - `docs/ai/RELEASE_RUNBOOK.md` — Version sync checklist, release notes template, and CI release steps.
 - `CHANGELOG.md` — Full version & feature history (`v0.1.0-alpha.1` → latest) + auto-logged `main` commits via `.github/workflows/changelog.yml`.
-- **Always keep markdown docs in sync (strict)**: Whenever any code, file structure, state field, protocol, IPC command, or feature changes, update the relevant markdown files (`docs/ai/ARCHITECTURE.md`, `docs/ai/STATE_SCHEMA.md`, `docs/ai/RELEASE_RUNBOOK.md`, `CHANGELOG.md`, and `README.md`) before committing.
+- **Always keep markdown docs in sync (strict)**: Whenever any code, file structure, state field, protocol, IPC command, or feature changes, update the relevant markdown files (`docs/ai/ARCHITECTURE.md`, `docs/ai/DESIGN_SYSTEM.md`, `docs/ai/STATE_SCHEMA.md`, `docs/ai/RELEASE_RUNBOOK.md`, `CHANGELOG.md`, and `README.md`) before committing.
+
+## Operator UI/UX Design System (Strict)
+- **Unified Token Layer (`src/styles/tokens.css` & `src/utils/uiPreferences.js`)**: Default operator theme is **Studio Obsidian (`Dark`)**, with user-toggleable **Light** & **AMOLED** modes (`data-ui-theme`) and pure-CSS **Hardware Console** look (`data-ui-style="console"`). Never hardcode dark/light hex colors in operator views (`ControlPanel`, `Launcher`, `StatsPanel`, modals) — always use `--ui-*` tokens and `color-mix(in oklab, ...)` (never `in oklch` with neutrals).
+- **Zero-Waste Cards & Ergonomics**: Maintain the Unified Studio Bar, zero-scroll Desktop Broadcast Desk (split right-column clock stack with zero stretch dead zones), live team-accent card headers, side-by-side Timeouts/Fouls telemetry tiles, solid opaque mobile sticky header+preview dock with above-the-fold scores & clocks, integrated thin scrollbars (`html[data-ui-surface="operator"]`), and Modern Web Guidance accessibility/dialog scroll-containment standards.
+- **Strict Broadcast Visual Exclusion**: Never apply operator themes, scrollbars, or layout reworks to the **OBS Overlay** (`Overlay.jsx/.css`, `ScoreboardUI.jsx`) or **TV Scoreboard** (`Scoreboard.jsx/.css`).
+- **Official FIBA Stats Court**: Keep `src/components/FibaCourtSvg.jsx` and `src/utils/fibaCourt.js` mathematically compliant with official FIBA `28.0 m × 15.0 m` dimensions (`6.75 m` 3PT arc, `0.90 m` corners, `5.80 m × 4.90 m` painted keys, `1.25 m` no-charge semi-circle).
 
 ## Supported Platforms & Release Targets
 - **Desktop app & executables (Tauri v2 + Rust)**: Release for **Windows (`x64`)** and **macOS (Apple Silicon / `arm64`)** only.

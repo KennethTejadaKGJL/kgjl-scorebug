@@ -14,6 +14,19 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 
 ---
 
+## [v0.4.0] — 2026-12-28
+
+**Theme:** Studio Obsidian UI/UX/GUI Rework, Multi-Theme Token Engine & Official FIBA Court
+
+- **Unified Operator Design System (`src/styles/tokens.css`, `src/utils/uiPreferences.js`)**: Rebuilt the Control Panel, Desktop Launcher, Settings Modal, Confirm Dialog, Color Picker, and Stats Panel on one semantic CSS token layer grounded in modern web accessibility, contrast, and dialog scroll-containment standards — leaving the **4K OBS Overlay** and **TV Scoreboard** untouched.
+- **Dark / Light / AMOLED Modes + Toggleable Hardware Console Style**: Added Color Mode (`Dark` default, `Light`, true-black `AMOLED`) and pure-CSS Interface Style (`Studio Obsidian` vs `Hardware Console` with physical beveled keycaps and recessed instrument wells) controls in **Settings → Appearance** and the Launcher header, synced across tabs via `localStorage`.
+- **Zero-Waste Cards, Unified Studio Bar & Mobile Polish**: Consolidated the stacked top bars into a single Studio Bar; split right-column clocks (Game Clock/Period, dedicated Shot Clock, Timeout/Interval) to eliminate vertical dead space and fit the entire desktop workspace in a single screen (`~605px`); redesigned team cards with live team-color headers, Score Hero + 2×2 deck, and compact side-by-side Timeouts/Fouls tiles; upgraded mobile (`<= 640px`) with a solid opaque sticky preview dock and clean `TO`/`FOULS` tile layout.
+- **Integrated Page Scrollbars**: Replaced jarring browser default scrollbars with subtle theme-matched thin scrollbars strictly on operator surfaces (`html[data-ui-surface="operator"]`) with progressive-enhancement WebKit fallbacks.
+- **Official FIBA 28m × 15m Stats Court (`FibaCourtSvg.jsx`, `fibaCourt.js`)**: Replaced the placeholder Stats Panel court with a mathematically accurate FIBA full-court SVG (`6.75m` 3PT arc, `0.90m` corners, `5.80m × 4.90m` painted keys, `1.25m` no-charge semi-circle, lane rebound marks, neutral zone blocks, backboards & rims) and exact FIBA 2PT/3PT shot classification (`tests/fibaCourt.test.mjs`).
+- **Persisted Design System Docs**: Added `docs/ai/DESIGN_SYSTEM.md` and updated `AGENTS.md` and `docs/ai/ARCHITECTURE.md` for consistent future releases.
+
+---
+
 ## [v0.3.2] — 2026-12-28
 
 **Theme:** Native 4K OBS Overlay & Responsive Broadcast Desk Control Panel

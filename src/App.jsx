@@ -101,29 +101,14 @@ function App() {
   };
 
   return (
-    <div>
-      <div className="cp-topbar">
-        <a href="?overlay=true" target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
-          ↗ OBS OVERLAY
-        </a>
-        <a href="?scoreboard=true" target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
-          ↗ TV SCOREBOARD
-        </a>
-        <a href="?stats=true" target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
-          ↗ STATS (BETA)
-        </a>
-        <a href={networkOverlayUrl} target="_blank" rel="noopener noreferrer" className="cp-topbar-link">
-          ↗ NETWORK OVERLAY (IP: {localIp})
-        </a>
-        <button type="button" className="cp-topbar-copy" onClick={handleCopyObsUrl}>
-          {copied ? '✓ COPIED OBS URL' : '⎘ COPY OBS URL'}
-        </button>
-        <span className="cp-topbar-hint">— Capture as 3840×2160 (4K) Browser Source in OBS</span>
-      </div>
-      <Suspense fallback={null}>
-        <ControlPanel localIp={localIp} />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <ControlPanel
+        localIp={localIp}
+        networkOverlayUrl={networkOverlayUrl}
+        copiedObsUrl={copied}
+        onCopyObsUrl={handleCopyObsUrl}
+      />
+    </Suspense>
   );
 }
 

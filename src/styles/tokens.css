@@ -1,0 +1,323 @@
+/* ==========================================================================
+   KGJL Scorebug — Unified Operator Design Tokens (v0.4.0)
+   Default: Studio Obsidian (Dark)
+   Theme modes: data-ui-theme="dark" | "light" | "amoled"
+   Look styles: data-ui-style="obsidian" | "console" (Hardware Console)
+   Scoped strictly to operator UI surfaces (Control Panel, Launcher, Stats).
+   OBS Overlay & TV Scoreboard are intentionally excluded.
+   ========================================================================== */
+
+:root {
+  /* Surfaces (Studio Obsidian — Dark default) */
+  --ui-bg-canvas: #090b10;
+  --ui-bg-surface: #12151e;
+  --ui-bg-elevated: #191e2b;
+  --ui-bg-inset: #0b0d14;
+  --ui-bg-header: rgba(13, 16, 24, 0.92);
+  --ui-bg-backdrop: rgba(4, 6, 12, 0.74);
+
+  /* Borders (WCAG 1.4.11 >= 3:1 interactive contrast) */
+  --ui-border-subtle: rgba(255, 255, 255, 0.11);
+  --ui-border-interactive: rgba(255, 255, 255, 0.22);
+  --ui-border-strong: rgba(255, 255, 255, 0.30);
+
+  /* Text (WCAG AA >= 4.5:1) */
+  --ui-text-primary: #f4f6fb;
+  --ui-text-secondary: #a2acc2;
+  --ui-text-muted: #7c879e;
+  --ui-text-inverse: #ffffff;
+
+  /* Semantic Palette */
+  --ui-accent: #4f74ff;
+  --ui-accent-hover: #6284ff;
+  --ui-accent-soft: rgba(79, 116, 255, 0.16);
+  --ui-accent-border: rgba(114, 146, 255, 0.46);
+  --ui-accent-text: #a8beff;
+
+  --ui-green: #22c55e;
+  --ui-green-soft: rgba(34, 197, 94, 0.15);
+  --ui-green-border: rgba(74, 222, 128, 0.42);
+  --ui-green-text: #6ee7b7;
+
+  --ui-red: #ef4444;
+  --ui-red-soft: rgba(239, 68, 68, 0.15);
+  --ui-red-border: rgba(248, 113, 113, 0.44);
+  --ui-red-text: #fca5a5;
+
+  --ui-amber: #f59e0b;
+  --ui-amber-soft: rgba(245, 158, 11, 0.16);
+  --ui-amber-border: rgba(251, 191, 36, 0.46);
+  --ui-amber-text: #fcd34d;
+
+  --ui-purple: #a855f7;
+  --ui-purple-soft: rgba(168, 85, 247, 0.16);
+  --ui-purple-border: rgba(192, 132, 252, 0.46);
+  --ui-purple-text: #d8b4fe;
+
+  --ui-focus-ring: #7ea0ff;
+
+  /* Controls & Elevation (Studio Obsidian) */
+  --ui-btn-bg: #1c2130;
+  --ui-btn-bg-hover: #262d41;
+  --ui-btn-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --ui-btn-shadow-active: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  --ui-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --ui-modal-shadow: 0 24px 72px rgba(0, 0, 0, 0.65);
+
+  /* Digital Readout Surface (transparent in Obsidian, recessed well in Console) */
+  --ui-readout-bg: transparent;
+  --ui-readout-border: transparent;
+  --ui-readout-pad-x: 0px;
+  --ui-readout-pad-y: 0px;
+  --ui-readout-shadow: none;
+
+  /* Geometry */
+  --ui-radius-card: 12px;
+  --ui-radius-btn: 8px;
+  --ui-radius-input: 7px;
+  --ui-radius-pill: 999px;
+
+  /* Team accent bar geometry */
+  --ui-team-top-bar: 3px;
+  --ui-team-left-bar: 0px;
+
+  /* Preview shell checkerboard */
+  --ui-preview-glow: rgba(79, 116, 255, 0.08);
+  --ui-preview-check: rgba(255, 255, 255, 0.032);
+  --ui-preview-bg: #0c0e15;
+
+  /* Integrated Scrollbar */
+  --ui-scrollbar-thumb: rgba(154, 166, 194, 0.34);
+  --ui-scrollbar-thumb-hover: rgba(154, 166, 194, 0.56);
+  --ui-scrollbar-track: transparent;
+}
+
+/* ===== LIGHT MODE ===== */
+:root[data-ui-theme="light"] {
+  --ui-bg-canvas: #eef1f6;
+  --ui-bg-surface: #ffffff;
+  --ui-bg-elevated: #f5f7fb;
+  --ui-bg-inset: #e8ecf3;
+  --ui-bg-header: rgba(255, 255, 255, 0.92);
+  --ui-bg-backdrop: rgba(15, 23, 42, 0.52);
+
+  --ui-border-subtle: rgba(15, 23, 42, 0.13);
+  --ui-border-interactive: rgba(15, 23, 42, 0.25);
+  --ui-border-strong: rgba(15, 23, 42, 0.36);
+
+  --ui-text-primary: #0f172a;
+  --ui-text-secondary: #334155;
+  --ui-text-muted: #556275;
+  --ui-text-inverse: #ffffff;
+
+  --ui-accent: #2f54eb;
+  --ui-accent-hover: #2142cc;
+  --ui-accent-soft: rgba(47, 84, 235, 0.11);
+  --ui-accent-border: rgba(47, 84, 235, 0.38);
+  --ui-accent-text: #1d3fc2;
+
+  --ui-green: #15803d;
+  --ui-green-soft: rgba(21, 128, 61, 0.11);
+  --ui-green-border: rgba(21, 128, 61, 0.36);
+  --ui-green-text: #146c35;
+
+  --ui-red: #dc2626;
+  --ui-red-soft: rgba(220, 38, 38, 0.10);
+  --ui-red-border: rgba(220, 38, 38, 0.36);
+  --ui-red-text: #b91c1c;
+
+  --ui-amber: #d97706;
+  --ui-amber-soft: rgba(217, 119, 6, 0.12);
+  --ui-amber-border: rgba(217, 119, 6, 0.4);
+  --ui-amber-text: #9a4a03;
+
+  --ui-purple: #7e22ce;
+  --ui-purple-soft: rgba(126, 34, 206, 0.11);
+  --ui-purple-border: rgba(126, 34, 206, 0.36);
+  --ui-purple-text: #6b21a8;
+
+  --ui-focus-ring: #2f54eb;
+
+  --ui-btn-bg: #f1f4f9;
+  --ui-btn-bg-hover: #e2e8f2;
+  --ui-btn-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --ui-btn-shadow-active: inset 0 1px 2px rgba(15, 23, 42, 0.16);
+  --ui-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ui-modal-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
+
+  --ui-preview-glow: rgba(47, 84, 235, 0.06);
+  --ui-preview-check: rgba(15, 23, 42, 0.055);
+  --ui-preview-bg: #dce2ec;
+
+  --ui-scrollbar-thumb: rgba(71, 85, 105, 0.34);
+  --ui-scrollbar-thumb-hover: rgba(71, 85, 105, 0.58);
+}
+
+/* ===== AMOLED MODE (True #000 Black OLED Canvas) ===== */
+:root[data-ui-theme="amoled"] {
+  --ui-bg-canvas: #000000;
+  --ui-bg-surface: #08090c;
+  --ui-bg-elevated: #111319;
+  --ui-bg-inset: #000000;
+  --ui-bg-header: rgba(0, 0, 0, 0.94);
+  --ui-bg-backdrop: rgba(0, 0, 0, 0.84);
+
+  --ui-border-subtle: rgba(255, 255, 255, 0.14);
+  --ui-border-interactive: rgba(255, 255, 255, 0.26);
+  --ui-border-strong: rgba(255, 255, 255, 0.36);
+
+  --ui-text-primary: #ffffff;
+  --ui-text-secondary: #adb5c7;
+  --ui-text-muted: #828b9e;
+
+  --ui-btn-bg: #12151d;
+  --ui-btn-bg-hover: #1d2230;
+  --ui-card-shadow: none;
+
+  --ui-preview-bg: #040507;
+  --ui-preview-check: rgba(255, 255, 255, 0.04);
+  --ui-scrollbar-thumb: rgba(180, 190, 212, 0.34);
+  --ui-scrollbar-thumb-hover: rgba(180, 190, 212, 0.58);
+}
+
+/* ===== STYLE OVERRIDE: OPTION 3 — HARDWARE CONSOLE (Pure CSS-Token Skin) ===== */
+:root[data-ui-style="console"] {
+  --ui-radius-card: 7px;
+  --ui-radius-btn: 5px;
+  --ui-radius-input: 5px;
+  --ui-team-top-bar: 0px;
+  --ui-team-left-bar: 4px;
+
+  --ui-btn-bg: linear-gradient(180deg, #272c36 0%, #1c2028 100%);
+  --ui-btn-bg-hover: linear-gradient(180deg, #323946 0%, #242934 100%);
+  --ui-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 0 rgba(0, 0, 0, 0.72);
+  --ui-btn-shadow-active: inset 0 2px 4px rgba(0, 0, 0, 0.65);
+  --ui-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 rgba(0, 0, 0, 0.65);
+
+  --ui-readout-bg: #050609;
+  --ui-readout-border: rgba(255, 255, 255, 0.18);
+  --ui-readout-pad-x: 10px;
+  --ui-readout-pad-y: 4px;
+  --ui-readout-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+:root[data-ui-theme="light"][data-ui-style="console"] {
+  --ui-btn-bg: linear-gradient(180deg, #ffffff 0%, #e7ecf4 100%);
+  --ui-btn-bg-hover: linear-gradient(180deg, #f8fafc 0%, #dce3ef 100%);
+  --ui-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 rgba(15, 23, 42, 0.22);
+  --ui-btn-shadow-active: inset 0 2px 3px rgba(15, 23, 42, 0.2);
+  --ui-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 0 rgba(15, 23, 42, 0.14);
+
+  --ui-readout-bg: #e2e7f0;
+  --ui-readout-border: rgba(15, 23, 42, 0.22);
+  --ui-readout-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.12);
+}
+
+/* ===== OPERATOR SURFACE ROOT BEHAVIOR & INTEGRATED SCROLLBARS ===== */
+html[data-ui-surface="operator"] {
+  color-scheme: dark;
+  background-color: var(--ui-bg-canvas);
+  accent-color: var(--ui-accent);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) var(--ui-scrollbar-track);
+}
+
+html[data-ui-surface="operator"][data-ui-theme="light"] {
+  color-scheme: light;
+}
+
+/* Integrated slim scrollbars on internal scroll containers */
+html[data-ui-surface="operator"] .cp-modal-body,
+html[data-ui-surface="operator"] .ln-log-stream,
+html[data-ui-surface="operator"] .sp-history-list,
+html[data-ui-surface="operator"] .cp-tabs {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-scrollbar-thumb) var(--ui-scrollbar-track);
+}
+
+/* Legacy WebKit fallback (strictly scoped so standard scrollbar-color is never conflicted) */
+@supports not (scrollbar-color: auto) {
+  html[data-ui-surface="operator"],
+  html[data-ui-surface="operator"] .cp-modal-body,
+  html[data-ui-surface="operator"] .ln-log-stream,
+  html[data-ui-surface="operator"] .sp-history-list {
+    scrollbar-width: auto;
+  }
+
+  html[data-ui-surface="operator"]::-webkit-scrollbar,
+  html[data-ui-surface="operator"] .cp-modal-body::-webkit-scrollbar,
+  html[data-ui-surface="operator"] .ln-log-stream::-webkit-scrollbar,
+  html[data-ui-surface="operator"] .sp-history-list::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  html[data-ui-surface="operator"]::-webkit-scrollbar-track,
+  html[data-ui-surface="operator"] .cp-modal-body::-webkit-scrollbar-track,
+  html[data-ui-surface="operator"] .ln-log-stream::-webkit-scrollbar-track,
+  html[data-ui-surface="operator"] .sp-history-list::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  html[data-ui-surface="operator"]::-webkit-scrollbar-thumb,
+  html[data-ui-surface="operator"] .cp-modal-body::-webkit-scrollbar-thumb,
+  html[data-ui-surface="operator"] .ln-log-stream::-webkit-scrollbar-thumb,
+  html[data-ui-surface="operator"] .sp-history-list::-webkit-scrollbar-thumb {
+    background-color: var(--ui-scrollbar-thumb);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  html[data-ui-surface="operator"]::-webkit-scrollbar-thumb:hover,
+  html[data-ui-surface="operator"] .cp-modal-body::-webkit-scrollbar-thumb:hover,
+  html[data-ui-surface="operator"] .ln-log-stream::-webkit-scrollbar-thumb:hover,
+  html[data-ui-surface="operator"] .sp-history-list::-webkit-scrollbar-thumb:hover {
+    background-color: var(--ui-scrollbar-thumb-hover);
+  }
+}
+
+/* ===== ACCESSIBLE FOCUS INDICATORS & NATIVE DIALOG SCROLL CONTAINMENT ===== */
+html[data-ui-surface="operator"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Modern Web Guidance: prevent background page scrolling under modal <dialog> */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-surface="operator"] *,
+  html[data-ui-surface="operator"] *::before,
+  html[data-ui-surface="operator"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Forced Colors Mode (Windows High Contrast) accessibility */
+@media (forced-colors: active) {
+  html[data-ui-surface="operator"] .cp-card,
+  html[data-ui-surface="operator"] .ln-card,
+  html[data-ui-surface="operator"] .cp-btn,
+  html[data-ui-surface="operator"] .ln-btn,
+  html[data-ui-surface="operator"] .cp-input,
+  html[data-ui-surface="operator"] .ln-input {
+    border: 1px solid CanvasText;
+  }
+
+  html[data-ui-surface="operator"] .cp-tab-btn[aria-selected="true"]::after {
+    border-block-end-color: Highlight;
+  }
+}

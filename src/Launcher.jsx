@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ScoreboardUI } from './components/ScoreboardUI';
 import { createDefaultGameState, mergeGameState } from './constants/defaultState';
+import { UI_STYLES, UI_THEMES, useOperatorSurface, useUiPreferences } from './utils/uiPreferences';
 import mainLogoAsset from './assets/logo.png';
 import './Launcher.css';
 
@@ -38,6 +39,8 @@ const LogStream = React.memo(function LogStream({ filteredLogs, logEndRef }) {
 });
 
 export default function Launcher() {
+  useOperatorSurface();
+  const { uiTheme, uiStyle, setUiTheme, setUiStyle } = useUiPreferences();
   const isTauri = isTauriRuntime();
 
   const [status, setStatus] = useState({
@@ -49,7 +52,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.3.2',
+    version: '0.4.0',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
@@ -369,8 +372,30 @@ export default function Launcher() {
         </div>
 
         <div className="ln-header-badges">
+          <button
+            type="button"
+            className="ln-pref-btn"
+            title="Cycle Color Mode (Dark / Light / AMOLED)"
+            onClick={() => {
+              const idx = UI_THEMES.findIndex((t) => t.id === uiTheme);
+              setUiTheme(UI_THEMES[(idx + 1) % UI_THEMES.length].id);
+            }}
+          >
+            ◐ {UI_THEMES.find((t) => t.id === uiTheme)?.label || 'Dark'}
+          </button>
+          <button
+            type="button"
+            className="ln-pref-btn"
+            title="Toggle Interface Style (Studio Obsidian / Hardware Console)"
+            onClick={() => {
+              const idx = UI_STYLES.findIndex((s) => s.id === uiStyle);
+              setUiStyle(UI_STYLES[(idx + 1) % UI_STYLES.length].id);
+            }}
+          >
+            ⊞ {uiStyle === 'console' ? 'Console' : 'Obsidian'}
+          </button>
           <span className={`ln-pill ${statusBadgeClass}`}>
-            <span className="ln-dot" />
+            <span className="ln-dot" aria-hidden="true" />
             {statusBadgeLabel}
           </span>
           <span className="ln-pill ln-pill-muted">
