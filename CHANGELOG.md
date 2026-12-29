@@ -8,6 +8,7 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2026-12-29 `5c149b9` — release: v0.6.0 (Beta) — broadcast playout desk, lower-thirds, 3PT animation & secondary overlays
 <!-- AUTO-COMMIT-LOG-END -->
 
 ---
