@@ -59,3 +59,105 @@ export const hsvToHex = (h, s, v) => {
     .padStart(2, '0');
   return `#${r}${g}${b}`.toUpperCase();
 };
+
+export const parseHexRgb = (hex) => {
+  if (!hex || typeof hex !== 'string') return null;
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : [r, g, b];
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : [r, g, b];
+  }
+  return null;
+};
+
+export const relativeLuminance = (rgb) => {
+  if (!rgb) return 0;
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const contrastRatio = (hexA, hexB) => {
+  const rgbA = parseHexRgb(hexA);
+  const rgbB = parseHexRgb(hexB);
+  if (!rgbA || !rgbB) return 1;
+  const l1 = relativeLuminance(rgbA);
+  const l2 = relativeLuminance(rgbB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+};
+
+const colorDistance = (hexA, hexB) => {
+  const rgbA = parseHexRgb(hexA);
+  const rgbB = parseHexRgb(hexB);
+  if (!rgbA || !rgbB) return 255;
+  const dr = rgbA[0] - rgbB[0];
+  const dg = rgbA[1] - rgbB[1];
+  const db = rgbA[2] - rgbB[2];
+  return Math.sqrt(dr * dr + dg * dg + db * db);
+};
+
+/**
+ * Computes the dynamic team palette for the 3-point foam glove,
+ * floating "+3" sticker badges, and post-glove score accent flash.
+ */
+export const getThreePointPalette = ({
+  colorMain,
+  colorSecondary,
+  colorTertiary,
+  colorQuaternary,
+} = {}) => {
+  const main = colorMain || '#73110a';
+  const secondary = colorSecondary || '#efefef';
+  const tertiary = colorTertiary || secondary;
+  const quaternary = colorQuaternary || '#efefef';
+
+  const isMainLight = relativeLuminance(parseHexRgb(main)) >= 0.45;
+
+  let gloveFill = secondary;
+  const gloveStroke = main;
+
+  if (contrastRatio(gloveFill, gloveStroke) < 2.6) {
+    if (contrastRatio(quaternary, gloveStroke) >= 2.6) {
+      gloveFill = quaternary;
+    } else {
+      gloveFill = isMainLight ? '#111827' : '#ffffff';
+    }
+  }
+
+  const badgeFill = gloveStroke;
+  const badgeOutline = gloveFill;
+
+  let scoreFlashColor = null;
+  for (const candidate of [secondary, tertiary]) {
+    if (
+      candidate &&
+      contrastRatio(candidate, main) >= 2.8 &&
+      colorDistance(candidate, quaternary) >= 95
+    ) {
+      scoreFlashColor = candidate;
+      break;
+    }
+  }
+  if (!scoreFlashColor) {
+    scoreFlashColor = isMainLight ? '#b47d14' : '#c9a24b';
+  }
+
+  return {
+    gloveFill,
+    gloveStroke,
+    badgeFill,
+    badgeOutline,
+    scoreFlashColor,
+  };
+};
+

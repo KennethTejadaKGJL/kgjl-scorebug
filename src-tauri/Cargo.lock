@@ -2011,7 +2011,7 @@ dependencies = [
 
 [[package]]
 name = "kgjl-scorebug"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "axum",
  "chrono",

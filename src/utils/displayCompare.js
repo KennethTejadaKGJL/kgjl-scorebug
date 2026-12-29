@@ -17,6 +17,51 @@ function areTeamsDisplayEqual(a, b) {
   );
 }
 
+function areLowerThirdEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (
+    a.visible !== b.visible ||
+    a.position !== b.position ||
+    a.playerNumber !== b.playerNumber ||
+    a.playerName !== b.playerName ||
+    a.headerTag !== b.headerTag ||
+    a.headshot !== b.headshot ||
+    a.tickerNote !== b.tickerNote
+  ) {
+    return false;
+  }
+  const sa = Array.isArray(a.stats) ? a.stats : [];
+  const sb = Array.isArray(b.stats) ? b.stats : [];
+  if (sa.length !== sb.length) return false;
+  for (let i = 0; i < sa.length; i += 1) {
+    if (sa[i]?.label !== sb[i]?.label || sa[i]?.value !== sb[i]?.value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function areStandaloneLowerThirdEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (
+    a.visible !== b.visible ||
+    a.format !== b.format ||
+    a.theme !== b.theme ||
+    a.position !== b.position ||
+    a.replaceScorebug !== b.replaceScorebug
+  ) {
+    return false;
+  }
+  if (a.payload === b.payload) return true;
+  try {
+    return JSON.stringify(a.payload || {}) === JSON.stringify(b.payload || {});
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Compares only the visual fields rendered by `ScoreboardUI` (OBS 4K Overlay,
  * Control Panel preview, Settings preview, and Launcher preview) so 10Hz clock
@@ -41,8 +86,22 @@ export function areScoreboardDisplayEqual(prev, next) {
     a.timeoutsFirstHalf !== b.timeoutsFirstHalf ||
     a.timeoutsSecondHalf !== b.timeoutsSecondHalf ||
     a.timeoutsOT !== b.timeoutsOT ||
+    (a.broadcastGraphics?.scorebugVisible !== false) !==
+      (b.broadcastGraphics?.scorebugVisible !== false) ||
     !areTeamsDisplayEqual(a.leftTeam, b.leftTeam) ||
-    !areTeamsDisplayEqual(a.rightTeam, b.rightTeam)
+    !areTeamsDisplayEqual(a.rightTeam, b.rightTeam) ||
+    !areLowerThirdEqual(
+      a.broadcastGraphics?.leftLowerThird,
+      b.broadcastGraphics?.leftLowerThird,
+    ) ||
+    !areLowerThirdEqual(
+      a.broadcastGraphics?.rightLowerThird,
+      b.broadcastGraphics?.rightLowerThird,
+    ) ||
+    !areStandaloneLowerThirdEqual(
+      a.broadcastGraphics?.standaloneLowerThird,
+      b.broadcastGraphics?.standaloneLowerThird,
+    )
   ) {
     return false;
   }

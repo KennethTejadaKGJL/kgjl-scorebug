@@ -26,9 +26,19 @@ Before grepping or reading multiple source files, read only the relevant doc bel
 - **OBS Overlay**: Maintain clean 3840×2160 (4K, 16:9) transparent browser-source rendering at `/?overlay=true` (auto-fitting smaller preview viewports).
 
 ## Release & README Hygiene
+- **Goal: Official Release at `v1.0.0`**: Keep `v0.1.0-alpha.1` as **Alpha** (`Pre-release`) and publish all `v0.x.x` versions as **Beta** (`--prerelease`, titled `KGJL Scorebug v0.x.x (Beta)`) until the official stable `v1.0.0` release.
 - **Update README on every version release (strict)**: Before committing and publishing any new version, update `README.md` with any relevant changes and include a **short, concise** What's New section (`## 🆕 What's New in v<version>`) directly under the main description that matches (or closely mirrors) the GitHub Releases page notes.
 - Keep version numbers synchronized across `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and `src/Launcher.jsx` before tagging a release.
 - **Do NOT wait for GitHub Actions release builds to finish**: After `gh release create`, check once (`gh run list --workflow release.yml --limit 1`) to confirm the workflow is queued, then stop and return the GitHub Release URL + Actions run URL to the user. Never run `gh run watch` or poll CI to completion.
+
+## v1.0.0 Roadmap & Product Direction
+- **4 Major Updates to `v1.0.0` (`v0.6.0` → `v0.9.0` → `v1.0.0`)**: Only **4 major Beta updates** remain before the official stable `v1.0.0` release — scope each milestone cleanly so `v0.9.0` is dedicated to stability & hardening.
+- **Platform Stability First**: Prioritize rock-solid server, WebSocket, desktop (Windows x64 / macOS arm64), and mobile LAN stability before cutting the official stable `v1.0.0` release.
+- **Dedicated Broadcast Control Panel**: Plan and build an additional control panel tailored for the **broadcasting / graphics side** (separate from or alongside the core game-clock/scoring operator).
+- **Animated Player-Stats Lower-Thirds**: Support triggering smooth, broadcast-grade animated lower-thirds with player stats through the scorebug overlay.
+- **2 Additional Broadcast Overlay Outputs**: Support at least **2 more dedicated overlay outputs** beyond the main scorebug (`/MainOverlay`) for additional broadcast graphics such as **lineups, stat graphics, shot charts, and more**.
+- **Multi-Source Player Stats Ingestion**: Design player-stats ingestion to be source-agnostic — capable of receiving live stats via **WebSocket**, **Google Sheets**, other external feeds, and our own **experimental Stats Panel** (whose workflow and UX will be reworked).
+- **External Clock & Score Ingestion Mode**: Support a dedicated mode to receive live **game clock, shot clock, and/or score data** from **traditional scorekeeping/broadcast devices**, **OCR software**, and **live-updating files** (`XML`, `JSON`, `TXT`, etc.).
 
 ## Branding & Attribution
 - Project name and branding: **KGJL Scorebug** (`kgjl-scorebug`). Do not reintroduce legacy `SKBL` branding.

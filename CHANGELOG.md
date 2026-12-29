@@ -8,8 +8,21 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
-- 2026-12-29 `633b159` — release: v0.5.0 (Beta)
 <!-- AUTO-COMMIT-LOG-END -->
+
+---
+
+## [v0.6.0] (Beta) — 2026-12-29
+
+**Theme:** Broadcast Playout Workstation, Scorebug In/Out & 3PT Glove Animations, Integrated & 6 Standalone Lower-Thirds, and Secondary Broadcast Overlays (`/Overlay2` & `/Overlay3`)
+
+- **Broadcast Playout Workstation (`/BroadcastPanel`)**: Built a dedicated desktop control-room playout desk (`src/BroadcastPanel.jsx`, `src/BroadcastPanel.css`, `src/components/OutputMonitors.jsx`) with a live telemetry & tally lamp transport bar, a **4-Output Live Multi-Viewer Wall** previewing `/MainOverlay` (4K L3 Crop / 16:9 Full toggle), `/Overlay2`, `/Overlay3` (with PVW standby peek), and `/TVScoreboard` simultaneously with zero iframe overhead, a left **Quick-Fire Rundown Cue Stack**, and an accessible tabbed PVW/PGM Inspector.
+- **Toggleable Scorebug In/Out Animations (All States)**: Added authoritative `broadcastGraphics.scorebugVisible` (`src-tauri/src/game_engine.rs`, `src/components/ScoreboardUI.jsx`, `src/Overlay.css`) with pure GPU-composited entrance/exit animations on `.scorebug-master-rig` that work cleanly across compact, single-wing, and dual-wing scorebug states.
+- **6 Standalone Broadcast Lower-Third Formats + Away / Home / Neutral Mode**: Added `StandaloneLowerThird` (`src/components/StandaloneLowerThird.jsx/.css`, `src/constants/lowerThirdFormats.js`) supporting **Player Stat Card** (portrait cutout, Pos/#, inverted PTS pill & arrow ticker), **Half / Quarter Splits** (top column tab, 2 split rows & optional sponsor badge), **Player Fact / Bio** (2-line milestone note with accent callout), **Head-to-Head Star Matchup Duel**, **Scoring Run / Momentum**, and **Coach / Headline ID** — all supporting **Away**, **Home**, and **Neutral** broadcast themes, **Left / Center / Right** positioning, and seamless scorebug fade-out replacement (or stack-above mode).
+- **3-Point Foam Glove Celebration Animation on `/MainOverlay`**: Added a 1.22s GPU-composited broadcast 3-pointer celebration whenever a live `+3` is scored by Away or Home (`src/components/ThreePointGlove.jsx`, `src/utils/color.js`, `src/components/ScoreboardUI.jsx`, `src/Overlay.css`) — featuring 2-stage score anticipation exit, bottom-pill-clipped foam 3-point glove with cutout and palm `+3`, two inverted floating `+3` die-cut stickers, clockwise wrist-wave dip, post-glove 1.16× team-accent score slam, dynamic team-color adaptation (with contrast fallback & broadcast gold flash), lower-third wing compatibility, and a non-enumerable `LOAD_STATE`/`RESET_STATE` hydration guard so page reloads never false-trigger (`tests/threePoint.test.mjs`).
+- **Integrated Dual-Wing Player-Stats Lower-Thirds on `/MainOverlay`**: Integrated pure GPU-composited (`transform: translate3d` + `opacity`) Away & Home extending wings directly into `ScoreboardUI` — sliding team name strips, extending main/sub bars & bottom ticker notes, rising top player-name/tag header tabs, player portrait cutouts, inverted primary stat highlight pills, and 3 additional stat columns (leaving the compact scorebug pixel-identical when closed).
+- **2 Additional Broadcast Overlay Outputs (`/Overlay2` & `/Overlay3`)**: Added two independent, transparent 1920×1080 OBS/vMix overlay outputs supporting **Starting Lineups**, **Team Comparison**, **FIBA Shot Chart**, and **Player Spotlight** templates, backed by authoritative `broadcastGraphics` state in Rust (`src-tauri/src/game_engine.rs`).
+- **Windows HDMI TV Projector Stability Fixes**: Resolved WebView2 close deadlocks when closing the HDMI projector from the Launcher and added a loopback `/api/projector/close` path so pressing `Esc` inside the native projector window closes it cleanly on Windows without leaving an invisible always-on-top window.
 
 ---
 

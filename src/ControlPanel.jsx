@@ -773,6 +773,15 @@ export default function ControlPanel({
                 ↗ TV Board
               </a>
               <a
+                href="/BroadcastPanel"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cp-nav-chip"
+                title="Open Broadcast Graphics & Lower-Thirds Producer Panel"
+              >
+                ↗ Broadcast
+              </a>
+              <a
                 href="/StatsPanel"
                 target="_blank"
                 rel="noopener noreferrer"

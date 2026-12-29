@@ -7,7 +7,7 @@ use axum::{
     },
     http::{header, HeaderMap, StatusCode, Uri},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
 use chrono::Local;
@@ -122,6 +122,7 @@ pub trait ServerCallbacks: Send + Sync + 'static {
     fn on_state_patch(&self, patch: &Value);
     fn on_clients_changed(&self, count: usize);
     fn on_clients_list_changed(&self, _clients: &[ConnectedClient]) {}
+    fn on_close_projector(&self) {}
 }
 
 struct SharedState {
@@ -452,6 +453,7 @@ pub async fn start_http_server(
     let app = Router::new()
         .route("/api/ip", get(api_ip))
         .route("/api/health", get(api_health))
+        .route("/api/projector/close", post(api_projector_close))
         .route("/sync", get(ws_handler))
         .fallback(get(static_handler))
         .with_state(shared.clone());
@@ -599,6 +601,17 @@ async fn api_health(State(state): State<Arc<SharedState>>) -> Json<Value> {
         "isGameActive": is_game_active,
         "clients": clients
     }))
+}
+
+async fn api_projector_close(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<Arc<SharedState>>,
+) -> Response {
+    if !addr.ip().is_loopback() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    state.callbacks.on_close_projector();
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn static_handler(

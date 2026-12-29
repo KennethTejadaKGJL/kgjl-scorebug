@@ -63,7 +63,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.5.0',
+    version: '0.6.0',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
@@ -313,6 +313,9 @@ export default function Launcher() {
 
   const localUrl = `http://localhost:${status.port}/`;
   const overlayUrl = `http://localhost:${status.port}/MainOverlay`;
+  const overlay2Url = `http://localhost:${status.port}/Overlay2`;
+  const overlay3Url = `http://localhost:${status.port}/Overlay3`;
+  const broadcastUrl = `http://localhost:${status.port}/BroadcastPanel`;
   const scoreboardUrl = `http://localhost:${status.port}/TVScoreboard`;
   const statsUrl = `http://localhost:${status.port}/StatsPanel`;
   const lanUrl = `http://${status.localIp}:${status.port}/`;
@@ -895,10 +898,32 @@ export default function Launcher() {
               </button>
               <button
                 type="button"
+                className="ln-btn ln-btn-accent"
+                onClick={() => openUrl(broadcastUrl)}
+                disabled={!status.running}
+              >
+                🎬 Broadcast Panel
+              </button>
+              <button
+                type="button"
                 className="ln-btn"
                 onClick={() => copyText('obs', overlayUrl)}
               >
-                {copiedTarget === 'obs' ? '✓ Copied OBS URL' : '⎘ Copy OBS URL'}
+                {copiedTarget === 'obs' ? '✓ Copied /MainOverlay' : '⎘ Copy /MainOverlay'}
+              </button>
+              <button
+                type="button"
+                className="ln-btn"
+                onClick={() => copyText('ov2', overlay2Url)}
+              >
+                {copiedTarget === 'ov2' ? '✓ Copied /Overlay2' : '⎘ Copy /Overlay2'}
+              </button>
+              <button
+                type="button"
+                className="ln-btn"
+                onClick={() => copyText('ov3', overlay3Url)}
+              >
+                {copiedTarget === 'ov3' ? '✓ Copied /Overlay3' : '⎘ Copy /Overlay3'}
               </button>
               <button
                 type="button"

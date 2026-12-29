@@ -3,11 +3,18 @@ import { ScoreboardUI } from './ScoreboardUI';
 import { areScoreboardDisplayEqual } from '../utils/displayCompare';
 
 const arePreviewPropsEqual = (prev, next) =>
-  prev.className === next.className && areScoreboardDisplayEqual(prev, next);
+  prev.className === next.className &&
+  prev.wide === next.wide &&
+  areScoreboardDisplayEqual(prev, next);
 
-const ScoreboardPreview = React.memo(function ScoreboardPreview({ gameState, className = '' }) {
+const ScoreboardPreview = React.memo(function ScoreboardPreview({
+  gameState,
+  className = '',
+  wide = false,
+}) {
   const previewRef = useRef(null);
-  const [previewScale, setPreviewScale] = useState(0.5);
+  const cropWidth = wide ? 3660 : 1364;
+  const [previewScale, setPreviewScale] = useState(wide ? 0.25 : 0.5);
 
   useLayoutEffect(() => {
     const el = previewRef.current;
@@ -15,18 +22,20 @@ const ScoreboardPreview = React.memo(function ScoreboardPreview({ gameState, cla
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.contentRect.width > 0) {
-          // Cropped scorebug is 1364px wide on the native 3840x2160 (4K) canvas
-          const next = entry.contentRect.width / 1364;
+          const next = entry.contentRect.width / cropWidth;
           setPreviewScale((prev) => (Math.abs(prev - next) > 0.0005 ? next : prev));
         }
       }
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [cropWidth]);
 
   return (
-    <div ref={previewRef} className={`cp-preview-shell ${className}`.trim()}>
+    <div
+      ref={previewRef}
+      className={`cp-preview-shell ${wide ? 'is-wide' : ''} ${className}`.trim()}
+    >
       <div className="cp-preview-stage" style={{ transform: `scale(${previewScale})` }}>
         <div className="cp-preview-canvas">
           <ScoreboardUI gameState={gameState} />

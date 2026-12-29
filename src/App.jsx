@@ -5,11 +5,16 @@ const ControlPanel = lazy(() => import('./ControlPanel'));
 const Launcher = lazy(() => import('./Launcher'));
 const Scoreboard = lazy(() => import('./Scoreboard'));
 const StatsPanel = lazy(() => import('./StatsPanel'));
+const BroadcastPanel = lazy(() => import('./BroadcastPanel'));
+const SecondaryOverlay = lazy(() => import('./SecondaryOverlay'));
 
 const PAGE_TITLES = {
   overlay: 'KGJL Scorebug — Overlay',
+  overlay2: 'KGJL Scorebug — Overlay 2',
+  overlay3: 'KGJL Scorebug — Overlay 3',
   scoreboard: 'KGJL Scorebug — TV Scoreboard',
   stats: 'KGJL Scorebug — Stats Panel (Beta)',
+  broadcast: 'KGJL Scorebug — Broadcast Graphics Panel',
   'control-panel': 'KGJL Scorebug — Control Panel',
 };
 
@@ -18,6 +23,9 @@ function App() {
     const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
     if (pathname === '/mainoverlay' || params.get('overlay') === 'true') return 'overlay';
+    if (pathname === '/overlay2') return 'overlay2';
+    if (pathname === '/overlay3') return 'overlay3';
+    if (pathname === '/broadcastpanel') return 'broadcast';
     if (pathname === '/tvscoreboard' || params.get('scoreboard') === 'true') return 'scoreboard';
     if (pathname === '/statspanel' || params.get('stats') === 'true') return 'stats';
     if (
@@ -71,6 +79,30 @@ function App() {
     return (
       <Suspense fallback={null}>
         <Overlay />
+      </Suspense>
+    );
+  }
+
+  if (mode === 'overlay2') {
+    return (
+      <Suspense fallback={null}>
+        <SecondaryOverlay slot="overlay2" />
+      </Suspense>
+    );
+  }
+
+  if (mode === 'overlay3') {
+    return (
+      <Suspense fallback={null}>
+        <SecondaryOverlay slot="overlay3" />
+      </Suspense>
+    );
+  }
+
+  if (mode === 'broadcast') {
+    return (
+      <Suspense fallback={null}>
+        <BroadcastPanel />
       </Suspense>
     );
   }

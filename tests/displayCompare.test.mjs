@@ -60,3 +60,41 @@ test('areScoreboardDisplayEqual detects whole-second flip, <1:00 tenths, and 5s 
     false,
   );
 });
+
+test('areScoreboardDisplayEqual detects scorebugVisible toggle and standaloneLowerThird changes', () => {
+  const base = createDefaultGameState();
+
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base },
+      {
+        gameState: {
+          ...base,
+          broadcastGraphics: { ...base.broadcastGraphics, scorebugVisible: false },
+        },
+      },
+    ),
+    false,
+  );
+
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base },
+      {
+        gameState: {
+          ...base,
+          broadcastGraphics: {
+            ...base.broadcastGraphics,
+            standaloneLowerThird: {
+              ...base.broadcastGraphics.standaloneLowerThird,
+              visible: true,
+              format: 'scoring_run',
+              theme: 'neutral',
+            },
+          },
+        },
+      },
+    ),
+    false,
+  );
+});

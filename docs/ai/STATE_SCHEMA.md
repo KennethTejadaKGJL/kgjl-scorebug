@@ -38,6 +38,8 @@
 | `gameTitle` | `string` | `""` | Header/log title (max 100 chars) |
 | `banner` | `string` | `"KGJL SCOREBUG"` | Bottom overlay ticker (max 200 chars) |
 | `isGameActive` | `boolean` | `false` | Enables `gameState.json` persistence & `logEntries` |
+| `uiTheme` / `uiStyle` | `"dark"\|"light"\|"amoled"` / `"obsidian"\|"console"` | `"dark"` / `"obsidian"` | Operator theme synced across operator views (excluded from overlays/TV) |
+| `broadcastGraphics` | `BroadcastGraphicsState` | See below | Scorebug In/Out, integrated wings, standalone lower-thirds, `/Overlay2`, `/Overlay3` |
 | `logEntries` | `LogEntry[]` | `[]` | `{ systemTime, gameClock, event }` (persisted to disk & `Logs/`; omitted from WS/IPC wire payloads) |
 
 ### `TeamState` Fields
@@ -51,6 +53,14 @@
 | `colorMain` / `colorSecondary` / `colorTertiary` / `colorQuaternary` | `string` | Hex strings (max 32 chars) |
 | `logo` | `string \| null` | `null` |
 
+### `BroadcastGraphicsState` Fields
+| JSON Key | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `scorebugVisible` | `boolean` | `true` | Master toggleable In/Out animation for the scorebug across all states (including open side wings) |
+| `leftLowerThird` / `rightLowerThird` | `PlayerLowerThirdState` | `visible: false` | Integrated Away/Home scorebug wings (`visible`, `position`, `playerNumber`, `playerName`, `headerTag`, `headshot`, `stats[4]`, `tickerNote`, `autoHideSec`) |
+| `standaloneLowerThird` | `StandaloneLowerThirdState` | `visible: false` | `{ visible, format ("player_card"\|"player_splits"\|"player_note"\|"head_to_head"\|"scoring_run"\|"coach_official"), theme ("away"\|"home"\|"neutral"), position ("left"\|"center"\|"right"), replaceScorebug (default true), autoHideSec, payload }` |
+| `overlay2` / `overlay3` | `SecondaryOverlayState` | `visible: false` | `{ visible, template ("lineups"\|"team_stats"\|"shot_chart"\|"player_card"), title, payload }` |
+
 ## WebSocket Protocol (`/sync`, max message 2 MB)
 - **Client → Server**:
   - `{ "type": "REQUEST_STATE" }` → Server replies directly with `{ "type": "LOAD_STATE", "state": WireGameState }` (`logEntries` omitted).
@@ -62,10 +72,11 @@
 ## HTTP Endpoints (`http_server.rs`)
 - `GET /api/ip` → `{ "ip": "<lan-ip>" }`
 - `GET /api/health` → `{ "status": "ok", "isGameActive": bool, "clients": number }` (lock-free atomics)
-- `GET /*` → Embedded `dist/` with SHA-256 `ETag` + `If-None-Match` (`304 Not Modified`) and `Cache-Control` (`public, max-age=31536000, immutable` for `/assets/*`, `no-cache` for `index.html`).
+- `POST /api/projector/close` → Loopback-only trigger to close the native HDMI TV Projector window cleanly (used on `Esc` from the projector WebView)
+- `GET /*` → Embedded `dist/` with host-only loopback guard on `/Launcher` (`403 Forbidden` for remote IPs), SHA-256 `ETag` + `If-None-Match` (`304 Not Modified`), and `Cache-Control` (`public, max-age=31536000, immutable` for `/assets/*`, `no-cache` for `index.html`).
 
 ## Tauri v2 IPC (`src-tauri/src/lib.rs` ↔ `src/Launcher.jsx`)
-- **Commands (`invoke`)**: `get_server_status`, `get_game_state` (wire JSON without `logEntries`), `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
+- **Commands (`invoke`)**: `get_server_status`, `get_game_state` (wire JSON without `logEntries`), `patch_game_state(patch)`, `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `list_monitors`, `get_projector_status`, `open_tv_projector(monitorIndex)`, `close_tv_projector`, `get_clients`, `get_blocked_ips`, `kick_client(clientId)`, `block_client_ip(ip)`, `unblock_client_ip(ip)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
 - **Events (`listen`)** *(paused while Launcher window is hidden in system tray; catch-up snapshot emitted on restore)*:
   - `server-status` (`ServerStatus`)
   - `server-log` (`{ id, timestamp, level, message }`)
@@ -73,3 +84,5 @@
   - `game-state` (wire `GameState` — startup, `SAVE_STATE`, `RESET_STATE`, and tray restore)
   - `game-patch` (partial JSON diff — ticks and partial patches)
   - `client-count` (`number`)
+  - `clients-updated` (`ClientInfo[]`)
+  - `projector-status` (`ProjectorStatus`)

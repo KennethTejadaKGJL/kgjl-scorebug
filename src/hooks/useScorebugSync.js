@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { createDefaultGameState, mergeGameState } from '../constants/defaultState';
+import {
+  createDefaultGameState,
+  markHydrationSnapshot,
+  mergeGameState,
+} from '../constants/defaultState';
 
 const BASE_RECONNECT_DELAY_MS = 500;
 const MAX_RECONNECT_DELAY_MS = 5000;
@@ -81,14 +85,16 @@ export function useScorebugSync({ role = 'client', shouldCommitState } = {}) {
           }
 
           if (data.type === 'LOAD_STATE' && data.state) {
-            const next = mergeGameState(createDefaultGameState(), data.state);
+            const next = markHydrationSnapshot(mergeGameState(createDefaultGameState(), data.state));
             gameStateRef.current = next;
             committedStateRef.current = next;
             setGameState(next);
           } else if (data.type === 'RESET_STATE') {
-            const next = data.state
-              ? mergeGameState(createDefaultGameState(), data.state)
-              : createDefaultGameState();
+            const next = markHydrationSnapshot(
+              data.state
+                ? mergeGameState(createDefaultGameState(), data.state)
+                : createDefaultGameState(),
+            );
             gameStateRef.current = next;
             committedStateRef.current = next;
             setGameState(next);

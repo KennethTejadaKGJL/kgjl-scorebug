@@ -262,6 +262,14 @@ impl ServerCallbacks for AppManager {
             let _ = self.app.emit("clients-updated", clients);
         }
     }
+
+    fn on_close_projector(&self) {
+        let app_clone = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            let mgr = app_clone.state::<Arc<AppManager>>().inner().clone();
+            close_projector_window(&app_clone, &mgr);
+        });
+    }
 }
 
 #[tauri::command]
@@ -526,31 +534,38 @@ async fn open_tv_projector(
         .map(|n| format!("Display {} ({n})", monitor_index + 1))
         .unwrap_or_else(|| format!("Display {}", monitor_index + 1));
 
-    // Close any existing projector window first so switching displays is seamless
+    // Reuse existing projector window when switching displays to avoid WebView2 destroy/create races
     if let Some(existing) = app.get_webview_window(PROJECTOR_WINDOW_LABEL) {
-        let _ = existing.destroy();
+        let _ = existing.set_fullscreen(false);
+        let _ = existing.set_position(Position::Physical(pos));
+        let _ = existing.set_size(Size::Physical(size));
+        let _ = existing.set_always_on_top(true);
+        let _ = existing.set_fullscreen(true);
+        let _ = existing.show();
+        let _ = existing.set_focus();
+    } else {
+        let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/TVScoreboard"))
+            .map_err(|e| format!("Invalid scoreboard URL: {e}"))?;
+
+        let win = WebviewWindowBuilder::new(&app, PROJECTOR_WINDOW_LABEL, WebviewUrl::External(url))
+            .title("KGJL Scorebug — TV Projector")
+            .decorations(false)
+            .always_on_top(true)
+            .resizable(false)
+            .skip_taskbar(true)
+            .visible(false)
+            .initialization_script(
+                "window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); fetch('/api/projector/close', { method: 'POST' }).catch(() => {}); } });",
+            )
+            .build()
+            .map_err(|e| format!("Failed to open TV projector window: {e}"))?;
+
+        let _ = win.set_position(Position::Physical(pos));
+        let _ = win.set_size(Size::Physical(size));
+        let _ = win.set_fullscreen(true);
+        let _ = win.show();
+        let _ = win.set_focus();
     }
-
-    let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/TVScoreboard"))
-        .map_err(|e| format!("Invalid scoreboard URL: {e}"))?;
-
-    let win = WebviewWindowBuilder::new(&app, PROJECTOR_WINDOW_LABEL, WebviewUrl::External(url))
-        .title("KGJL Scorebug — TV Projector")
-        .decorations(false)
-        .always_on_top(true)
-        .resizable(false)
-        .skip_taskbar(true)
-        .visible(false)
-        .initialization_script(
-            "window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { window.close(); } });",
-        )
-        .build()
-        .map_err(|e| format!("Failed to open TV projector window: {e}"))?;
-
-    let _ = win.set_position(Position::Physical(pos));
-    let _ = win.set_size(Size::Physical(size));
-    let _ = win.set_fullscreen(true);
-    let _ = win.show();
 
     if let Ok(mut guard) = manager.projector_monitor.lock() {
         *guard = Some((monitor_index, display_name.clone()));
@@ -569,13 +584,12 @@ async fn open_tv_projector(
     Ok(status)
 }
 
-#[tauri::command]
-fn close_tv_projector(
-    app: AppHandle,
-    manager: State<'_, Arc<AppManager>>,
-) -> Result<ProjectorStatus, String> {
+fn close_projector_window(app: &AppHandle, manager: &AppManager) -> ProjectorStatus {
     if let Some(win) = app.get_webview_window(PROJECTOR_WINDOW_LABEL) {
-        let _ = win.destroy();
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_fullscreen(false);
+        let _ = win.hide();
+        let _ = win.close();
         manager.push_log("INFO", "TV Scoreboard Projector closed.");
     }
     if let Ok(mut guard) = manager.projector_monitor.lock() {
@@ -587,7 +601,15 @@ fn close_tv_projector(
         monitor_name: None,
     };
     let _ = app.emit("projector-status", &status);
-    Ok(status)
+    status
+}
+
+#[tauri::command]
+async fn close_tv_projector(
+    app: AppHandle,
+    manager: State<'_, Arc<AppManager>>,
+) -> Result<ProjectorStatus, String> {
+    Ok(close_projector_window(&app, manager.inner()))
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -689,11 +711,12 @@ pub fn run() {
                             });
                         }
                         "quit" => {
-                            if let Some(proj) = app_handle.get_webview_window(PROJECTOR_WINDOW_LABEL) {
-                                let _ = proj.destroy();
-                            }
                             let app_clone = app_handle.clone();
                             tauri::async_runtime::spawn(async move {
+                                if let Some(proj) = app_clone.get_webview_window(PROJECTOR_WINDOW_LABEL) {
+                                    let _ = proj.set_fullscreen(false);
+                                    let _ = proj.close();
+                                }
                                 mgr.stop().await;
                                 app_clone.exit(0);
                             });
@@ -718,7 +741,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             let label = window.label();
             if label == PROJECTOR_WINDOW_LABEL {
-                if matches!(event, WindowEvent::Destroyed) {
+                if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
                     let app_handle = window.app_handle();
                     let mgr = app_handle.state::<Arc<AppManager>>();
                     if let Ok(mut guard) = mgr.projector_monitor.lock() {
@@ -755,7 +778,8 @@ pub fn run() {
                             );
                         } else {
                             if let Some(proj) = app_handle.get_webview_window(PROJECTOR_WINDOW_LABEL) {
-                                let _ = proj.destroy();
+                                let _ = proj.set_fullscreen(false);
+                                let _ = proj.close();
                             }
                             mgr.stop().await;
                             app_handle.exit(0);

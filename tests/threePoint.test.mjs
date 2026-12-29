@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getThreePointPalette } from '../src/utils/color.js';
+import {
+  createDefaultGameState,
+  isHydrationSnapshot,
+  markHydrationSnapshot,
+  mergeGameState,
+} from '../src/constants/defaultState.js';
+
+test('getThreePointPalette adapts dark-pill team colors (light glove, team ink, gold flash)', () => {
+  const palette = getThreePointPalette({
+    colorMain: '#73110a',
+    colorSecondary: '#efefef',
+    colorTertiary: '#73110a',
+    colorQuaternary: '#efefef',
+  });
+
+  assert.equal(palette.gloveFill, '#efefef');
+  assert.equal(palette.gloveStroke, '#73110a');
+  assert.equal(palette.badgeFill, '#73110a');
+  assert.equal(palette.badgeOutline, '#efefef');
+  assert.equal(palette.scoreFlashColor, '#c9a24b');
+});
+
+test('getThreePointPalette adapts light-pill team colors (dark accent glove, light ink, accent flash)', () => {
+  const palette = getThreePointPalette({
+    colorMain: '#efefef',
+    colorSecondary: '#1d4ed8',
+    colorTertiary: '#1d4ed8',
+    colorQuaternary: '#b91c1c',
+  });
+
+  assert.equal(palette.gloveFill, '#1d4ed8');
+  assert.equal(palette.gloveStroke, '#efefef');
+  assert.equal(palette.badgeFill, '#efefef');
+  assert.equal(palette.badgeOutline, '#1d4ed8');
+  assert.equal(palette.scoreFlashColor, '#1d4ed8');
+});
+
+test('getThreePointPalette guarantees readable contrast when main and secondary colors match', () => {
+  const darkMono = getThreePointPalette({
+    colorMain: '#111111',
+    colorSecondary: '#111111',
+    colorTertiary: '#111111',
+    colorQuaternary: '#111111',
+  });
+  assert.equal(darkMono.gloveFill, '#ffffff');
+  assert.equal(darkMono.gloveStroke, '#111111');
+
+  const lightMono = getThreePointPalette({
+    colorMain: '#f5f5f5',
+    colorSecondary: '#f5f5f5',
+    colorTertiary: '#f5f5f5',
+    colorQuaternary: '#f5f5f5',
+  });
+  assert.equal(lightMono.gloveFill, '#111827');
+  assert.equal(lightMono.gloveStroke, '#f5f5f5');
+});
+
+test('hydration snapshot tag is non-enumerable and cleared automatically on live patches', () => {
+  const hydrated = markHydrationSnapshot(createDefaultGameState());
+  assert.equal(isHydrationSnapshot(hydrated), true);
+
+  // Must never serialize over WebSocket / SAVE_STATE JSON
+  const serialized = JSON.parse(JSON.stringify(hydrated));
+  assert.equal(isHydrationSnapshot(serialized), false);
+  assert.equal(Object.keys(hydrated).some((k) => k.includes('hydration')), false);
+
+  // Any live patch creates a clean object that is NOT a hydration snapshot
+  const patched = mergeGameState(hydrated, { leftTeam: { score: 3 } });
+  assert.equal(isHydrationSnapshot(patched), false);
+  assert.equal(patched.leftTeam.score, 3);
+});

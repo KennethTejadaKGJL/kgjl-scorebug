@@ -8,21 +8,21 @@
 
 ---
 
-## 🆕 What's New in v0.5.0 (Beta)
+## 🆕 What's New in v0.6.0 (Beta)
 
-- **HDMI TV / LED Wall Fullscreen Projector**: Launch a borderless, 1-frame GPU-to-HDMI fullscreen TV Scoreboard directly onto any connected display from the Desktop Launcher (with display picker, refresh, move, and `Esc` / one-click close).
-- **Launcher Settings & Cross-Page Theme Sync**: Replaced the Launcher header toggles with a **⚙ Settings** button opening the full 4-tab Settings modal, and synced `Dark / Light / AMOLED` + `Obsidian / Console` preferences across all operator views (`Launcher`, `Control Panel`, `Stats Panel`) while keeping OBS Overlay & TV Scoreboard untouched.
-- **Clients Management Page & Host-Only Security**: Added a **Clients** page in the Desktop Launcher showing connected devices, roles, active pages, and IPs with admin **Disconnect** & **Block/Unblock IP** controls, and locked `/Launcher` (`403 Forbidden`) to the host PC only.
-- **Clean Page URLs, Shot Clock Fix & AGPL-3.0 License**: Added clean routes (`/MainOverlay`, `/TVScoreboard`, `/StatsPanel`, `/Launcher` with legacy query aliases), kept the shot clock armed at `0.0` while the game clock runs (so **24**/**14** immediately resumes countdown) with **⏸ STOP SC** stopping the game clock, and licensed the project under **GNU AGPL-3.0-or-later**.
+- **Broadcast Playout Workstation (`/BroadcastPanel`)**: Added a desktop control-room playout desk with a **4-Output Live Multi-Viewer** (`/MainOverlay`, `/Overlay2`, `/Overlay3`, `/TVScoreboard`), live tally transport bar, quick-fire Rundown Cue Stack, and PVW/PGM Inspector.
+- **Scorebug In/Out, 3PT Foam Glove & Integrated Lower-Third Wings**: Added toggleable GPU-composited Scorebug In/Out animations across all states, a dynamic team-colored **3-Point Foam Glove** `+3` celebration on `/MainOverlay`, and sliding Away/Home player-stats wings.
+- **6 Standalone Lower-Third Formats (Away / Home / Neutral)**: Added **Player Stat Card**, **Half / Quarter Splits**, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run**, and **Coach / Headline ID** with Left/Center/Right positioning and seamless scorebug replacement.
+- **2 New Broadcast Outputs (`/Overlay2` & `/Overlay3`) & Projector Fix**: Added two independent 1920×1080 transparent OBS/vMix overlays (Lineups, Team Comparison, FIBA Shot Chart, Player Spotlight) and fixed Windows HDMI projector close/`Esc` behavior.
 
 ---
 
 ## 📸 Screenshots
 
-### Broadcast Overlay (`/?overlay=true`)
+### Broadcast Overlay (`/MainOverlay`)
 ![OBS Broadcast Overlay](docs/screenshots/overlay.png)
 
-### TV / Arena Scoreboard (`/?scoreboard=true`)
+### TV / Arena Scoreboard (`/TVScoreboard`)
 ![TV / Arena Scoreboard](docs/screenshots/tv-scoreboard.png)
 
 ### Control Panel (Desktop & Mobile LAN)
@@ -44,7 +44,7 @@
 ```mermaid
 flowchart LR
   subgraph Host["Single Authoritative Rust Engine (src-tauri)"]
-    ENG["game_engine.rs\nClock · Fouls · Timeouts · 2-Min Rule"]
+    ENG["game_engine.rs\nClock · Fouls · Timeouts · Graphics"]
     SRV["http_server.rs\nAxum HTTP + /sync WebSocket"]
     FS[("gameState.json\nLogs/Game_Log_*.txt")]
     ENG <--> SRV
@@ -52,18 +52,22 @@ flowchart LR
   end
 
   subgraph Clients["Real-Time Synchronized Views"]
-    CP["Control Panel\nDesktop / Mobile / Tablet"]
-    OV["OBS Overlay\n3840×2160 (4K) Transparent"]
-    TV["TV Scoreboard\n1920×1080 LED"]
-    ST["Stats Panel (Beta)\nFIBA Court · Opt-in Sync"]
-    LN["Desktop Launcher\nTauri v2 · QR · Logs"]
+    CP["Control Panel (/)\nDesktop / Mobile / Tablet"]
+    BP["Broadcast Panel (/BroadcastPanel)\n4-Output Multi-Viewer · Playout"]
+    OV["Main Overlay (/MainOverlay)\n3840×2160 (4K) Transparent"]
+    OV2["Overlay 2 & 3 (/Overlay2, /Overlay3)\n1920×1080 Broadcast Graphics"]
+    TV["TV Scoreboard (/TVScoreboard)\n1920×1080 LED / HDMI Projector"]
+    ST["Stats Panel (/StatsPanel)\nFIBA Court · Opt-in Sync"]
+    LN["Desktop Launcher (/Launcher)\nTauri v2 · Host-Only Admin"]
   end
 
   SRV <-->|WebSocket /sync| CP
+  SRV <-->|WebSocket /sync| BP
   SRV -->|State Push| OV
+  SRV -->|State Push| OV2
   SRV -->|State Push| TV
   SRV <-->|Opt-in Sync| ST
-  SRV <-->|Status & Preview| LN
+  SRV <-->|IPC & Admin| LN
 ```
 
 ```mermaid
@@ -81,27 +85,29 @@ flowchart LR
 
 ## ✨ Features
 
-- **3840×2160 (4K) Broadcast Overlay (`/?overlay=true`)**: Native 4K 16:9 transparent OBS Browser Source (auto-fits smaller viewports cleanly) with:
-  - Smooth score flip animations, dynamic team-name fitting, tabular numerals, customizable 4-slot team colors, and a bottom ticker banner
+- **3840×2160 (4K) Broadcast Overlay (`/MainOverlay`, alias `/?overlay=true`)**: Native 4K 16:9 transparent OBS Browser Source (auto-fits smaller viewports cleanly) with:
+  - Toggleable Scorebug In/Out animations across compact and expanded states, smooth score flip animations, dynamic team-colored **3-Point Foam Glove** `+3` celebration, dynamic team-name fitting, customizable 4-slot team colors, and a bottom ticker banner
+  - **Integrated Dual-Wing & 6 Standalone Lower-Thirds**: Sliding Away/Home player-stats wings built into the scorebug plus 6 standalone lower-third formats (**Player Stat Card**, **Half / Quarter Splits**, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run**, **Coach / Headline ID**) with **Away / Home / Neutral** themes and **Left / Center / Right** positioning
   - **Team Fouls & Automatic `BONUS` Indicator** with configurable foul threshold (default `4` FIBA)
   - **Animated Timeout Bars** with 4-second blink animation when used, dynamic slot sizing, half/OT resets, and automatic 4th-quarter / final-regulation 2-Minute Rule cap
   - **Possession Arrows** (`🞀` / `🞂`) with live toggle in Settings
   - **End-of-Period & Final States** (`END OF 1ST`, `HALFTIME`, `END OF REG`, `FINAL`, `FINAL/OT`)
-- **Full-Screen TV / Arena Scoreboard (`/?scoreboard=true`)**: Classic high-contrast 1920×1080 LED scoreboard view with offline-safe fonts, logos, possession arrows, fouls, BONUS indicators, timeouts remaining (`T.O.L.`), and configurable sponsor boxes.
-- **Experimental Stats Panel (`/?stats=true`)**: Interactive official **FIBA 28m × 15m** SVG basketball court with exact 3PT/2PT geometry (`6.75m` arc + `0.90m` corners), inline roster management, play-by-play action log, and an opt-in **Sync Scores & Fouls to Live Scorebug** toggle (OFF by default for broadcast safety).
+- **Broadcast Playout Workstation (`/BroadcastPanel`) & Secondary Overlays (`/Overlay2`, `/Overlay3`)**: Dedicated desktop graphics control desk with a 4-output live Multi-Viewer, rundown cue stack, and PVW/PGM Inspector driving two independent 1920×1080 transparent OBS/vMix overlays (**Starting Lineups**, **Team Comparison**, **FIBA Shot Chart**, and **Player Spotlight**).
+- **Full-Screen TV / Arena Scoreboard (`/TVScoreboard`, alias `/?scoreboard=true`) & HDMI Projector**: High-contrast 1920×1080 LED scoreboard view with offline-safe fonts, logos, possession arrows, fouls, BONUS indicators, timeouts remaining (`T.O.L.`), configurable sponsor boxes, and one-click borderless HDMI fullscreen projection from the Desktop Launcher (`Esc` to close).
+- **Experimental Stats Panel (`/StatsPanel`, alias `/?stats=true`)**: Interactive official **FIBA 28m × 15m** SVG basketball court with exact 3PT/2PT geometry (`6.75m` arc + `0.90m` corners), inline roster management, play-by-play action log, and an opt-in **Sync Scores & Fouls to Live Scorebug** toggle (OFF by default for broadcast safety).
 - **Single Authoritative Rust Clock Engine (`src-tauri`)**: Monotonic high-precision server clock shared by both the desktop Tauri launcher and headless CLI server:
-  - Strict shot-clock coupling (shot clock stops when game clock stops; cannot start while game clock is stopped; live resets keep running)
+  - Strict shot-clock coupling (shot clock stays armed at `0.0` while game clock runs so live `24`/`14` resets immediately resume countdown; `STOP SC` stops the game clock)
   - Independent **Timeout / Interval Clock** with Official & Broadcast timeout triggers and auto-stopping of Game & Shot clocks on `USE TO`
   - Configurable period formats (`4 Quarters`, `2 Halves`, `1 Period`), default period duration, and full/short shot clock (`24s` / `14s`)
   - Configurable overlay shot-clock tenths display: **Under 10.0s** (default), **Under 5.0s** (FIBA/NBA), or **Full Shot Clock Duration**
   - Automatic shot-clock warning/expired color alerts (`≤ 5.0s` amber, `0.0` red)
-- **Studio Obsidian Adaptive Broadcast Desk & Themes**: Real-time WebSocket synchronization with exponential-backoff reconnection, **Dark / Light / AMOLED** color modes + **Hardware Console** look toggle, integrated thin scrollbars, a zero-scroll 2-column desktop desk (`1460px` max-width) with zero-waste team cards & split clock stack, and a compact mobile layout (`<= 640px`) with an opaque sticky header+preview dock and above-the-fold scores and clocks.
+- **Studio Obsidian Adaptive Broadcast Desk & Synced Themes**: Real-time WebSocket synchronization with exponential-backoff reconnection, **Dark / Light / AMOLED** color modes + **Hardware Console** look toggle synced across all operator views, integrated thin scrollbars, a zero-scroll 2-column desktop desk (`1460px` max-width) with zero-waste team cards & split clock stack, and a compact mobile layout (`<= 640px`) with an opaque sticky header+preview dock and above-the-fold scores and clocks.
 - **Operator Guardrails**:
   - **Edit Mode (`✎ Edit ON / OFF`)** protects manual score/clock/name typing from accidental live taps
   - **Guided Period Lifecycle** (`End of 1ST` / `Halftime` / `End of Reg` / `FINAL` → `Start Next Period`), plus an **Unlock Period Controls** option in Settings for manual period jumps and `Undo Final / Resume`
   - Confirmation dialog before **End Game**, one-click **Swap Teams**, and toggleable keyboard shortcuts
 - **Persistence & Game Logs**: Active game state is saved atomically to `gameState.json` and restored on restart; ending a game exports a timestamped play/event log to `Logs/`.
-- **Lightweight Desktop Launcher GUI (Tauri v2 + Rust)**: Native desktop app for **Windows (`x64`)** and **macOS (Apple Silicon)** with server Start/Stop/Restart, live preview, offline LAN QR code, live log viewer, quick theme/style switcher, quick-open buttons for all views, and optional minimize-to-tray.
+- **Host-Only Desktop Launcher GUI (Tauri v2 + Rust)**: Native desktop app for **Windows (`x64`)** and **macOS (Apple Silicon)** with server Start/Stop/Restart, HDMI TV Projector display picker, **Clients** admin page (disconnect / block IP), built-in Settings modal, live preview, offline LAN QR code, live log viewer, quick-open/copy buttons for all broadcast views, and optional minimize-to-tray.
 
 ---
 
@@ -112,9 +118,9 @@ flowchart LR
    - **macOS (Apple Silicon)**: Open `kgjl-scorebug-v<version>-macos-arm64.dmg` and drag **KGJL Scorebug** to Applications.
 2. Launch **KGJL Scorebug** — the desktop GUI starts the embedded Rust scorebug server automatically (default port `5173`).
 3. From the launcher window:
-   - Click **Open Control Panel** (or scan the **LAN QR Code** from a phone or tablet on the same Wi-Fi).
-   - Click **Copy OBS URL** and add a **Browser Source** in OBS pointing to `http://localhost:5173/?overlay=true` at resolution **3840 × 2160** (4K, 16:9).
-   - Optionally open **TV Scoreboard** (`/?scoreboard=true`) on an external monitor/projector or **Stats Panel (Beta)** (`/?stats=true`).
+   - Click **Open Control Panel** (or scan the **LAN QR Code** from a phone or tablet on the same Wi-Fi) for scoring & clocks, and **Broadcast Panel** (`/BroadcastPanel`) for lower-thirds and graphics playout.
+   - Click **Copy /MainOverlay** and add a **Browser Source** in OBS pointing to `http://localhost:5173/MainOverlay` at resolution **3840 × 2160** (4K, 16:9).
+   - Optionally add **Overlay 2** (`/Overlay2`) and **Overlay 3** (`/Overlay3`) at **1920 × 1080**, launch the **HDMI TV Projector** (`/TVScoreboard`) onto a connected display, or open **Stats Panel (Beta)** (`/StatsPanel`).
 
 ---
 
@@ -135,8 +141,8 @@ Shortcuts are enabled by default (toggleable in **Settings → Controls**) and a
 
 ## ⚙️ Settings & Files
 
-Open **⚙ Settings** in the Control Panel header to configure four tabs with a live cropped preview:
-- **Appearance**: Away/Home team names, Swap Teams, 4 color slots per team, custom team & center logo uploads (auto-compressed) with Reset Default, and TV Scoreboard sponsor banners
+Open **⚙ Settings** in the Control Panel or Desktop Launcher header to configure four tabs with a live cropped preview:
+- **Appearance**: Away/Home team names, Swap Teams, 4 color slots per team, synced Dark/Light/AMOLED & Obsidian/Console operator preferences, custom team & center logo uploads (auto-compressed) with Reset Default, and TV Scoreboard sponsor banners
 - **Game**: Period Format (`4 Quarters`, `2 Halves`, `1 Period`), Default Period Time, Full/Short Shot Clock duration, Bonus Foul Threshold, Overlay Shot Clock Tenths, and Overlay Possession Arrows visibility
 - **Timeouts**: Team/Official/Media timeout durations, 1st Half / 2nd Half / Overtime allocations, and Last 2:00 Cap (`0` = disabled)
 - **Controls**: Unlock Period Controls (manual jumps + `Undo Final / Resume`), Show Inline Team Color Pickers, and Enable Keyboard Shortcuts
@@ -197,35 +203,48 @@ npm run tauri:build
 kgjl-scorebug/
 ├── src-tauri/
 │   ├── src/
-│   │   ├── lib.rs              # Tauri v2 desktop app, IPC commands & system tray
-│   │   ├── game_engine.rs      # Single authoritative Rust clock, fouls, timeouts & 2-min rule engine
-│   │   ├── http_server.rs      # Embedded Axum HTTP/WebSocket server + embedded dist assets
+│   │   ├── lib.rs              # Tauri v2 desktop app, HDMI projector, client admin & system tray
+│   │   ├── game_engine.rs      # Single authoritative Rust clock, fouls, timeouts & broadcast graphics engine
+│   │   ├── http_server.rs      # Embedded Axum HTTP/WebSocket server + host-only guard + embedded dist assets
 │   │   └── bin/
 │   │       └── scorebug-server.rs  # Headless CLI binary for dev/web-only hosting
 │   └── tauri.conf.json         # Tauri v2 window & bundle configuration
 ├── src/
-│   ├── App.jsx                 # Mode router (Control Panel, Overlay, TV Scoreboard, Stats, Launcher)
+│   ├── App.jsx                 # Path & query-param router (Control, Broadcast, Overlays, TV, Stats, Launcher)
 │   ├── ControlPanel.jsx        # Operator control panel UI, Edit Mode & keyboard shortcuts
-│   ├── Overlay.jsx             # 3840x2160 (4K) OBS overlay viewport with auto-fit
+│   ├── BroadcastPanel.jsx      # Desktop broadcast playout workstation with 4-output live Multi-Viewer
+│   ├── Overlay.jsx             # 3840x2160 (4K) /MainOverlay OBS viewport with auto-fit
+│   ├── SecondaryOverlay.jsx    # 1920x1080 /Overlay2 & /Overlay3 graphics renderer
 │   ├── Scoreboard.jsx          # 1920x1080 full-screen TV/arena LED scoreboard
-│   ├── StatsPanel.jsx          # Experimental court-based stats logger & play-by-play
-│   ├── Launcher.jsx            # Desktop GUI server launcher, QR code & live log monitor
+│   ├── StatsPanel.jsx          # Experimental FIBA court stats logger & play-by-play
+│   ├── Launcher.jsx            # Host-only Desktop GUI server launcher, HDMI projector, Clients & logs
 │   ├── components/
-│   │   ├── ColorPicker.jsx     # Pointer-event HSV color picker
-│   │   ├── ScoreboardUI.jsx    # Memoized native 4K scorebug with fouls, timeouts & possession
-│   │   ├── ScoreboardPreview.jsx # Responsive cropped live scorebug preview (1364px 4K crop)
-│   │   ├── SettingsModal.jsx   # 4-tab native <dialog> settings modal
-│   │   └── ConfirmDialog.jsx   # Native <dialog> confirmation prompt
+│   │   ├── ColorPicker.jsx         # Top-layer popover HSV color picker
+│   │   ├── ScoreboardUI.jsx        # Memoized 4K scorebug, In/Out rig, integrated wings & 3PT choreography
+│   │   ├── ThreePointGlove.jsx     # Dynamic team-colored 3-Point Foam Glove & floating +3 stickers
+│   │   ├── StandaloneLowerThird.jsx # 6 standalone broadcast lower-third formats (Away/Home/Neutral)
+│   │   ├── OutputMonitors.jsx      # Zero-iframe ResizeObserver live Multi-Viewer output monitors
+│   │   ├── ScoreboardPreview.jsx   # Responsive cropped live scorebug preview
+│   │   ├── SettingsModal.jsx       # 4-tab native <dialog> settings modal
+│   │   ├── ConfirmDialog.jsx       # Native <dialog> confirmation prompt
+│   │   └── FibaCourtSvg.jsx        # Official FIBA 28m × 15m basketball court SVG
 │   ├── hooks/
 │   │   └── useScorebugSync.js  # Auto-reconnecting WebSocket sync hook
 │   ├── constants/
-│   │   └── defaultState.js     # Shared default state & merge helpers
+│   │   ├── defaultState.js         # Shared default state, hydration tag & merge helpers
+│   │   └── lowerThirdFormats.js    # Standalone lower-third metadata & default payloads
 │   └── utils/
 │       ├── clock.js            # Basketball clock formatting, parsing & period lifecycle helpers
-│       ├── color.js            # Hex/HSV color conversion
-│       └── image.js            # Client-side logo resize/compression
+│       ├── color.js            # Hex/HSV conversion & dynamic 3PT palette engine
+│       ├── displayCompare.js   # Display equality comparator skipping invisible 10Hz ticks
+│       ├── fibaCourt.js        # FIBA 28x15m geometry & 3PT classifier
+│       ├── image.js            # Client-side logo resize/compression
+│       └── uiPreferences.js    # Operator surface & synced theme/style preferences
 └── tests/
-    └── clock.test.mjs          # Clock, period lifecycle & color unit tests
+    ├── clock.test.mjs          # Clock, period lifecycle & color unit tests
+    ├── displayCompare.test.mjs # Scoreboard display equality unit tests
+    ├── fibaCourt.test.mjs      # FIBA 3PT court classification tests
+    └── threePoint.test.mjs     # Dynamic 3PT palette & hydration guard tests
 ```
 
 ---
