@@ -1,5 +1,7 @@
 # 🏆 KGJL Scorebug
 
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
 **KGJL Scorebug** is a standalone, web-based basketball scorebug, arena TV scoreboard, and live control panel powered by a single authoritative Rust engine, designed for OBS Studio and browser-source live sports broadcasts.
 
 > **Design Inspiration & Disclaimer:** The overlay layout and visual styling are inspired by the **NBA on NBC** broadcast scorebug. This is an independent, non-commercial/community project created for local and amateur live sports broadcasts. It is not affiliated with, endorsed by, or sponsored by the NBA, NBC, or NBCUniversal, and no copyright or trademark infringement is intended. All trademarks and broadcast designs belong to their respective owners.
@@ -224,3 +226,14 @@ kgjl-scorebug/
 └── tests/
     └── clock.test.mjs          # Clock, period lifecycle & color unit tests
 ```
+
+---
+
+## 📄 License
+
+Copyright © 2026 **Kenneth Tejada**.
+
+This project is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see the [LICENSE](LICENSE) file for details.
+
+> The bundled **Google Sans Flex** variable font (`@fontsource-variable/google-sans-flex`) is licensed separately under the **SIL Open Font License 1.1**.
+

@@ -7,6 +7,8 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 
 ## Unreleased
 
+- **License**: Licensed KGJL Scorebug under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** (`LICENSE`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and `README.md`).
+
 <!-- AUTO-COMMIT-LOG-START -->
 - 2026-12-29 `31c64b0` — release: v0.4.1 — performance optimizations, uniform/fullscreen settings & top-layer color picker
 <!-- AUTO-COMMIT-LOG-END -->

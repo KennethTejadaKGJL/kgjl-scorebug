@@ -3,6 +3,7 @@ name = "kgjl-scorebug"
 version = "0.4.1"
 description = "KGJL Scorebug — Live Basketball Broadcast Scorebug & Server"
 authors = ["Kenneth Tejada"]
+license = "AGPL-3.0-or-later"
 edition = "2021"
 default-run = "kgjl-scorebug"
 

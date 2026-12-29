@@ -30,6 +30,8 @@
     "active": true,
     "publisher": "Kenneth Tejada",
     "copyright": "Copyright © 2026 Kenneth Tejada",
+    "license": "AGPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
     "targets": ["nsis", "dmg"],
     "icon": [
       "icons/32x32.png",
