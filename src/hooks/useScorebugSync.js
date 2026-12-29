@@ -15,6 +15,7 @@ export function useScorebugSync({ role = 'client', shouldCommitState } = {}) {
   const reconnectTimerRef = useRef(null);
   const reconnectAttemptRef = useRef(0);
   const unmountedRef = useRef(false);
+  const kickedRef = useRef(false);
 
   useEffect(() => {
     shouldCommitRef.current = shouldCommitState;
@@ -31,14 +32,17 @@ export function useScorebugSync({ role = 'client', shouldCommitState } = {}) {
 
   useEffect(() => {
     unmountedRef.current = false;
+    kickedRef.current = false;
 
     const getWsUrl = () => {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${protocol}//${window.location.host}/sync`;
+      const page = `${window.location.pathname}${window.location.search}` || '/';
+      const params = new URLSearchParams({ role, page });
+      return `${protocol}//${window.location.host}/sync?${params.toString()}`;
     };
 
     const connect = () => {
-      if (unmountedRef.current) return;
+      if (unmountedRef.current || kickedRef.current) return;
       if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
         return;
       }
@@ -68,6 +72,13 @@ export function useScorebugSync({ role = 'client', shouldCommitState } = {}) {
         try {
           const data = JSON.parse(event.data);
           if (!data || typeof data !== 'object') return;
+
+          if (data.type === 'KICKED') {
+            kickedRef.current = true;
+            setConnectionStatus('disconnected');
+            ws.close();
+            return;
+          }
 
           if (data.type === 'LOAD_STATE' && data.state) {
             const next = mergeGameState(createDefaultGameState(), data.state);
@@ -102,14 +113,14 @@ export function useScorebugSync({ role = 'client', shouldCommitState } = {}) {
         if (wsRef.current === ws) {
           wsRef.current = null;
         }
-        if (!unmountedRef.current) {
+        if (!unmountedRef.current && !kickedRef.current) {
           scheduleReconnect();
         }
       };
     };
 
     const scheduleReconnect = () => {
-      if (unmountedRef.current || reconnectTimerRef.current) return;
+      if (unmountedRef.current || kickedRef.current || reconnectTimerRef.current) return;
       setConnectionStatus('reconnecting');
       const delay = Math.min(
         BASE_RECONNECT_DELAY_MS * Math.pow(2, reconnectAttemptRef.current),

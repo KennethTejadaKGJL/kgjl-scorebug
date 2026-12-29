@@ -4,8 +4,8 @@ pub mod http_server;
 use chrono::Local;
 use game_engine::{sanitize_loaded_state, GameState};
 use http_server::{
-    detect_local_ip, load_saved_state, start_http_server, RunningServer, ServerCallbacks,
-    ServerLogEvent,
+    detect_local_ip, load_saved_state, start_http_server, ConnectedClient, RunningServer,
+    ServerCallbacks, ServerLogEvent,
 };
 use serde::Serialize;
 use std::{
@@ -19,13 +19,36 @@ use std::{
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WindowEvent,
+    AppHandle, Emitter, Manager, Position, Size, State, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
 };
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Mutex;
 
 const MAX_LOG_BUFFER: usize = 500;
 const DEFAULT_PORT: u16 = 5173;
+const PROJECTOR_WINDOW_LABEL: &str = "tv-projector";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorInfo {
+    pub index: usize,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub x: i32,
+    pub y: i32,
+    pub scale_factor: f64,
+    pub is_primary: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectorStatus {
+    pub open: bool,
+    pub monitor_index: Option<usize>,
+    pub monitor_name: Option<String>,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +77,7 @@ pub struct AppManager {
     logs: std::sync::Mutex<VecDeque<ServerLogEvent>>,
     next_log_id: AtomicU64,
     latest_state: std::sync::Mutex<GameState>,
+    projector_monitor: std::sync::Mutex<Option<(usize, String)>>,
 }
 
 impl AppManager {
@@ -76,6 +100,7 @@ impl AppManager {
             logs: std::sync::Mutex::new(VecDeque::with_capacity(MAX_LOG_BUFFER)),
             next_log_id: AtomicU64::new(1),
             latest_state: std::sync::Mutex::new(initial_state),
+            projector_monitor: std::sync::Mutex::new(None),
         })
     }
 
@@ -231,6 +256,60 @@ impl ServerCallbacks for AppManager {
             let _ = self.app.emit("client-count", count);
         }
     }
+
+    fn on_clients_list_changed(&self, clients: &[ConnectedClient]) {
+        if self.is_window_visible() {
+            let _ = self.app.emit("clients-updated", clients);
+        }
+    }
+}
+
+#[tauri::command]
+async fn get_clients(manager: State<'_, Arc<AppManager>>) -> Result<Vec<ConnectedClient>, String> {
+    let guard = manager.running.lock().await;
+    Ok(guard.as_ref().map(|s| s.list_clients()).unwrap_or_default())
+}
+
+#[tauri::command]
+async fn get_blocked_ips(manager: State<'_, Arc<AppManager>>) -> Result<Vec<String>, String> {
+    let guard = manager.running.lock().await;
+    Ok(guard
+        .as_ref()
+        .map(|s| s.list_blocked_ips())
+        .unwrap_or_default())
+}
+
+#[tauri::command]
+async fn kick_client(manager: State<'_, Arc<AppManager>>, client_id: u64) -> Result<bool, String> {
+    let guard = manager.running.lock().await;
+    Ok(guard
+        .as_ref()
+        .map(|s| s.kick_client(client_id))
+        .unwrap_or(false))
+}
+
+#[tauri::command]
+async fn block_client_ip(
+    manager: State<'_, Arc<AppManager>>,
+    ip: String,
+) -> Result<Vec<String>, String> {
+    let guard = manager.running.lock().await;
+    match guard.as_ref() {
+        Some(srv) => srv.block_ip(ip),
+        None => Err("Server is not running.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn unblock_client_ip(
+    manager: State<'_, Arc<AppManager>>,
+    ip: String,
+) -> Result<Vec<String>, String> {
+    let guard = manager.running.lock().await;
+    Ok(guard
+        .as_ref()
+        .map(|s| s.unblock_ip(&ip))
+        .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -256,6 +335,19 @@ async fn get_game_state(manager: State<'_, Arc<AppManager>>) -> Result<serde_jso
     state
         .to_wire_value()
         .map_err(|_| "Failed to serialize game state".to_string())
+}
+
+#[tauri::command]
+async fn patch_game_state(
+    manager: State<'_, Arc<AppManager>>,
+    patch: serde_json::Value,
+) -> Result<bool, String> {
+    let guard = manager.running.lock().await;
+    if let Some(srv) = guard.as_ref() {
+        Ok(srv.apply_patch(patch).await)
+    } else {
+        Ok(false)
+    }
 }
 
 #[tauri::command]
@@ -330,6 +422,174 @@ fn open_logs_dir(app: AppHandle, manager: State<'_, Arc<AppManager>>) -> Result<
         .map_err(|e| format!("Failed to open logs folder: {e}"))
 }
 
+fn build_projector_status(app: &AppHandle, manager: &AppManager) -> ProjectorStatus {
+    let open = app.get_webview_window(PROJECTOR_WINDOW_LABEL).is_some();
+    if !open {
+        if let Ok(mut guard) = manager.projector_monitor.lock() {
+            *guard = None;
+        }
+        return ProjectorStatus {
+            open: false,
+            monitor_index: None,
+            monitor_name: None,
+        };
+    }
+    let (monitor_index, monitor_name) = manager
+        .projector_monitor
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .map(|(i, n)| (Some(i), Some(n)))
+        .unwrap_or((None, None));
+    ProjectorStatus {
+        open: true,
+        monitor_index,
+        monitor_name,
+    }
+}
+
+#[tauri::command]
+fn list_monitors(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    let monitors = app
+        .available_monitors()
+        .map_err(|e| format!("Failed to list displays: {e}"))?;
+    let primary_pos = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| (*m.position(), *m.size()));
+
+    let mut result = Vec::with_capacity(monitors.len());
+    for (index, mon) in monitors.into_iter().enumerate() {
+        let pos = *mon.position();
+        let size = *mon.size();
+        let is_primary = primary_pos
+            .map(|(p, s)| p == pos && s == size)
+            .unwrap_or(index == 0);
+        let raw_name = mon
+            .name()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let name = match raw_name {
+            Some(n) => format!("Display {} ({n})", index + 1),
+            None => format!("Display {}", index + 1),
+        };
+        result.push(MonitorInfo {
+            index,
+            name,
+            width: size.width,
+            height: size.height,
+            x: pos.x,
+            y: pos.y,
+            scale_factor: mon.scale_factor(),
+            is_primary,
+        });
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+fn get_projector_status(
+    app: AppHandle,
+    manager: State<'_, Arc<AppManager>>,
+) -> Result<ProjectorStatus, String> {
+    Ok(build_projector_status(&app, manager.inner()))
+}
+
+#[tauri::command]
+async fn open_tv_projector(
+    app: AppHandle,
+    manager: State<'_, Arc<AppManager>>,
+    monitor_index: usize,
+) -> Result<ProjectorStatus, String> {
+    let port = {
+        let guard = manager.running.lock().await;
+        match guard.as_ref() {
+            Some(srv) => srv.port,
+            None => return Err("Start the server before opening the TV projector.".to_string()),
+        }
+    };
+
+    let monitors = app
+        .available_monitors()
+        .map_err(|e| format!("Failed to enumerate displays: {e}"))?;
+    let target = monitors
+        .get(monitor_index)
+        .ok_or_else(|| format!("Display #{} is no longer connected.", monitor_index + 1))?;
+
+    let pos = *target.position();
+    let size = *target.size();
+    let display_name = target
+        .name()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(|n| format!("Display {} ({n})", monitor_index + 1))
+        .unwrap_or_else(|| format!("Display {}", monitor_index + 1));
+
+    // Close any existing projector window first so switching displays is seamless
+    if let Some(existing) = app.get_webview_window(PROJECTOR_WINDOW_LABEL) {
+        let _ = existing.destroy();
+    }
+
+    let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}/TVScoreboard"))
+        .map_err(|e| format!("Invalid scoreboard URL: {e}"))?;
+
+    let win = WebviewWindowBuilder::new(&app, PROJECTOR_WINDOW_LABEL, WebviewUrl::External(url))
+        .title("KGJL Scorebug — TV Projector")
+        .decorations(false)
+        .always_on_top(true)
+        .resizable(false)
+        .skip_taskbar(true)
+        .visible(false)
+        .initialization_script(
+            "window.addEventListener('keydown', (e) => { if (e.key === 'Escape') { window.close(); } });",
+        )
+        .build()
+        .map_err(|e| format!("Failed to open TV projector window: {e}"))?;
+
+    let _ = win.set_position(Position::Physical(pos));
+    let _ = win.set_size(Size::Physical(size));
+    let _ = win.set_fullscreen(true);
+    let _ = win.show();
+
+    if let Ok(mut guard) = manager.projector_monitor.lock() {
+        *guard = Some((monitor_index, display_name.clone()));
+    }
+
+    manager.push_log(
+        "INFO",
+        &format!(
+            "TV Scoreboard Projector opened fullscreen on {display_name} ({}×{}).",
+            size.width, size.height
+        ),
+    );
+
+    let status = build_projector_status(&app, manager.inner());
+    let _ = app.emit("projector-status", &status);
+    Ok(status)
+}
+
+#[tauri::command]
+fn close_tv_projector(
+    app: AppHandle,
+    manager: State<'_, Arc<AppManager>>,
+) -> Result<ProjectorStatus, String> {
+    if let Some(win) = app.get_webview_window(PROJECTOR_WINDOW_LABEL) {
+        let _ = win.destroy();
+        manager.push_log("INFO", "TV Scoreboard Projector closed.");
+    }
+    if let Ok(mut guard) = manager.projector_monitor.lock() {
+        *guard = None;
+    }
+    let status = ProjectorStatus {
+        open: false,
+        monitor_index: None,
+        monitor_name: None,
+    };
+    let _ = app.emit("projector-status", &status);
+    Ok(status)
+}
+
 fn show_main_window(app: &AppHandle) {
     let mgr = app.state::<Arc<AppManager>>().inner().clone();
     let was_hidden = !mgr.window_visible.swap(true, Ordering::Relaxed);
@@ -345,6 +605,9 @@ fn show_main_window(app: &AppHandle) {
         tauri::async_runtime::spawn(async move {
             let status = mgr.build_status().await;
             let _ = app_clone.emit("server-status", &status);
+
+            let projector = build_projector_status(&app_clone, &mgr);
+            let _ = app_clone.emit("projector-status", &projector);
 
             let state = {
                 let guard = mgr.running.lock().await;
@@ -426,6 +689,9 @@ pub fn run() {
                             });
                         }
                         "quit" => {
+                            if let Some(proj) = app_handle.get_webview_window(PROJECTOR_WINDOW_LABEL) {
+                                let _ = proj.destroy();
+                            }
                             let app_clone = app_handle.clone();
                             tauri::async_runtime::spawn(async move {
                                 mgr.stop().await;
@@ -450,32 +716,58 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let app_handle = window.app_handle().clone();
-                let win_clone = window.clone();
-                let mgr = app_handle.state::<Arc<AppManager>>().inner().clone();
-                let minimize_enabled = mgr.minimize_to_tray.load(Ordering::Relaxed);
-
-                api.prevent_close();
-                tauri::async_runtime::spawn(async move {
-                    let is_running = mgr.running.lock().await.is_some();
-                    if minimize_enabled && is_running {
-                        mgr.window_visible.store(false, Ordering::Relaxed);
-                        let _ = win_clone.hide();
-                        mgr.push_log(
-                            "INFO",
-                            "Launcher minimized to system tray. Server is still running.",
-                        );
-                    } else {
-                        mgr.stop().await;
-                        app_handle.exit(0);
+            let label = window.label();
+            if label == PROJECTOR_WINDOW_LABEL {
+                if matches!(event, WindowEvent::Destroyed) {
+                    let app_handle = window.app_handle();
+                    let mgr = app_handle.state::<Arc<AppManager>>();
+                    if let Ok(mut guard) = mgr.projector_monitor.lock() {
+                        *guard = None;
                     }
-                });
+                    let _ = app_handle.emit(
+                        "projector-status",
+                        &ProjectorStatus {
+                            open: false,
+                            monitor_index: None,
+                            monitor_name: None,
+                        },
+                    );
+                }
+                return;
+            }
+
+            if label == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    let app_handle = window.app_handle().clone();
+                    let win_clone = window.clone();
+                    let mgr = app_handle.state::<Arc<AppManager>>().inner().clone();
+                    let minimize_enabled = mgr.minimize_to_tray.load(Ordering::Relaxed);
+
+                    api.prevent_close();
+                    tauri::async_runtime::spawn(async move {
+                        let is_running = mgr.running.lock().await.is_some();
+                        if minimize_enabled && is_running {
+                            mgr.window_visible.store(false, Ordering::Relaxed);
+                            let _ = win_clone.hide();
+                            mgr.push_log(
+                                "INFO",
+                                "Launcher minimized to system tray. Server is still running.",
+                            );
+                        } else {
+                            if let Some(proj) = app_handle.get_webview_window(PROJECTOR_WINDOW_LABEL) {
+                                let _ = proj.destroy();
+                            }
+                            mgr.stop().await;
+                            app_handle.exit(0);
+                        }
+                    });
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_server_status,
             get_game_state,
+            patch_game_state,
             get_logs,
             clear_logs,
             start_server,
@@ -485,6 +777,15 @@ pub fn run() {
             open_external_url,
             open_data_dir,
             open_logs_dir,
+            list_monitors,
+            get_projector_status,
+            open_tv_projector,
+            close_tv_projector,
+            get_clients,
+            get_blocked_ips,
+            kick_client,
+            block_client_ip,
+            unblock_client_ip,
         ])
         .run(tauri::generate_context!())
         .expect("error while running KGJL Scorebug desktop app");

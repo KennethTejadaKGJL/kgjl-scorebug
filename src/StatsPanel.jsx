@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import './StatsPanel.css';
 import { formatGameClock, formatTimeoutClock } from './utils/clock';
 import { isFibaThreePoint } from './utils/fibaCourt';
-import { useOperatorSurface } from './utils/uiPreferences';
+import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import FibaCourtSvg from './components/FibaCourtSvg';
 
@@ -23,6 +23,8 @@ const hasStatsPanelVisualChange = (prev, next) => {
     prev.clockRunning !== next.clockRunning ||
     prev.timeoutClockRunning !== next.timeoutClockRunning ||
     prev.isGameActive !== next.isGameActive ||
+    prev.uiTheme !== next.uiTheme ||
+    prev.uiStyle !== next.uiStyle ||
     !areStatsTeamsEqual(prev.leftTeam, next.leftTeam) ||
     !areStatsTeamsEqual(prev.rightTeam, next.rightTeam)
   ) {
@@ -41,6 +43,10 @@ export default function StatsPanel() {
     role: 'Stats Panel',
     shouldCommitState: hasStatsPanelVisualChange,
   });
+
+  useEffect(() => {
+    syncUiPreferencesFromServer(gameState.uiTheme, gameState.uiStyle);
+  }, [gameState.uiTheme, gameState.uiStyle]);
 
   const [syncToLive, setSyncToLive] = useState(false);
   const [notice, setNotice] = useState(null);

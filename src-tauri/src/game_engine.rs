@@ -63,7 +63,19 @@ pub struct GameState {
     pub clock_running: bool,
     pub shot_clock_running: bool,
     pub is_game_active: bool,
+    #[serde(default = "default_ui_theme")]
+    pub ui_theme: String,
+    #[serde(default = "default_ui_style")]
+    pub ui_style: String,
     pub log_entries: Vec<LogEntry>,
+}
+
+fn default_ui_theme() -> String {
+    "dark".to_string()
+}
+
+fn default_ui_style() -> String {
+    "obsidian".to_string()
 }
 
 impl Default for GameState {
@@ -126,6 +138,8 @@ impl Default for GameState {
             clock_running: false,
             shot_clock_running: false,
             is_game_active: false,
+            ui_theme: default_ui_theme(),
+            ui_style: default_ui_style(),
             log_entries: Vec::new(),
         }
     }
@@ -345,6 +359,16 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
     }
     if let Some(banner) = obj.get("banner").and_then(|v| v.as_str()) {
         base.banner = truncate_chars(banner, 200);
+    }
+    if let Some(theme) = obj.get("uiTheme").and_then(|v| v.as_str()) {
+        if matches!(theme, "dark" | "light" | "amoled") {
+            base.ui_theme = theme.to_string();
+        }
+    }
+    if let Some(style) = obj.get("uiStyle").and_then(|v| v.as_str()) {
+        if matches!(style, "obsidian" | "console") {
+            base.ui_style = style.to_string();
+        }
     }
     if let Some(mode) = obj.get("shotClockTenthsMode").and_then(|v| v.as_str()) {
         if is_valid_tenths_mode(mode) {
@@ -727,6 +751,24 @@ impl GameEngine {
             }
         }
 
+        if let Some(theme) = obj.get("uiTheme").and_then(|v| v.as_str()) {
+            if matches!(theme, "dark" | "light" | "amoled") && theme != self.state.ui_theme {
+                self.state.ui_theme = theme.to_string();
+                broadcast.insert("uiTheme".to_string(), Value::String(theme.to_string()));
+                changed = true;
+                force_save = true;
+            }
+        }
+
+        if let Some(style) = obj.get("uiStyle").and_then(|v| v.as_str()) {
+            if matches!(style, "obsidian" | "console") && style != self.state.ui_style {
+                self.state.ui_style = style.to_string();
+                broadcast.insert("uiStyle".to_string(), Value::String(style.to_string()));
+                changed = true;
+                force_save = true;
+            }
+        }
+
         if let Some(mode) = obj.get("shotClockTenthsMode").and_then(|v| v.as_str()) {
             if is_valid_tenths_mode(mode) && mode != self.state.shot_clock_tenths_mode {
                 self.state.shot_clock_tenths_mode = mode.to_string();
@@ -935,7 +977,7 @@ impl GameEngine {
 
         if let Some(running) = obj.get("shotClockRunning").and_then(|v| v.as_bool()) {
             let target =
-                running && self.state.clock_running && self.state.shot_clock_ms > 0.0 && !self.state.is_final;
+                running && self.state.clock_running && self.state.shot_clock_ms >= 0.0 && !self.state.is_final;
             if target != self.state.shot_clock_running {
                 self.state.shot_clock_running = target;
                 broadcast.insert("shotClockRunning".to_string(), Value::Bool(target));
@@ -1200,16 +1242,17 @@ impl GameEngine {
             }
         }
 
-        // Strict coupling: shot clock only ticks while game clock is running
-        if self.state.shot_clock_running && self.state.clock_running {
+        // Strict coupling: shot clock only ticks while game clock is running.
+        // Keep shot_clock_running = true at 0.0 so pressing 24/14 immediately resumes countdown.
+        if self.state.shot_clock_running && self.state.clock_running && self.state.shot_clock_ms > 0.0 {
             let mut new_shot_ms = self.state.shot_clock_ms - delta;
             if new_shot_ms <= 0.0 {
-                new_shot_ms = if self.state.game_time_ms <= self.state.full_shot_clock_ms {
-                    -1.0
+                if self.state.game_time_ms <= self.state.full_shot_clock_ms {
+                    new_shot_ms = -1.0;
+                    self.state.shot_clock_running = false;
                 } else {
-                    0.0
-                };
-                self.state.shot_clock_running = false;
+                    new_shot_ms = 0.0;
+                }
                 force_save = true;
             }
             self.state.shot_clock_ms = new_shot_ms;

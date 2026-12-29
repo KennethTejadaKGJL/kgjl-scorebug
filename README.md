@@ -8,11 +8,12 @@
 
 ---
 
-## 🆕 What's New in v0.4.1
+## 🆕 What's New in v0.5.0 (Beta)
 
-- **70–90% Lower Live-Game React & OBS CPU**: Added display-aware tick filtering across the **4K OBS Overlay**, **TV Scoreboard**, **Stats Panel**, and **Desktop Launcher**, memoized `ControlPanel` team cards & closed dialogs, replaced DOM-reflow team name fitting with cached Canvas 2D measurement, and throttled Color Picker drag broadcasts (40 ms).
-- **Leaner Rust Server & Tray Background CPU**: Paused Tauri IPC events while the Desktop Launcher is minimized to the system tray (resyncing on restore), switched save throttling and `/api/health` to lock-free atomics with pre-clone patch gating, omitted unread `logEntries` from WebSocket/IPC payloads, added SHA-256 `ETag` / `304 Not Modified` caching, and converted default logos to WebP (`-61.6%`) while restoring crisp 512 px custom logo uploads.
-- **Uniform Settings Dialog & Unclipped Top-Layer Color Picker**: Fixed the Settings modal to a uniform desktop/tablet frame across all 4 tabs and full-screen on mobile (`<= 640px`), and promoted the Color Picker to the browser's Top Layer (`popover="auto"`) so it never clips inside Settings (edge-flipping on desktop, centered popup with dimmed backdrop on mobile).
+- **HDMI TV / LED Wall Fullscreen Projector**: Launch a borderless, 1-frame GPU-to-HDMI fullscreen TV Scoreboard directly onto any connected display from the Desktop Launcher (with display picker, refresh, move, and `Esc` / one-click close).
+- **Launcher Settings & Cross-Page Theme Sync**: Replaced the Launcher header toggles with a **⚙ Settings** button opening the full 4-tab Settings modal, and synced `Dark / Light / AMOLED` + `Obsidian / Console` preferences across all operator views (`Launcher`, `Control Panel`, `Stats Panel`) while keeping OBS Overlay & TV Scoreboard untouched.
+- **Clients Management Page & Host-Only Security**: Added a **Clients** page in the Desktop Launcher showing connected devices, roles, active pages, and IPs with admin **Disconnect** & **Block/Unblock IP** controls, and locked `/Launcher` (`403 Forbidden`) to the host PC only.
+- **Clean Page URLs, Shot Clock Fix & AGPL-3.0 License**: Added clean routes (`/MainOverlay`, `/TVScoreboard`, `/StatsPanel`, `/Launcher` with legacy query aliases), kept the shot clock armed at `0.0` while the game clock runs (so **24**/**14** immediately resumes countdown) with **⏸ STOP SC** stopping the game clock, and licensed the project under **GNU AGPL-3.0-or-later**.
 
 ---
 

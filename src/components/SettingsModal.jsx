@@ -202,7 +202,10 @@ const SettingsModal = React.memo(function SettingsModal({
                           type="button"
                           className={`cp-seg-btn ${uiTheme === t.id ? 'is-active' : ''}`}
                           aria-pressed={uiTheme === t.id}
-                          onClick={() => setUiTheme(t.id)}
+                          onClick={() => {
+                            setUiTheme(t.id);
+                            onPatch?.({ uiTheme: t.id });
+                          }}
                         >
                           {t.label}
                         </button>
@@ -218,7 +221,10 @@ const SettingsModal = React.memo(function SettingsModal({
                           type="button"
                           className={`cp-seg-btn ${uiStyle === s.id ? 'is-active' : ''}`}
                           aria-pressed={uiStyle === s.id}
-                          onClick={() => setUiStyle(s.id)}
+                          onClick={() => {
+                            setUiStyle(s.id);
+                            onPatch?.({ uiStyle: s.id });
+                          }}
                         >
                           {s.label}
                         </button>
@@ -412,7 +418,7 @@ const SettingsModal = React.memo(function SettingsModal({
               />
               <span>
                 <strong>Show Sponsor Boxes on TV Scoreboard</strong>
-                <small>Toggle the left and right sponsor banners on /?scoreboard=true</small>
+                <small>Toggle the left and right sponsor banners on /TVScoreboard</small>
               </span>
             </label>
 

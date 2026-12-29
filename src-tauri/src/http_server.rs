@@ -1,8 +1,9 @@
 use crate::game_engine::{GameEngine, GameState};
 use axum::{
     extract::{
+        connect_info::ConnectInfo,
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        Query, State,
     },
     http::{header, HeaderMap, StatusCode, Uri},
     response::{IntoResponse, Response},
@@ -15,6 +16,8 @@ use rust_embed::RustEmbed;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
+    collections::{HashMap, HashSet},
+    net::SocketAddr,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -46,6 +49,64 @@ fn format_etag(sha256: &[u8; 32]) -> String {
     out
 }
 
+fn parse_device_from_ua(ua: &str) -> String {
+    let lower = ua.to_ascii_lowercase();
+    if lower.contains("obs") || lower.contains("obs-browser") {
+        return "OBS Studio · Browser Source".to_string();
+    }
+    let os = if lower.contains("iphone") {
+        "iPhone"
+    } else if lower.contains("ipad") {
+        "iPad"
+    } else if lower.contains("android") {
+        "Android"
+    } else if lower.contains("windows") {
+        "Windows"
+    } else if lower.contains("mac os x") || lower.contains("macintosh") {
+        "macOS"
+    } else if lower.contains("cros") {
+        "ChromeOS"
+    } else if lower.contains("linux") {
+        "Linux"
+    } else {
+        "Unknown Device"
+    };
+
+    let browser = if lower.contains("edg/") || lower.contains("edga/") || lower.contains("edgios/") {
+        "Edge"
+    } else if lower.contains("opr/") || lower.contains("opera") {
+        "Opera"
+    } else if lower.contains("firefox/") || lower.contains("fxios/") {
+        "Firefox"
+    } else if lower.contains("chrome/") || lower.contains("crios/") {
+        "Chrome"
+    } else if lower.contains("safari/") {
+        "Safari"
+    } else {
+        "WebView"
+    };
+
+    format!("{os} · {browser}")
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectedClient {
+    pub id: u64,
+    pub ip: String,
+    pub role: String,
+    pub page: String,
+    pub device: String,
+    pub user_agent: String,
+    pub connected_at: String,
+    pub is_local: bool,
+}
+
+struct ClientEntry {
+    info: ConnectedClient,
+    kick_tx: watch::Sender<bool>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerLogEvent {
@@ -60,6 +121,7 @@ pub trait ServerCallbacks: Send + Sync + 'static {
     fn on_state_changed(&self, state: &GameState);
     fn on_state_patch(&self, patch: &Value);
     fn on_clients_changed(&self, count: usize);
+    fn on_clients_list_changed(&self, _clients: &[ConnectedClient]) {}
 }
 
 struct SharedState {
@@ -77,6 +139,8 @@ struct SharedState {
     is_game_active: AtomicBool,
     start_instant: Instant,
     last_save_ms: AtomicU64,
+    clients: std::sync::Mutex<HashMap<u64, ClientEntry>>,
+    blocked_ips: std::sync::Mutex<HashSet<String>>,
     callbacks: Arc<dyn ServerCallbacks>,
 }
 
@@ -190,8 +254,126 @@ impl RunningServer {
         self.shared.engine.lock().await.state.clone()
     }
 
+    pub async fn apply_patch(&self, data: Value) -> bool {
+        let now_ms = self.shared.now_ms();
+        let save_due = self.shared.is_save_due(2_000);
+        let (result, persist_snap, any_running) = {
+            let mut engine = self.shared.engine.lock().await;
+            let res = engine.apply_patch(&data, now_ms, false);
+            let any = engine.is_any_clock_running();
+            let snap = if res.changed
+                && engine.state.is_game_active
+                && (res.force_save || save_due)
+            {
+                Some(engine.state.clone())
+            } else {
+                None
+            };
+            (res, snap, any)
+        };
+
+        if !result.changed {
+            return false;
+        }
+
+        if any_running {
+            self.shared.tick_wake.notify_one();
+        }
+
+        for ev in result.logged_events {
+            self.shared.callbacks.on_log("GAME", &ev);
+        }
+
+        if let Some(snap) = persist_snap {
+            self.shared.enqueue_persist(snap);
+        }
+
+        if let Some(patch_val) = result.broadcast_patch {
+            self.shared.callbacks.on_state_patch(&patch_val);
+            if let Ok(payload) = serde_json::to_string(&patch_val) {
+                let shared_text: Arc<str> = Arc::from(payload);
+                let _ = self.shared.broadcast_tx.send((None, shared_text));
+            }
+        }
+        true
+    }
+
     pub fn client_count(&self) -> usize {
         self.shared.client_count.load(Ordering::Relaxed)
+    }
+
+    pub fn list_clients(&self) -> Vec<ConnectedClient> {
+        let mut list: Vec<ConnectedClient> = self
+            .shared
+            .clients
+            .lock()
+            .map(|g| g.values().map(|e| e.info.clone()).collect())
+            .unwrap_or_default();
+        list.sort_by_key(|c| c.id);
+        list
+    }
+
+    pub fn list_blocked_ips(&self) -> Vec<String> {
+        let mut list: Vec<String> = self
+            .shared
+            .blocked_ips
+            .lock()
+            .map(|g| g.iter().cloned().collect())
+            .unwrap_or_default();
+        list.sort();
+        list
+    }
+
+    pub fn kick_client(&self, client_id: u64) -> bool {
+        if let Ok(guard) = self.shared.clients.lock() {
+            if let Some(entry) = guard.get(&client_id) {
+                let _ = entry.kick_tx.send(true);
+                self.shared.callbacks.on_log(
+                    "WARN",
+                    &format!(
+                        "Admin disconnected client #{} ({} — {}).",
+                        client_id, entry.info.role, entry.info.ip
+                    ),
+                );
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn block_ip(&self, ip: String) -> Result<Vec<String>, String> {
+        let trimmed = ip.trim().to_string();
+        if trimmed.is_empty() {
+            return Err("Invalid IP address.".to_string());
+        }
+        if trimmed == "127.0.0.1" || trimmed == "::1" || trimmed == "localhost" {
+            return Err("Cannot block the local host PC.".to_string());
+        }
+        if let Ok(mut guard) = self.shared.blocked_ips.lock() {
+            guard.insert(trimmed.clone());
+        }
+        // Kick any active sessions from this IP
+        if let Ok(guard) = self.shared.clients.lock() {
+            for entry in guard.values() {
+                if entry.info.ip == trimmed {
+                    let _ = entry.kick_tx.send(true);
+                }
+            }
+        }
+        self.shared
+            .callbacks
+            .on_log("WARN", &format!("Admin blocked IP {trimmed}."));
+        Ok(self.list_blocked_ips())
+    }
+
+    pub fn unblock_ip(&self, ip: &str) -> Vec<String> {
+        if let Ok(mut guard) = self.shared.blocked_ips.lock() {
+            guard.remove(ip.trim());
+        }
+        self.shared
+            .callbacks
+            .on_log("INFO", &format!("Admin unblocked IP {}.", ip.trim()));
+        self.list_blocked_ips()
     }
 }
 
@@ -259,6 +441,8 @@ pub async fn start_http_server(
         is_game_active: AtomicBool::new(initial_active),
         start_instant: Instant::now(),
         last_save_ms: AtomicU64::new(0),
+        clients: std::sync::Mutex::new(HashMap::new()),
+        blocked_ips: std::sync::Mutex::new(HashSet::new()),
         callbacks: callbacks.clone(),
     });
 
@@ -377,7 +561,11 @@ pub async fn start_http_server(
     });
 
     let server_task = tokio::spawn(async move {
-        let server = axum::serve(listener, app).with_graceful_shutdown(async move {
+        let server = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move {
             let _ = shutdown_rx_server.changed().await;
         });
         let _ = server.await;
@@ -413,7 +601,29 @@ async fn api_health(State(state): State<Arc<SharedState>>) -> Json<Value> {
     }))
 }
 
-async fn static_handler(uri: Uri, headers: HeaderMap) -> Response {
+async fn static_handler(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    // Strictly block remote devices from accessing the host-only Server Launcher UI
+    if !addr.ip().is_loopback() {
+        let lower_path = uri.path().trim_end_matches('/').to_ascii_lowercase();
+        let has_launcher_query = uri.query().is_some_and(|q| {
+            q.to_ascii_lowercase()
+                .split('&')
+                .any(|pair| pair == "launcher=true" || pair == "launcher=1")
+        });
+        if lower_path == "/launcher" || has_launcher_query {
+            return (
+                StatusCode::FORBIDDEN,
+                [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                "403 Forbidden — The Server Launcher is only accessible on the host PC.",
+            )
+                .into_response();
+        }
+    }
+
     let path = uri.path().trim_start_matches('/');
     let requested = if path.is_empty() { "index.html" } else { path };
 
@@ -465,21 +675,100 @@ async fn static_handler(uri: Uri, headers: HeaderMap) -> Response {
     }
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<Arc<SharedState>>,
-) -> impl IntoResponse {
-    ws.max_message_size(2 * 1024 * 1024)
-        .on_upgrade(move |socket| handle_socket(socket, state))
+fn emit_clients_snapshot(state: &SharedState) {
+    let mut list: Vec<ConnectedClient> = state
+        .clients
+        .lock()
+        .map(|g| g.values().map(|e| e.info.clone()).collect())
+        .unwrap_or_default();
+    list.sort_by_key(|c| c.id);
+    state.callbacks.on_clients_list_changed(&list);
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    State(state): State<Arc<SharedState>>,
+) -> Response {
+    let ip = addr.ip().to_string();
+    let is_local = addr.ip().is_loopback();
+    if !is_local {
+        let is_blocked = state
+            .blocked_ips
+            .lock()
+            .map(|g| g.contains(&ip))
+            .unwrap_or(false);
+        if is_blocked {
+            return (
+                StatusCode::FORBIDDEN,
+                "Blocked by server administrator.",
+            )
+                .into_response();
+        }
+    }
+
+    let user_agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let device = parse_device_from_ua(&user_agent);
+    let role = params
+        .get("role")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Client".to_string());
+    let page = params
+        .get("page")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/".to_string());
+
+    ws.max_message_size(2 * 1024 * 1024)
+        .on_upgrade(move |socket| {
+            handle_socket(socket, state, ip, is_local, role, page, device, user_agent)
+        })
+        .into_response()
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_socket(
+    socket: WebSocket,
+    state: Arc<SharedState>,
+    ip: String,
+    is_local: bool,
+    role: String,
+    page: String,
+    device: String,
+    user_agent: String,
+) {
     let client_id = state.next_client_id.fetch_add(1, Ordering::Relaxed);
+    let (kick_tx, mut kick_rx) = watch::channel(false);
+
+    let info = ConnectedClient {
+        id: client_id,
+        ip: ip.clone(),
+        role: role.clone(),
+        page: page.clone(),
+        device: device.clone(),
+        user_agent,
+        connected_at: Local::now().format("%H:%M:%S").to_string(),
+        is_local,
+    };
+
+    if let Ok(mut map) = state.clients.lock() {
+        map.insert(client_id, ClientEntry { info, kick_tx });
+    }
+
     let count = state.client_count.fetch_add(1, Ordering::Relaxed) + 1;
     state.callbacks.on_clients_changed(count);
-    state
-        .callbacks
-        .on_log("INFO", &format!("Client connected (active clients: {count})"));
+    emit_clients_snapshot(&state);
+    state.callbacks.on_log(
+        "INFO",
+        &format!("Client connected: {role} ({device} · {ip}) — active: {count}"),
+    );
 
     let (mut sender, mut receiver) = socket.split();
     let mut rx = state.broadcast_tx.subscribe();
@@ -511,7 +800,24 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
         }
     });
 
-    while let Some(Ok(msg)) = receiver.next().await {
+    loop {
+        let next_msg = tokio::select! {
+            _ = kick_rx.changed() => {
+                if *kick_rx.borrow() {
+                    let _ = direct_tx.send(
+                        json!({ "type": "KICKED", "reason": "Disconnected by server administrator." }).to_string()
+                    );
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    break;
+                }
+                continue;
+            }
+            msg = receiver.next() => msg,
+        };
+
+        let Some(Ok(msg)) = next_msg else {
+            break;
+        };
         let text = match msg {
             Message::Text(t) => t.to_string(),
             Message::Close(_) => break,
@@ -662,13 +968,17 @@ async fn handle_socket(socket: WebSocket, state: Arc<SharedState>) {
     }
 
     write_task.abort();
+    if let Ok(mut map) = state.clients.lock() {
+        map.remove(&client_id);
+    }
     let remaining = state
         .client_count
         .fetch_sub(1, Ordering::Relaxed)
         .saturating_sub(1);
     state.callbacks.on_clients_changed(remaining);
+    emit_clients_snapshot(&state);
     state.callbacks.on_log(
         "INFO",
-        &format!("Client disconnected (active clients: {remaining})"),
+        &format!("Client disconnected: {role} ({ip}) — active: {remaining}"),
     );
 }

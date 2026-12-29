@@ -1,12 +1,16 @@
-import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from 'react';
 import QRCode from 'qrcode';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { ScoreboardUI } from './components/ScoreboardUI';
+import SettingsModal from './components/SettingsModal';
 import { areScoreboardDisplayEqual } from './utils/displayCompare';
+import { formatShotClock } from './utils/clock';
+import { compressLogoFile } from './utils/image';
 import { createDefaultGameState, mergeGameState } from './constants/defaultState';
-import { UI_STYLES, UI_THEMES, useOperatorSurface, useUiPreferences } from './utils/uiPreferences';
+import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
 import mainLogoAsset from './assets/logo.webp';
+import './ControlPanel.css';
 import './Launcher.css';
 
 const isTauriRuntime = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -14,6 +18,8 @@ const isTauriRuntime = () => typeof window !== 'undefined' && '__TAURI_INTERNALS
 const hasLauncherPreviewChange = (prev, next) =>
   prev.isGameActive !== next.isGameActive ||
   prev.clock !== next.clock ||
+  prev.uiTheme !== next.uiTheme ||
+  prev.uiStyle !== next.uiStyle ||
   !areScoreboardDisplayEqual({ gameState: prev }, { gameState: next });
 
 const LOG_FILTERS = [
@@ -46,7 +52,6 @@ const LogStream = React.memo(function LogStream({ filteredLogs, logEndRef }) {
 
 export default function Launcher() {
   useOperatorSurface();
-  const { uiTheme, uiStyle, setUiTheme, setUiStyle } = useUiPreferences();
   const isTauri = isTauriRuntime();
 
   const [status, setStatus] = useState({
@@ -58,19 +63,33 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.4.1',
+    version: '0.5.0',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
   const [gameState, setGameState] = useState(createDefaultGameState);
   const gameStateRef = useRef(gameState);
   const committedGameStateRef = useRef(gameState);
+  const wsRef = useRef(null);
   const [logs, setLogs] = useState([]);
   const [logFilter, setLogFilter] = useState('all');
   const [logSearch, setLogSearch] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedTarget, setCopiedTarget] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activePage, setActivePage] = useState('overview');
+  const [clients, setClients] = useState([]);
+  const [blockedIps, setBlockedIps] = useState([]);
+  const [clientActionError, setClientActionError] = useState(null);
+  const [monitors, setMonitors] = useState([]);
+  const [selectedMonitor, setSelectedMonitor] = useState(0);
+  const [projector, setProjector] = useState({ open: false, monitorIndex: null, monitorName: null });
+  const [projectorError, setProjectorError] = useState(null);
+
+  useEffect(() => {
+    syncUiPreferencesFromServer(gameState.uiTheme, gameState.uiStyle);
+  }, [gameState.uiTheme, gameState.uiStyle]);
 
   const previewRef = useRef(null);
   const [previewScale, setPreviewScale] = useState(0.5);
@@ -98,7 +117,7 @@ export default function Launcher() {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [activePage]);
 
   // Connect to Tauri backend events & commands (or browser preview fallback when ?launcher=true)
   useEffect(() => {
@@ -124,10 +143,26 @@ export default function Launcher() {
     if (isTauri) {
       const bootstrap = async () => {
         try {
-          const [initialStatus, initialState, initialLogs] = await Promise.all([
+          const [
+            initialStatus,
+            initialState,
+            initialLogs,
+            initialMonitors,
+            initialProjector,
+            initialClients,
+            initialBlocked,
+          ] = await Promise.all([
             invoke('get_server_status'),
             invoke('get_game_state'),
             invoke('get_logs'),
+            invoke('list_monitors').catch(() => []),
+            invoke('get_projector_status').catch(() => ({
+              open: false,
+              monitorIndex: null,
+              monitorName: null,
+            })),
+            invoke('get_clients').catch(() => []),
+            invoke('get_blocked_ips').catch(() => []),
           ]);
           if (cancelled) return;
           setStatus(initialStatus);
@@ -137,6 +172,20 @@ export default function Launcher() {
           }
           if (Array.isArray(initialLogs)) {
             setLogs(initialLogs);
+          }
+          if (Array.isArray(initialMonitors) && initialMonitors.length > 0) {
+            setMonitors(initialMonitors);
+            const external = initialMonitors.find((m) => !m.isPrimary);
+            setSelectedMonitor(external ? external.index : initialMonitors[0].index);
+          }
+          if (initialProjector) {
+            setProjector(initialProjector);
+          }
+          if (Array.isArray(initialClients)) {
+            setClients(initialClients);
+          }
+          if (Array.isArray(initialBlocked)) {
+            setBlockedIps(initialBlocked);
           }
 
           const u1 = await listen('server-status', (e) => {
@@ -170,6 +219,16 @@ export default function Launcher() {
               setStatus((prev) => ({ ...prev, clientCount: e.payload }));
             }
           });
+          const u6 = await listen('projector-status', (e) => {
+            if (e.payload) {
+              setProjector(e.payload);
+            }
+          });
+          const u7 = await listen('clients-updated', (e) => {
+            if (Array.isArray(e.payload)) {
+              setClients(e.payload);
+            }
+          });
 
           if (cancelled) {
             u1();
@@ -178,8 +237,10 @@ export default function Launcher() {
             u3();
             u4();
             u5();
+            u6();
+            u7();
           } else {
-            unlisteners.push(u1, u2, u2Sync, u3, u4, u5);
+            unlisteners.push(u1, u2, u2Sync, u3, u4, u5, u6, u7);
           }
         } catch (err) {
           console.error('Launcher bootstrap failed:', err);
@@ -215,6 +276,7 @@ export default function Launcher() {
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${window.location.host}/sync`);
+    wsRef.current = ws;
     ws.onopen = () => {
       ws.send(JSON.stringify({ type: 'REQUEST_STATE' }));
       setLogs((prev) => [
@@ -244,14 +306,15 @@ export default function Launcher() {
 
     return () => {
       cancelled = true;
+      wsRef.current = null;
       ws.close();
     };
   }, [isTauri]);
 
   const localUrl = `http://localhost:${status.port}/`;
-  const overlayUrl = `http://localhost:${status.port}/?overlay=true`;
-  const scoreboardUrl = `http://localhost:${status.port}/?scoreboard=true`;
-  const statsUrl = `http://localhost:${status.port}/?stats=true`;
+  const overlayUrl = `http://localhost:${status.port}/MainOverlay`;
+  const scoreboardUrl = `http://localhost:${status.port}/TVScoreboard`;
+  const statsUrl = `http://localhost:${status.port}/StatsPanel`;
   const lanUrl = `http://${status.localIp}:${status.port}/`;
 
   // Generate offline scannable QR code for phone/tablet LAN control
@@ -355,6 +418,51 @@ export default function Launcher() {
     }
   };
 
+  const handleRefreshMonitors = async () => {
+    if (!isTauri) return;
+    setProjectorError(null);
+    try {
+      const list = await invoke('list_monitors');
+      if (Array.isArray(list)) {
+        setMonitors(list);
+        if (!list.some((m) => m.index === selectedMonitor) && list.length > 0) {
+          const external = list.find((m) => !m.isPrimary);
+          setSelectedMonitor(external ? external.index : list[0].index);
+        }
+      }
+    } catch (err) {
+      setProjectorError(String(err));
+    }
+  };
+
+  const handleOpenProjector = async () => {
+    if (!isTauri || !status.running) return;
+    setProjectorError(null);
+    setBusyAction('projector');
+    try {
+      const next = await invoke('open_tv_projector', { monitorIndex: selectedMonitor });
+      setProjector(next);
+    } catch (err) {
+      setProjectorError(String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCloseProjector = async () => {
+    if (!isTauri) return;
+    setProjectorError(null);
+    setBusyAction('projector');
+    try {
+      const next = await invoke('close_tv_projector');
+      setProjector(next);
+    } catch (err) {
+      setProjectorError(String(err));
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const filteredLogs = useMemo(() => {
     const q = logSearch.trim().toLowerCase();
     return logs.filter((entry) => {
@@ -373,6 +481,122 @@ export default function Launcher() {
       .map((l) => `[${l.timestamp}] [${l.level}] ${l.message}`)
       .join('\n');
     copyText('logs', text || '(No logs)');
+  };
+
+  const sendPatch = useCallback(
+    (patch) => {
+      if (!patch || typeof patch !== 'object') return;
+      const next = mergeGameState(gameStateRef.current, patch);
+      gameStateRef.current = next;
+      committedGameStateRef.current = next;
+      setGameState(next);
+      if (isTauri) {
+        invoke('patch_game_state', { patch }).catch(() => {});
+      } else if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify(patch));
+      }
+    },
+    [isTauri]
+  );
+
+  const handleFieldChange = useCallback(
+    (e) => {
+      const { name, value } = e.target;
+      if (name.includes('.')) {
+        const [team, field] = name.split('.');
+        sendPatch({ [team]: { [field]: value } });
+      } else {
+        sendPatch({ [name]: value });
+      }
+    },
+    [sendPatch]
+  );
+
+  const handleSwapTeams = useCallback(() => {
+    const cur = gameStateRef.current;
+    sendPatch({
+      leftTeam: { ...cur.rightTeam },
+      rightTeam: { ...cur.leftTeam },
+    });
+  }, [sendPatch]);
+
+  const handleShotClockTenthsModeChange = useCallback(
+    (mode) => {
+      const cur = gameStateRef.current;
+      sendPatch({
+        shotClockTenthsMode: mode,
+        shotClock: formatShotClock(cur.shotClockMs, mode),
+      });
+    },
+    [sendPatch]
+  );
+
+  const handleLogoUpload = useCallback(
+    (target, file) => {
+      if (!file) return;
+      compressLogoFile(file, 512)
+        .then((dataUrl) => {
+          if (target === 'mainLogo') sendPatch({ mainLogo: dataUrl });
+          else sendPatch({ [target]: { logo: dataUrl } });
+        })
+        .catch(() => {});
+    },
+    [sendPatch]
+  );
+
+  const handleLogoReset = useCallback(
+    (target) => {
+      if (target === 'mainLogo') sendPatch({ mainLogo: null });
+      else sendPatch({ [target]: { logo: null } });
+    },
+    [sendPatch]
+  );
+
+  const handleRefreshClients = async () => {
+    if (!isTauri) return;
+    setClientActionError(null);
+    try {
+      const [nextClients, nextBlocked] = await Promise.all([
+        invoke('get_clients'),
+        invoke('get_blocked_ips'),
+      ]);
+      if (Array.isArray(nextClients)) setClients(nextClients);
+      if (Array.isArray(nextBlocked)) setBlockedIps(nextBlocked);
+    } catch (err) {
+      setClientActionError(String(err));
+    }
+  };
+
+  const handleKickClient = async (clientId) => {
+    if (!isTauri) return;
+    setClientActionError(null);
+    try {
+      await invoke('kick_client', { clientId });
+    } catch (err) {
+      setClientActionError(String(err));
+    }
+  };
+
+  const handleBlockIp = async (ip) => {
+    if (!isTauri) return;
+    setClientActionError(null);
+    try {
+      const nextBlocked = await invoke('block_client_ip', { ip });
+      if (Array.isArray(nextBlocked)) setBlockedIps(nextBlocked);
+    } catch (err) {
+      setClientActionError(String(err));
+    }
+  };
+
+  const handleUnblockIp = async (ip) => {
+    if (!isTauri) return;
+    setClientActionError(null);
+    try {
+      const nextBlocked = await invoke('unblock_client_ip', { ip });
+      if (Array.isArray(nextBlocked)) setBlockedIps(nextBlocked);
+    } catch (err) {
+      setClientActionError(String(err));
+    }
   };
 
   const statusBadgeClass = status.error
@@ -405,34 +629,50 @@ export default function Launcher() {
           <button
             type="button"
             className="ln-pref-btn"
-            title="Cycle Color Mode (Dark / Light / AMOLED)"
-            onClick={() => {
-              const idx = UI_THEMES.findIndex((t) => t.id === uiTheme);
-              setUiTheme(UI_THEMES[(idx + 1) % UI_THEMES.length].id);
-            }}
+            title="Open Broadcast & Appearance Settings"
+            onClick={() => setSettingsOpen(true)}
+            disabled={!status.running}
           >
-            ◐ {UI_THEMES.find((t) => t.id === uiTheme)?.label || 'Dark'}
-          </button>
-          <button
-            type="button"
-            className="ln-pref-btn"
-            title="Toggle Interface Style (Studio Obsidian / Hardware Console)"
-            onClick={() => {
-              const idx = UI_STYLES.findIndex((s) => s.id === uiStyle);
-              setUiStyle(UI_STYLES[(idx + 1) % UI_STYLES.length].id);
-            }}
-          >
-            ⊞ {uiStyle === 'console' ? 'Console' : 'Obsidian'}
+            ⚙ Settings
           </button>
           <span className={`ln-pill ${statusBadgeClass}`}>
             <span className="ln-dot" aria-hidden="true" />
             {statusBadgeLabel}
           </span>
-          <span className="ln-pill ln-pill-muted">
+          <button
+            type="button"
+            className="ln-pill ln-pill-muted ln-pill-btn"
+            onClick={() => setActivePage('clients')}
+            title="Manage Connected Clients"
+          >
             {status.clientCount} {status.clientCount === 1 ? 'client' : 'clients'}
-          </span>
+          </button>
         </div>
       </header>
+
+      {/* Page Navigation */}
+      <nav className="ln-nav-bar" aria-label="Launcher Pages">
+        <button
+          type="button"
+          className={`ln-nav-tab ${activePage === 'overview' ? 'is-active' : ''}`}
+          aria-current={activePage === 'overview' ? 'page' : undefined}
+          onClick={() => setActivePage('overview')}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          className={`ln-nav-tab ${activePage === 'clients' ? 'is-active' : ''}`}
+          aria-current={activePage === 'clients' ? 'page' : undefined}
+          onClick={() => {
+            setActivePage('clients');
+            handleRefreshClients();
+          }}
+        >
+          Clients
+          <span className="ln-nav-count">{clients.length || status.clientCount}</span>
+        </button>
+      </nav>
 
       <main className="ln-body">
         {/* Startup / Port Error Alert */}
@@ -441,6 +681,112 @@ export default function Launcher() {
             <strong>Server Error:</strong> {status.error}
           </div>
         )}
+
+        {activePage === 'clients' ? (
+          <>
+            <section className="ln-card">
+              <div className="ln-card-header">
+                <div className="ln-card-title-group">
+                  <span className="ln-section-label">Connected Clients</span>
+                  <span className={`ln-game-badge ${clients.length > 0 ? 'is-active' : ''}`}>
+                    {clients.length} Active
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="ln-btn ln-btn-sm"
+                  onClick={handleRefreshClients}
+                  disabled={!isTauri}
+                >
+                  ↻ Refresh
+                </button>
+              </div>
+
+              {clientActionError && (
+                <div className="ln-projector-error" role="alert" style={{ marginBottom: 10 }}>
+                  {clientActionError}
+                </div>
+              )}
+
+              {!isTauri ? (
+                <div className="ln-clients-empty">
+                  Client management is only available in the host Desktop Launcher app.
+                </div>
+              ) : clients.length === 0 ? (
+                <div className="ln-clients-empty">
+                  No clients currently connected. Open the Control Panel, OBS Overlay, TV Scoreboard, or scan the QR code from a phone/tablet to see them here.
+                </div>
+              ) : (
+                <div className="ln-clients-list">
+                  {clients.map((client) => (
+                    <div key={client.id} className="ln-client-row">
+                      <div className="ln-client-main">
+                        <div className="ln-client-top">
+                          <span className="ln-client-role">{client.role}</span>
+                          <code className="ln-client-page">{client.page}</code>
+                          {client.isLocal && (
+                            <span className="ln-game-badge">Host PC</span>
+                          )}
+                        </div>
+                        <div className="ln-client-meta">
+                          <span>🖥 {client.device}</span>
+                          <span>🌐 {client.ip}</span>
+                          <span>⏱ Since {client.connectedAt}</span>
+                        </div>
+                      </div>
+                      <div className="ln-client-actions">
+                        <button
+                          type="button"
+                          className="ln-btn ln-btn-sm ln-btn-sub"
+                          onClick={() => handleKickClient(client.id)}
+                          title="Disconnect this client session"
+                        >
+                          Disconnect
+                        </button>
+                        {!client.isLocal && (
+                          <button
+                            type="button"
+                            className="ln-btn ln-btn-sm ln-btn-stop"
+                            onClick={() => handleBlockIp(client.ip)}
+                            title={`Block ${client.ip} from connecting`}
+                          >
+                            Block IP
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {blockedIps.length > 0 && (
+              <section className="ln-card">
+                <div className="ln-card-header">
+                  <div className="ln-card-title-group">
+                    <span className="ln-section-label">Blocked IP Addresses</span>
+                    <span className="ln-game-badge">{blockedIps.length} Blocked</span>
+                  </div>
+                </div>
+                <div className="ln-clients-list">
+                  {blockedIps.map((ip) => (
+                    <div key={ip} className="ln-blocked-row">
+                      <code>{ip}</code>
+                      <button
+                        type="button"
+                        className="ln-btn ln-btn-sm"
+                        onClick={() => handleUnblockIp(ip)}
+                      >
+                        Unblock
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          <>
 
         {/* Live Cropped Scorebug Preview */}
         <section className="ln-card ln-preview-card">
@@ -588,6 +934,84 @@ export default function Launcher() {
               </button>
             </div>
 
+            <div className="ln-divider" />
+
+            <div className="ln-projector-header">
+              <span className="ln-section-label ln-no-margin">HDMI TV / LED Wall Projector</span>
+              <span className={`ln-game-badge ${projector.open ? 'is-active' : ''}`}>
+                {projector.open
+                  ? `Live · ${projector.monitorName || 'Display'}`
+                  : isTauri
+                    ? 'Ready'
+                    : 'Desktop App Only'}
+              </span>
+            </div>
+            <div className="ln-projector-row">
+              <select
+                aria-label="Target HDMI display"
+                className="ln-projector-select"
+                value={selectedMonitor}
+                onChange={(e) => setSelectedMonitor(Number(e.target.value))}
+                disabled={!isTauri || monitors.length === 0}
+              >
+                {monitors.length === 0 ? (
+                  <option value={0}>
+                    {isTauri ? 'No displays detected' : 'Available in Desktop App'}
+                  </option>
+                ) : (
+                  monitors.map((m) => (
+                    <option key={m.index} value={m.index}>
+                      {m.name} · {m.width}×{m.height}
+                      {m.isPrimary ? ' (Primary)' : ''}
+                    </option>
+                  ))
+                )}
+              </select>
+              <button
+                type="button"
+                className="ln-btn ln-btn-sm"
+                title="Refresh connected displays"
+                onClick={handleRefreshMonitors}
+                disabled={!isTauri}
+              >
+                ↻
+              </button>
+              {projector.open && projector.monitorIndex === selectedMonitor ? (
+                <button
+                  type="button"
+                  className="ln-btn ln-btn-sm ln-btn-stop"
+                  onClick={handleCloseProjector}
+                  disabled={!isTauri || busyAction !== null}
+                >
+                  ■ Close Projector
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="ln-btn ln-btn-sm ln-btn-primary"
+                  onClick={handleOpenProjector}
+                  disabled={!isTauri || !status.running || monitors.length === 0 || busyAction !== null}
+                >
+                  {projector.open ? '↗ Move Projector' : '🖥 Project Fullscreen'}
+                </button>
+              )}
+              {projector.open && projector.monitorIndex !== selectedMonitor && (
+                <button
+                  type="button"
+                  className="ln-btn ln-btn-sm ln-btn-stop"
+                  onClick={handleCloseProjector}
+                  disabled={!isTauri || busyAction !== null}
+                >
+                  ■ Close
+                </button>
+              )}
+            </div>
+            {projectorError && (
+              <div className="ln-projector-error" role="alert">
+                {projectorError}
+              </div>
+            )}
+
             <label className="ln-tray-toggle" htmlFor="tray-toggle">
               <input
                 id="tray-toggle"
@@ -671,7 +1095,27 @@ export default function Launcher() {
 
           <LogStream filteredLogs={filteredLogs} logEndRef={logEndRef} />
         </section>
+          </>
+        )}
       </main>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        gameState={gameState}
+        onFieldChange={handleFieldChange}
+        onPatch={sendPatch}
+        onSwapTeams={handleSwapTeams}
+        showColorOptions={false}
+        onToggleColorOptions={() => {}}
+        unlockPeriodControls={false}
+        onToggleUnlockPeriodControls={() => {}}
+        shortcutsEnabled={false}
+        onToggleShortcutsEnabled={() => {}}
+        onShotClockTenthsModeChange={handleShotClockTenthsModeChange}
+        onLogoUpload={handleLogoUpload}
+        onLogoReset={handleLogoReset}
+      />
     </div>
   );
 }

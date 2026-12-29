@@ -15,12 +15,26 @@ const PAGE_TITLES = {
 
 function App() {
   const [mode] = useState(() => {
+    const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
     const params = new URLSearchParams(window.location.search);
-    if (params.get('overlay') === 'true') return 'overlay';
-    if (params.get('scoreboard') === 'true') return 'scoreboard';
-    if (params.get('stats') === 'true') return 'stats';
-    if (params.get('launcher') === 'true' || '__TAURI_INTERNALS__' in window) {
-      return 'launcher';
+    if (pathname === '/mainoverlay' || params.get('overlay') === 'true') return 'overlay';
+    if (pathname === '/tvscoreboard' || params.get('scoreboard') === 'true') return 'scoreboard';
+    if (pathname === '/statspanel' || params.get('stats') === 'true') return 'stats';
+    if (
+      pathname === '/launcher' ||
+      params.get('launcher') === 'true' ||
+      '__TAURI_INTERNALS__' in window
+    ) {
+      const host = window.location.hostname;
+      const isLocal =
+        '__TAURI_INTERNALS__' in window ||
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host === '::1' ||
+        host === '[::1]';
+      if (isLocal) {
+        return 'launcher';
+      }
     }
     return 'control-panel';
   });
@@ -86,8 +100,8 @@ function App() {
   }
 
   const portSuffix = window.location.port ? `:${window.location.port}` : '';
-  const localOverlayUrl = `${window.location.origin}/?overlay=true`;
-  const networkOverlayUrl = `http://${localIp}${portSuffix}/?overlay=true`;
+  const localOverlayUrl = `${window.location.origin}/MainOverlay`;
+  const networkOverlayUrl = `http://${localIp}${portSuffix}/MainOverlay`;
 
   const handleCopyObsUrl = async () => {
     try {

@@ -11,7 +11,7 @@ import {
   getNextPeriodInfo,
 } from './utils/clock';
 import { compressLogoFile } from './utils/image';
-import { useOperatorSurface } from './utils/uiPreferences';
+import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import ModernColorPicker from './components/ColorPicker';
 import ScoreboardPreview from './components/ScoreboardPreview';
@@ -240,6 +240,10 @@ export default function ControlPanel({
     startGame,
     resetGame,
   } = useScorebugSync({ role: 'Control Panel' });
+
+  useEffect(() => {
+    syncUiPreferencesFromServer(gameState.uiTheme, gameState.uiStyle);
+  }, [gameState.uiTheme, gameState.uiStyle]);
 
   const isGameActive = Boolean(gameState.isGameActive);
 
@@ -511,10 +515,14 @@ export default function ControlPanel({
   const toggleShotClock = useCallback(() => {
     const cur = gameStateRef.current;
     if (cur.isFinal) return;
-    if (cur.shotClockMs <= 0 && !cur.shotClockRunning) return;
+    if (cur.shotClockRunning) {
+      sendPatch({ shotClockRunning: false, clockRunning: false });
+      return;
+    }
+    if (cur.shotClockMs < 0) return;
     // Strict shot clock coupling: cannot start shot clock while game clock is stopped
-    if (!cur.clockRunning && !cur.shotClockRunning) return;
-    sendPatch({ shotClockRunning: !cur.shotClockRunning });
+    if (!cur.clockRunning) return;
+    sendPatch({ shotClockRunning: true });
   }, [gameStateRef, sendPatch]);
 
   const toggleAllClocks = useCallback(() => {
@@ -714,7 +722,7 @@ export default function ControlPanel({
 
   const portSuffix = window.location.port ? `:${window.location.port}` : '';
   const networkCpUrl = `http://${localIp}${portSuffix}/`;
-  const resolvedNetworkOverlayUrl = networkOverlayUrl || `http://${localIp}${portSuffix}/?overlay=true`;
+  const resolvedNetworkOverlayUrl = networkOverlayUrl || `http://${localIp}${portSuffix}/MainOverlay`;
 
   const shotClockStatusClass =
     gameState.shotClockMs < 0
@@ -748,7 +756,7 @@ export default function ControlPanel({
 
             <nav className="cp-nav" aria-label="Broadcast views">
               <a
-                href="?overlay=true"
+                href="/MainOverlay"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="cp-nav-chip"
@@ -757,7 +765,7 @@ export default function ControlPanel({
                 ↗ 4K Overlay
               </a>
               <a
-                href="?scoreboard=true"
+                href="/TVScoreboard"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="cp-nav-chip"
@@ -765,7 +773,7 @@ export default function ControlPanel({
                 ↗ TV Board
               </a>
               <a
-                href="?stats=true"
+                href="/StatsPanel"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="cp-nav-chip"

@@ -53,6 +53,27 @@ export function applyUiPreferences({ uiTheme, uiStyle }) {
   }
 }
 
+export function syncUiPreferencesFromServer(uiTheme, uiStyle) {
+  let changed = false;
+  if (uiTheme && VALID_THEMES.has(uiTheme)) {
+    if (safeGet(THEME_STORAGE_KEY, 'dark', VALID_THEMES) !== uiTheme) {
+      safeSet(THEME_STORAGE_KEY, uiTheme);
+      changed = true;
+    }
+    applyUiPreferences({ uiTheme });
+  }
+  if (uiStyle && VALID_STYLES.has(uiStyle)) {
+    if (safeGet(STYLE_STORAGE_KEY, 'obsidian', VALID_STYLES) !== uiStyle) {
+      safeSet(STYLE_STORAGE_KEY, uiStyle);
+      changed = true;
+    }
+    applyUiPreferences({ uiStyle });
+  }
+  if (changed && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(PREFS_EVENT));
+  }
+}
+
 export function useOperatorSurface() {
   useEffect(() => {
     const root = document.documentElement;

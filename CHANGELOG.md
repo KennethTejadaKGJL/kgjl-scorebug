@@ -7,6 +7,20 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 
 ## Unreleased
 
+<!-- AUTO-COMMIT-LOG-START -->
+<!-- AUTO-COMMIT-LOG-END -->
+
+---
+
+## [v0.5.0] (Beta) — 2026-12-28
+
+**Theme:** HDMI TV Projector, Launcher Settings & Theme Sync, Clients Admin Page, Clean URLs, Shot Clock Fix & AGPL-3.0 License
+
+- **Shot Clock Live-Reset & Stop SC Coupling Fix**: Kept `shotClockRunning` active when the shot clock reaches `0.0` while the game clock is still running (so pressing **24** or **14** immediately resumes countdown without pressing **Start SC**), and made **⏸ STOP SC** also stop the game clock.
+- **Clean Path-Based Page URLs**: Added clean routes `/MainOverlay` (4K OBS Overlay), `/TVScoreboard` (TV / Arena Scoreboard), `/StatsPanel` (Stats Panel), and `/Launcher` (host-only Desktop Launcher), while keeping legacy query parameters (`/?overlay=true`, `/?scoreboard=true`, `/?stats=true`, `/?launcher=true`) working as backward-compatible aliases.
+- **Launcher Clients Management Page & Host-Only Security**: Added a **Clients** page in the Desktop Launcher showing all connected clients, their role/page (`/MainOverlay`, `/`, etc.), parsed device/browser, IP address, and connection time, with admin **Disconnect** and **Block/Unblock IP** controls (`get_clients`, `get_blocked_ips`, `kick_client`, `block_client_ip`, `unblock_client_ip`, `clients-updated`). Enforced host-only access to `/Launcher` and `/?launcher=true` (server returns `403 Forbidden` for non-loopback IPs + client-side loopback guard in `App.jsx`).
+- **Launcher Settings & Cross-Page Theme Sync**: Replaced the Launcher header theme/style toggles with a **Settings** button opening the full 4-tab `SettingsModal` directly in the Desktop Launcher (backed by `patch_game_state` IPC and `RunningServer::apply_patch`), and synced `uiTheme` & `uiStyle` through authoritative `GameState` so theme/style changes in the Launcher or Control Panel automatically sync across all operator pages (`Launcher`, `Control Panel`, `Stats Panel`) while keeping OBS Overlay & TV Scoreboard untouched.
+- **HDMI TV / LED Wall Fullscreen Projector**: Added a built-in display selector and one-click fullscreen TV Scoreboard projector (`list_monitors`, `get_projector_status`, `open_tv_projector`, `close_tv_projector`, `projector-status`) in the Desktop Launcher (`src-tauri/src/lib.rs`, `src/Launcher.jsx`, `src/Launcher.css`) for direct 1-frame GPU-to-HDMI output (`Esc` or Launcher button to close).
 - **License**: Licensed KGJL Scorebug under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** (`LICENSE`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and `README.md`).
 
 <!-- AUTO-COMMIT-LOG-START -->

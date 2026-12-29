@@ -68,6 +68,8 @@ export const DEFAULT_GAME_STATE = Object.freeze({
   gameTimeMs: 10 * 60 * 1000,
   shotClockMs: 24000,
   isGameActive: false,
+  uiTheme: 'dark',
+  uiStyle: 'obsidian',
 });
 
 export const createDefaultGameState = () => ({
