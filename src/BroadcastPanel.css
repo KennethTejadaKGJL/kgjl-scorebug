@@ -25,8 +25,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 0 16px;
+  gap: 10px;
+  padding: 0 12px;
   background: var(--ui-bg-header);
   border-bottom: 1px solid var(--ui-border-subtle);
   z-index: 20;
@@ -35,7 +35,7 @@
 .po-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -50,35 +50,39 @@
   display: flex;
   flex-direction: column;
   line-height: 1.05;
+  flex-shrink: 0;
 }
 
 .po-title {
   margin: 0;
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 860;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .po-subtitle {
-  font-size: 0.64rem;
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   color: var(--ui-text-muted);
+  white-space: nowrap;
 }
 
 .po-telemetry-strip {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 12px;
-  margin-left: 8px;
+  gap: 8px;
+  padding: 4px 10px;
+  margin-left: 4px;
   border-radius: var(--ui-radius-pill);
   background: var(--ui-bg-inset);
   border: 1px solid var(--ui-border-subtle);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 720;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .po-tel-team {
@@ -105,7 +109,7 @@
 }
 
 .po-tel-clock {
-  padding-left: 10px;
+  padding-left: 8px;
   border-left: 1px solid var(--ui-border-subtle);
   color: var(--ui-text-secondary);
 }
@@ -114,19 +118,22 @@
 .po-tally-rack {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .po-lamp {
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   font-weight: 850;
-  letter-spacing: 0.07em;
-  padding: 4px 8px;
+  letter-spacing: 0.06em;
+  padding: 4px 7px;
   border-radius: 5px;
   background: var(--ui-bg-inset);
   color: var(--ui-text-muted);
   border: 1px solid var(--ui-border-subtle);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .po-lamp.is-live {
@@ -145,19 +152,21 @@
 .po-topbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .po-conn-pill {
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 820;
-  letter-spacing: 0.06em;
-  padding: 5px 9px;
+  letter-spacing: 0.05em;
+  padding: 5px 8px;
   border-radius: var(--ui-radius-pill);
   border: 1px solid var(--ui-border-subtle);
   background: var(--ui-bg-inset);
   color: var(--ui-text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .po-conn-pill.is-connected {
@@ -167,21 +176,23 @@
 }
 
 /* ==========================================================================
-   Upper Multi-Viewer Output Wall (ALL 4 Outputs Live)
+   Upper Multi-Viewer Output Wall (ALL 4 Outputs Live, OBS-Resizable)
    ========================================================================== */
 .po-multiviewer {
-  display: grid;
-  grid-template-columns: 2.15fr 1fr 1fr 1fr;
-  gap: 10px;
-  padding: 10px 14px 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 10px 14px 4px;
   flex-shrink: 0;
+  box-sizing: border-box;
   background: var(--ui-bg-inset);
-  border-bottom: 1px solid var(--ui-border-subtle);
 }
 
 .mv-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  height: 100%;
   background: var(--ui-bg-surface);
   border: 2px solid var(--ui-border-subtle);
   border-radius: calc(var(--ui-radius-card) - 2px);
@@ -213,10 +224,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 5px 9px;
+  gap: 6px;
+  padding: 5px 8px;
   background: var(--ui-bg-elevated);
   font-size: 0.72rem;
+  flex-shrink: 0;
+  overflow: hidden;
 }
 
 .mv-bezel-top {
@@ -233,12 +246,15 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .mv-id strong {
   font-size: 0.74rem;
   font-weight: 860;
   letter-spacing: 0.05em;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .mv-route {
@@ -274,6 +290,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .mv-seg {
@@ -328,11 +345,12 @@
   border-color: var(--ui-green-border);
 }
 
-/* Live Scaled Monitor Viewports */
+/* Live Scaled Monitor Viewports (flex-fill dynamically as Multi-Viewer wall resizes) */
 .mv-viewport {
   position: relative;
+  flex: 1;
   width: 100%;
-  height: 158px;
+  min-height: 0;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -400,6 +418,7 @@
 }
 
 .mv-status-txt {
+  min-width: 0;
   font-size: 0.7rem;
   font-weight: 760;
   color: var(--ui-text-secondary);
@@ -427,19 +446,21 @@
 }
 
 /* ==========================================================================
-   Lower Workspace: Rundown Cue Rail + Tabbed Playout Inspector
+   Lower Workspace: Rundown Cue Rail + Tabbed Playout Inspector (OBS-Resizable)
    ========================================================================== */
 .po-workspace {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 312px 1fr;
-  gap: 12px;
-  padding: 10px 14px 12px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 4px 14px 12px;
 }
 
 /* Left Rundown Cue Stack */
 .po-rundown {
+  flex-shrink: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -559,6 +580,8 @@
 
 /* Right Tabbed Playout Inspector */
 .po-inspector {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -703,7 +726,7 @@
 
 .pvw-l3-viewport {
   width: 100%;
-  height: 118px;
+  height: var(--po-pvw-h, 132px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -980,14 +1003,15 @@
   flex: 1;
 }
 
-/* Side Wings Tab */
+/* Side Wings Tab (OBS-Resizable Split) */
 .po-wings-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
 }
 
 .po-wing-card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1004,6 +1028,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .po-wing-title {
@@ -1264,6 +1289,129 @@
 .pvw-wing-static .KGJLScoreBug *::before,
 .pvw-wing-static .KGJLScoreBug *::after {
   transition: none !important;
+}
+
+/* ==========================================================================
+   OBS-Style Resizable Panel Splitters
+   ========================================================================== */
+.po-desk[data-resizing='col'],
+.po-desk[data-resizing='col'] * {
+  cursor: col-resize !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+.po-desk[data-resizing='row'],
+.po-desk[data-resizing='row'] * {
+  cursor: row-resize !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+.po-desk[data-resizing] .mv-card,
+.po-desk[data-resizing] .po-rundown,
+.po-desk[data-resizing] .po-inspector,
+.po-desk[data-resizing] .po-wing-card {
+  transition: none !important;
+}
+
+.po-splitter {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  z-index: 6;
+  outline: none;
+  transition: background 0.14s ease;
+}
+
+.po-splitter.is-vertical {
+  width: 10px;
+  cursor: col-resize;
+}
+
+.po-splitter.is-horizontal {
+  height: 10px;
+  width: 100%;
+  cursor: row-resize;
+}
+
+.po-splitter-grip {
+  display: block;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ui-text-muted) 38%, transparent);
+  transition:
+    background 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.14s ease;
+}
+
+.po-splitter.is-vertical .po-splitter-grip {
+  width: 3px;
+  height: 36px;
+}
+
+.po-splitter.is-horizontal .po-splitter-grip {
+  width: 56px;
+  height: 3px;
+}
+
+.po-splitter:hover .po-splitter-grip,
+.po-splitter:focus-visible .po-splitter-grip,
+.po-splitter.is-dragging .po-splitter-grip {
+  background: var(--ui-accent);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--ui-accent) 50%, transparent);
+}
+
+.po-splitter.is-vertical:hover .po-splitter-grip,
+.po-splitter.is-vertical.is-dragging .po-splitter-grip {
+  transform: scaleY(1.35);
+}
+
+.po-splitter.is-horizontal:hover .po-splitter-grip,
+.po-splitter.is-horizontal.is-dragging .po-splitter-grip {
+  transform: scaleX(1.35);
+}
+
+.po-splitter:hover,
+.po-splitter.is-dragging {
+  background: color-mix(in oklab, var(--ui-accent) 12%, transparent);
+}
+
+.po-splitter:focus-visible {
+  background: color-mix(in oklab, var(--ui-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
+/* Full-width Multi-Viewer ↔ Workspace Wall Divider */
+.po-splitter-wall {
+  height: 11px;
+  background: var(--ui-bg-inset);
+  border-top: 1px solid var(--ui-border-subtle);
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.po-splitter-wall:hover,
+.po-splitter-wall.is-dragging {
+  background: color-mix(in oklab, var(--ui-accent) 16%, var(--ui-bg-inset));
+  border-color: var(--ui-accent-border);
+}
+
+/* Integrated Bottom Resize Handle inside the Studio Live PVW Box */
+.po-splitter-pvw {
+  height: 9px;
+  background: var(--ui-bg-elevated);
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.po-splitter-pvw:hover,
+.po-splitter-pvw.is-dragging {
+  background: color-mix(in oklab, var(--ui-accent) 16%, var(--ui-bg-elevated));
+  border-top-color: var(--ui-accent-border);
 }
 
 .po-btn:focus-visible,

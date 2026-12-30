@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScorebugSync } from './hooks/useScorebugSync';
 import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
 import { compressLogoFile } from './utils/image';
@@ -22,6 +22,16 @@ import {
   TvOutputMonitor,
   WingLowerThirdPreview,
 } from './components/OutputMonitors';
+import PanelSplitter from './components/PanelSplitter';
+import {
+  DEFAULT_PLAYOUT_LAYOUT,
+  PLAYOUT_LAYOUT_BOUNDS,
+  clampNumber,
+  isDefaultPlayoutLayout,
+  loadPlayoutLayout,
+  resizeAdjacentWeights,
+  savePlayoutLayout,
+} from './utils/playoutLayout';
 import mainLogoAsset from './assets/logo.webp';
 import './BroadcastPanel.css';
 
@@ -686,6 +696,113 @@ export default function BroadcastPanel() {
     standaloneLowerThird: null,
   });
 
+  // OBS-style resizable panel layout (persisted in localStorage)
+  const [layout, setLayout] = useState(loadPlayoutLayout);
+  const [resizingAxis, setResizingAxis] = useState(null); // null | 'col' | 'row'
+  const mvRef = useRef(null);
+  const workspaceRef = useRef(null);
+  const wingsRef = useRef(null);
+
+  useEffect(() => {
+    savePlayoutLayout(layout);
+  }, [layout]);
+
+  useEffect(() => {
+    const clampToViewport = () => {
+      const maxMvH = Math.min(
+        PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max,
+        Math.max(220, window.innerHeight - 280),
+      );
+      const wsWidth = workspaceRef.current?.clientWidth || window.innerWidth;
+      const maxRundownW = Math.min(
+        PLAYOUT_LAYOUT_BOUNDS.rundownWidth.max,
+        Math.max(260, wsWidth - 520),
+      );
+      setLayout((prev) => {
+        const nextMvH = Math.round(
+          clampNumber(prev.multiviewerHeight, PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min, maxMvH),
+        );
+        const nextRundownW = Math.round(
+          clampNumber(prev.rundownWidth, PLAYOUT_LAYOUT_BOUNDS.rundownWidth.min, maxRundownW),
+        );
+        if (nextMvH === prev.multiviewerHeight && nextRundownW === prev.rundownWidth) {
+          return prev;
+        }
+        return { ...prev, multiviewerHeight: nextMvH, rundownWidth: nextRundownW };
+      });
+    };
+    window.addEventListener('resize', clampToViewport);
+    return () => window.removeEventListener('resize', clampToViewport);
+  }, []);
+
+  const isLayoutModified = useMemo(() => !isDefaultPlayoutLayout(layout), [layout]);
+  const mvTotalWeight = useMemo(
+    () => layout.mvWeights.reduce((sum, w) => sum + w, 0) || 1,
+    [layout.mvWeights],
+  );
+
+  const resetAllLayout = useCallback(() => {
+    setLayout({
+      ...DEFAULT_PLAYOUT_LAYOUT,
+      mvWeights: [...DEFAULT_PLAYOUT_LAYOUT.mvWeights],
+    });
+  }, []);
+
+  const handleResizeEnd = useCallback(() => setResizingAxis(null), []);
+
+  const getMvTrackWidth = useCallback(
+    () => Math.max(240, (mvRef.current?.clientWidth || 1200) - 58),
+    [],
+  );
+
+  const getMaxMvHeight = useCallback(
+    () =>
+      Math.min(
+        PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max,
+        Math.max(220, window.innerHeight - 280),
+      ),
+    [],
+  );
+
+  const getMaxRundownWidth = useCallback(
+    () =>
+      Math.min(
+        PLAYOUT_LAYOUT_BOUNDS.rundownWidth.max,
+        Math.max(260, (workspaceRef.current?.clientWidth || window.innerWidth) - 520),
+      ),
+    [],
+  );
+
+  const handleMvCardResizeStart = useCallback(() => {
+    setResizingAxis('col');
+    return { weights: layout.mvWeights, trackPx: getMvTrackWidth() };
+  }, [layout.mvWeights, getMvTrackWidth]);
+
+  const handleMvCardResizeDelta = useCallback((leftIdx, deltaPx, snap) => {
+    setLayout((prev) => ({
+      ...prev,
+      mvWeights: resizeAdjacentWeights(snap.weights, leftIdx, deltaPx, snap.trackPx),
+    }));
+  }, []);
+
+  const handleMvCardKeyboardDelta = useCallback(
+    (leftIdx, deltaPx) => {
+      const trackPx = getMvTrackWidth();
+      setLayout((prev) => ({
+        ...prev,
+        mvWeights: resizeAdjacentWeights(prev.mvWeights, leftIdx, deltaPx, trackPx),
+      }));
+    },
+    [getMvTrackWidth],
+  );
+
+  const resetMvWeights = useCallback(() => {
+    setLayout((prev) => ({
+      ...prev,
+      mvWeights: [...DEFAULT_PLAYOUT_LAYOUT.mvWeights],
+    }));
+  }, []);
+
   useEffect(() => {
     const timers = autoHideTimersRef.current;
     return () => {
@@ -1011,7 +1128,7 @@ export default function BroadcastPanel() {
     return `▶ SLIDE ${label} IN`;
   })();
 
-  const renderDualWingCard = (key, lt, sideLabel, teamData) => {
+  const renderDualWingCard = (key, lt, sideLabel, teamData, flexWeight = 50) => {
     const isRight = key === 'rightLowerThird';
     const currentFmt = lt.format || 'player_card';
     const extractedPayload = extractWingFormatPayload(lt);
@@ -1037,7 +1154,10 @@ export default function BroadcastPanel() {
     return (
       <div
         className="po-wing-card"
-        style={{ '--po-team-accent': teamData?.colorMain || '#1d4ed8' }}
+        style={{
+          '--po-team-accent': teamData?.colorMain || '#1d4ed8',
+          flex: `${flexWeight} 1 0`,
+        }}
       >
         <div className="po-wing-head">
           <div className="po-wing-title">
@@ -1342,7 +1462,7 @@ export default function BroadcastPanel() {
   };
 
   return (
-    <div className="po-desk">
+    <div className="po-desk" data-resizing={resizingAxis || undefined}>
       {/* Master Broadcast Playout Transport Bar */}
       <header className="po-topbar">
         <div className="po-brand">
@@ -1405,6 +1525,15 @@ export default function BroadcastPanel() {
           <span className={`po-conn-pill is-${connectionStatus}`}>
             {connectionStatus === 'connected' ? '● SYNC' : connectionStatus}
           </span>
+          <button
+            type="button"
+            className="po-btn po-btn-sm"
+            onClick={resetAllLayout}
+            disabled={!isLayoutModified}
+            title="Reset all panel sizes to default (or double-click any divider)"
+          >
+            ↺ Layout
+          </button>
           <a href="/" className="po-btn po-btn-sm">
             ← Scorekeeper
           </a>
@@ -1420,10 +1549,18 @@ export default function BroadcastPanel() {
         </div>
       </header>
 
-      {/* Upper Multi-Viewer Output Wall (ALL 4 Broadcast Outputs Live) */}
-      <section className="po-multiviewer" aria-label="Live Multi-Viewer Outputs">
+      {/* Upper Multi-Viewer Output Wall (ALL 4 Broadcast Outputs Live, OBS-Resizable) */}
+      <section
+        ref={mvRef}
+        className="po-multiviewer"
+        style={{ height: `${layout.multiviewerHeight}px` }}
+        aria-label="Live Multi-Viewer Outputs"
+      >
         {/* PGM 1: /MainOverlay (4K Scorebug + Wings + Standalone L3) */}
-        <article className={`mv-card mv-card-hero ${isMainOutputActive ? 'is-on-air' : ''}`}>
+        <article
+          className={`mv-card mv-card-hero ${isMainOutputActive ? 'is-on-air' : ''}`}
+          style={{ flex: `${layout.mvWeights[0]} 1 0` }}
+        >
           <div className="mv-bezel-top">
             <div className="mv-id">
               <span className={`mv-tally-dot ${isMainOutputActive ? 'is-live' : ''}`} />
@@ -1521,9 +1658,23 @@ export default function BroadcastPanel() {
           </div>
         </article>
 
+        <PanelSplitter
+          orientation="vertical"
+          label="Resize PGM 1 and PGM 2 monitor widths"
+          value={Math.round((layout.mvWeights[0] / mvTotalWeight) * 100)}
+          min={10}
+          max={80}
+          onDragStart={handleMvCardResizeStart}
+          onDragDelta={(delta, snap) => handleMvCardResizeDelta(0, delta, snap)}
+          onDragEnd={handleResizeEnd}
+          onKeyboardDelta={(delta) => handleMvCardKeyboardDelta(0, delta)}
+          onReset={resetMvWeights}
+        />
+
         {/* PGM 2: /Overlay2 */}
         <article
           className={`mv-card ${ov2.visible ? 'is-on-air' : ''}`}
+          style={{ flex: `${layout.mvWeights[1]} 1 0` }}
           onClick={() => setActiveTab('overlay2')}
         >
           <div className="mv-bezel-top">
@@ -1574,9 +1725,23 @@ export default function BroadcastPanel() {
           </div>
         </article>
 
+        <PanelSplitter
+          orientation="vertical"
+          label="Resize PGM 2 and PGM 3 monitor widths"
+          value={Math.round((layout.mvWeights[1] / mvTotalWeight) * 100)}
+          min={10}
+          max={80}
+          onDragStart={handleMvCardResizeStart}
+          onDragDelta={(delta, snap) => handleMvCardResizeDelta(1, delta, snap)}
+          onDragEnd={handleResizeEnd}
+          onKeyboardDelta={(delta) => handleMvCardKeyboardDelta(1, delta)}
+          onReset={resetMvWeights}
+        />
+
         {/* PGM 3: /Overlay3 */}
         <article
           className={`mv-card ${ov3.visible ? 'is-on-air' : ''}`}
+          style={{ flex: `${layout.mvWeights[2]} 1 0` }}
           onClick={() => setActiveTab('overlay3')}
         >
           <div className="mv-bezel-top">
@@ -1627,8 +1792,24 @@ export default function BroadcastPanel() {
           </div>
         </article>
 
+        <PanelSplitter
+          orientation="vertical"
+          label="Resize PGM 3 and AUX monitor widths"
+          value={Math.round((layout.mvWeights[2] / mvTotalWeight) * 100)}
+          min={10}
+          max={80}
+          onDragStart={handleMvCardResizeStart}
+          onDragDelta={(delta, snap) => handleMvCardResizeDelta(2, delta, snap)}
+          onDragEnd={handleResizeEnd}
+          onKeyboardDelta={(delta) => handleMvCardKeyboardDelta(2, delta)}
+          onReset={resetMvWeights}
+        />
+
         {/* AUX: /TVScoreboard */}
-        <article className="mv-card mv-card-aux">
+        <article
+          className="mv-card mv-card-aux"
+          style={{ flex: `${layout.mvWeights[3]} 1 0` }}
+        >
           <div className="mv-bezel-top">
             <div className="mv-id">
               <span className="mv-tally-dot is-aux" />
@@ -1661,10 +1842,60 @@ export default function BroadcastPanel() {
         </article>
       </section>
 
-      {/* Lower Playout Control Area: Left Rundown Cue Rail + Right Tabbed Inspector */}
-      <div className="po-workspace">
+      {/* OBS-Style Horizontal Divider between Multi-Viewer Wall and Workspace */}
+      <PanelSplitter
+        orientation="horizontal"
+        className="po-splitter-wall"
+        label="Resize Multi-Viewer wall height"
+        value={layout.multiviewerHeight}
+        min={PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min}
+        max={PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max}
+        onDragStart={() => {
+          setResizingAxis('row');
+          return layout.multiviewerHeight;
+        }}
+        onDragDelta={(delta, startH) => {
+          const nextH = Math.round(
+            clampNumber(
+              startH + delta,
+              PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min,
+              getMaxMvHeight(),
+            ),
+          );
+          setLayout((prev) =>
+            prev.multiviewerHeight === nextH ? prev : { ...prev, multiviewerHeight: nextH },
+          );
+        }}
+        onDragEnd={handleResizeEnd}
+        onKeyboardDelta={(delta) => {
+          const maxH = getMaxMvHeight();
+          setLayout((prev) => ({
+            ...prev,
+            multiviewerHeight: Math.round(
+              clampNumber(
+                prev.multiviewerHeight + delta,
+                PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min,
+                maxH,
+              ),
+            ),
+          }));
+        }}
+        onReset={() =>
+          setLayout((prev) => ({
+            ...prev,
+            multiviewerHeight: DEFAULT_PLAYOUT_LAYOUT.multiviewerHeight,
+          }))
+        }
+      />
+
+      {/* Lower Playout Control Area: Left Rundown Cue Rail + Splitter + Right Tabbed Inspector */}
+      <div ref={workspaceRef} className="po-workspace">
         {/* Left Playout Rundown Stack (1-Click Broadcast Triggers) */}
-        <aside className="po-rundown" aria-label="Playout Cue Stack">
+        <aside
+          className="po-rundown"
+          style={{ width: `${layout.rundownWidth}px` }}
+          aria-label="Playout Cue Stack"
+        >
           <div className="po-rundown-group">
             <div className="po-group-label">SCOREBUG &amp; LIVE WINGS</div>
             <div className={`po-cue-row ${scorebugVisible && !isScorebugSuperseded ? 'is-live' : ''}`}>
@@ -1869,6 +2100,51 @@ export default function BroadcastPanel() {
           </div>
         </aside>
 
+        {/* OBS-Style Vertical Divider between Cue Rundown Rail and Graphic Inspector */}
+        <PanelSplitter
+          orientation="vertical"
+          label="Resize Cue Rundown and Graphic Inspector widths"
+          value={layout.rundownWidth}
+          min={PLAYOUT_LAYOUT_BOUNDS.rundownWidth.min}
+          max={PLAYOUT_LAYOUT_BOUNDS.rundownWidth.max}
+          onDragStart={() => {
+            setResizingAxis('col');
+            return layout.rundownWidth;
+          }}
+          onDragDelta={(delta, startW) => {
+            const nextW = Math.round(
+              clampNumber(
+                startW + delta,
+                PLAYOUT_LAYOUT_BOUNDS.rundownWidth.min,
+                getMaxRundownWidth(),
+              ),
+            );
+            setLayout((prev) =>
+              prev.rundownWidth === nextW ? prev : { ...prev, rundownWidth: nextW },
+            );
+          }}
+          onDragEnd={handleResizeEnd}
+          onKeyboardDelta={(delta) => {
+            const maxW = getMaxRundownWidth();
+            setLayout((prev) => ({
+              ...prev,
+              rundownWidth: Math.round(
+                clampNumber(
+                  prev.rundownWidth + delta,
+                  PLAYOUT_LAYOUT_BOUNDS.rundownWidth.min,
+                  maxW,
+                ),
+              ),
+            }));
+          }}
+          onReset={() =>
+            setLayout((prev) => ({
+              ...prev,
+              rundownWidth: DEFAULT_PLAYOUT_LAYOUT.rundownWidth,
+            }))
+          }
+        />
+
         {/* Right Playout Graphic Inspector */}
         <section className="po-inspector" aria-label="Graphic Inspector">
           <div className="po-tablist" role="tablist" aria-label="Broadcast graphic decks">
@@ -1903,7 +2179,10 @@ export default function BroadcastPanel() {
             {activeTab === 'studio' && (
               <div className="po-standalone-inspector">
                 {/* Live PVW Stage — dynamically shows Standalone L3 OR Integrated Scorebug Wing */}
-                <div className={`po-pvw-box ${isCurrentCueOnAir ? 'is-live' : ''}`}>
+                <div
+                  className={`po-pvw-box ${isCurrentCueOnAir ? 'is-live' : ''}`}
+                  style={{ '--po-pvw-h': `${layout.pvwHeight}px` }}
+                >
                   <div className="po-pvw-bar">
                     <div className="po-pvw-id">
                       <span className={`po-pvw-tag ${isCurrentCueOnAir ? 'is-pgm' : 'is-pvw'}`}>
@@ -1954,6 +2233,49 @@ export default function BroadcastPanel() {
                       wingConfig={pvwWingConfig}
                     />
                   )}
+                  <PanelSplitter
+                    orientation="horizontal"
+                    className="po-splitter-pvw"
+                    label="Resize Live Preview stage height"
+                    value={layout.pvwHeight}
+                    min={PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min}
+                    max={PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max}
+                    onDragStart={() => {
+                      setResizingAxis('row');
+                      return layout.pvwHeight;
+                    }}
+                    onDragDelta={(delta, startH) => {
+                      const nextH = Math.round(
+                        clampNumber(
+                          startH + delta,
+                          PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min,
+                          PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max,
+                        ),
+                      );
+                      setLayout((prev) =>
+                        prev.pvwHeight === nextH ? prev : { ...prev, pvwHeight: nextH },
+                      );
+                    }}
+                    onDragEnd={handleResizeEnd}
+                    onKeyboardDelta={(delta) => {
+                      setLayout((prev) => ({
+                        ...prev,
+                        pvwHeight: Math.round(
+                          clampNumber(
+                            prev.pvwHeight + delta,
+                            PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min,
+                            PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max,
+                          ),
+                        ),
+                      }));
+                    }}
+                    onReset={() =>
+                      setLayout((prev) => ({
+                        ...prev,
+                        pvwHeight: DEFAULT_PLAYOUT_LAYOUT.pvwHeight,
+                      }))
+                    }
+                  />
                 </div>
 
                 {/* Unified Format + Output Mode (Standalone / Away Wing / Home Wing) Routing Bar */}
@@ -2104,9 +2426,69 @@ export default function BroadcastPanel() {
             )}
 
             {activeTab === 'wings' && (
-              <div className="po-wings-grid">
-                {renderDualWingCard('leftLowerThird', leftLt, 'Away', gameState.leftTeam)}
-                {renderDualWingCard('rightLowerThird', rightLt, 'Home', gameState.rightTeam)}
+              <div ref={wingsRef} className="po-wings-grid">
+                {renderDualWingCard(
+                  'leftLowerThird',
+                  leftLt,
+                  'Away',
+                  gameState.leftTeam,
+                  layout.wingsSplit,
+                )}
+                <PanelSplitter
+                  orientation="vertical"
+                  label="Resize Away and Home Wing Deck split"
+                  value={layout.wingsSplit}
+                  min={PLAYOUT_LAYOUT_BOUNDS.wingsSplit.min}
+                  max={PLAYOUT_LAYOUT_BOUNDS.wingsSplit.max}
+                  step={2}
+                  onDragStart={() => {
+                    setResizingAxis('col');
+                    return {
+                      split: layout.wingsSplit,
+                      trackPx: Math.max(300, (wingsRef.current?.clientWidth || 900) - 10),
+                    };
+                  }}
+                  onDragDelta={(delta, snap) => {
+                    const nextSplit =
+                      Math.round(
+                        clampNumber(
+                          snap.split + (delta / snap.trackPx) * 100,
+                          PLAYOUT_LAYOUT_BOUNDS.wingsSplit.min,
+                          PLAYOUT_LAYOUT_BOUNDS.wingsSplit.max,
+                        ) * 10,
+                      ) / 10;
+                    setLayout((prev) =>
+                      prev.wingsSplit === nextSplit ? prev : { ...prev, wingsSplit: nextSplit },
+                    );
+                  }}
+                  onDragEnd={handleResizeEnd}
+                  onKeyboardDelta={(delta) => {
+                    setLayout((prev) => ({
+                      ...prev,
+                      wingsSplit:
+                        Math.round(
+                          clampNumber(
+                            prev.wingsSplit + delta,
+                            PLAYOUT_LAYOUT_BOUNDS.wingsSplit.min,
+                            PLAYOUT_LAYOUT_BOUNDS.wingsSplit.max,
+                          ) * 10,
+                        ) / 10,
+                    }));
+                  }}
+                  onReset={() =>
+                    setLayout((prev) => ({
+                      ...prev,
+                      wingsSplit: DEFAULT_PLAYOUT_LAYOUT.wingsSplit,
+                    }))
+                  }
+                />
+                {renderDualWingCard(
+                  'rightLowerThird',
+                  rightLt,
+                  'Home',
+                  gameState.rightTeam,
+                  100 - layout.wingsSplit,
+                )}
               </div>
             )}
 
