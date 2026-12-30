@@ -39,6 +39,8 @@ pub struct StatItem {
 pub struct PlayerLowerThirdState {
     #[serde(default)]
     pub visible: bool,
+    #[serde(default = "default_standalone_format")]
+    pub format: String,
     #[serde(default = "default_lt_position")]
     pub position: String,
     #[serde(default)]
@@ -55,6 +57,8 @@ pub struct PlayerLowerThirdState {
     pub ticker_note: String,
     #[serde(default)]
     pub auto_hide_sec: u32,
+    #[serde(default = "default_empty_object")]
+    pub payload: Value,
 }
 
 fn default_lt_position() -> String {
@@ -90,6 +94,7 @@ impl Default for PlayerLowerThirdState {
     fn default() -> Self {
         Self {
             visible: false,
+            format: default_standalone_format(),
             position: default_lt_position(),
             player_number: String::new(),
             player_name: String::new(),
@@ -98,6 +103,7 @@ impl Default for PlayerLowerThirdState {
             stats: default_lt_stats(),
             ticker_note: String::new(),
             auto_hide_sec: 0,
+            payload: default_empty_object(),
         }
     }
 }
@@ -1082,6 +1088,21 @@ impl GameEngine {
                             lt_changed = true;
                         }
                     }
+                    if let Some(v) = lt_obj.get("format").and_then(|v| v.as_str()) {
+                        if matches!(
+                            v,
+                            "player_card"
+                                | "player_splits"
+                                | "player_note"
+                                | "head_to_head"
+                                | "scoring_run"
+                                | "coach_official"
+                        ) && v != lt.format
+                        {
+                            lt.format = v.to_string();
+                            lt_changed = true;
+                        }
+                    }
                     if let Some(v) = lt_obj.get("position").and_then(|v| v.as_str()) {
                         let s = truncate_chars(v, 6);
                         if s != lt.position {
@@ -1158,6 +1179,12 @@ impl GameEngine {
                         let clamped = (v as u32).min(60);
                         if clamped != lt.auto_hide_sec {
                             lt.auto_hide_sec = clamped;
+                            lt_changed = true;
+                        }
+                    }
+                    if let Some(payload) = lt_obj.get("payload") {
+                        if payload.is_object() && payload != &lt.payload {
+                            lt.payload = payload.clone();
                             lt_changed = true;
                         }
                     }
@@ -2078,5 +2105,84 @@ mod tests {
         assert!(slt.replace_scorebug);
         assert_eq!(slt.auto_hide_sec, 10);
         assert_eq!(slt.payload["firstName"], "JUAN");
+    }
+
+    #[test]
+    fn test_multi_format_wing_lower_thirds_patch() {
+        let mut engine = GameEngine::new(None);
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.format,
+            "player_card"
+        );
+        assert_eq!(
+            engine.state.broadcast_graphics.right_lower_third.format,
+            "player_card"
+        );
+
+        let res = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "leftLowerThird": {
+                        "visible": true,
+                        "format": "player_splits",
+                        "payload": {
+                            "firstName": "MARCO",
+                            "lastName": "REYES",
+                            "row1Label": "1ST HALF:",
+                            "row2Label": "2ND HALF:"
+                        }
+                    },
+                    "rightLowerThird": {
+                        "visible": true,
+                        "format": "scoring_run",
+                        "payload": {
+                            "runScore": "14-2",
+                            "runLabel": "RUN",
+                            "headline": "HOME SURGE"
+                        }
+                    }
+                }
+            }),
+            300.0,
+            false,
+        );
+        assert!(res.changed);
+        assert!(res.broadcast_patch.is_some());
+        assert!(engine.state.broadcast_graphics.left_lower_third.visible);
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.format,
+            "player_splits"
+        );
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.payload["lastName"],
+            "REYES"
+        );
+        assert!(engine.state.broadcast_graphics.right_lower_third.visible);
+        assert_eq!(
+            engine.state.broadcast_graphics.right_lower_third.format,
+            "scoring_run"
+        );
+        assert_eq!(
+            engine.state.broadcast_graphics.right_lower_third.payload["runScore"],
+            "14-2"
+        );
+
+        // Invalid wing format is safely ignored
+        let bad = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "leftLowerThird": {
+                        "format": "invalid_format_name"
+                    }
+                }
+            }),
+            350.0,
+            false,
+        );
+        assert!(!bad.changed);
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.format,
+            "player_splits"
+        );
     }
 }

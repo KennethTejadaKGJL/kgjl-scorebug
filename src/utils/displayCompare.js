@@ -22,6 +22,7 @@ function areLowerThirdEqual(a, b) {
   if (!a || !b) return false;
   if (
     a.visible !== b.visible ||
+    (a.format || 'player_card') !== (b.format || 'player_card') ||
     a.position !== b.position ||
     a.playerNumber !== b.playerNumber ||
     a.playerName !== b.playerName ||
@@ -39,7 +40,12 @@ function areLowerThirdEqual(a, b) {
       return false;
     }
   }
-  return true;
+  if (a.payload === b.payload) return true;
+  try {
+    return JSON.stringify(a.payload || {}) === JSON.stringify(b.payload || {});
+  } catch {
+    return false;
+  }
 }
 
 function areStandaloneLowerThirdEqual(a, b) {

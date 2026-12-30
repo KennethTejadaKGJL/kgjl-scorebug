@@ -7,6 +7,9 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 
 ## Unreleased
 
+- **6-Format Integrated Scorebug Wing Lower-Thirds (`v0.6.1`)**: Extended `leftLowerThird` and `rightLowerThird` (`src-tauri/src/game_engine.rs`, `src/components/WingLowerThird.jsx`, `src/components/ScoreboardUI.jsx`, `src/Overlay.css`) with backward-compatible `format` + `payload` fields so **all 6 lower-third formats** (**Player Stat Card**, **Half / Quarter Splits** with sub-pixel aligned top-tab column headers, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run / Momentum**, and **Coach / Headline ID**) can seamlessly slide out as integrated Away or Home scorebug wings as well as standalone lower-thirds.
+- **Unified Multi-Destination Broadcast Playout Desk (`/BroadcastPanel`)**: Reworked `/BroadcastPanel` (`src/BroadcastPanel.jsx`, `src/BroadcastPanel.css`, `src/components/OutputMonitors.jsx`) into a unified **Lower-Thirds Studio** with **Standalone / Away Wing / Home Wing** output routing, an instant integrated-wing PVW monitor (`WingLowerThirdPreview`), 1-click `L · L3 · R` destination triggers on every format row in the rundown rail, and a multi-format **Dual Wings Deck** for running two different wing formats side-by-side.
+
 <!-- AUTO-COMMIT-LOG-START -->
 <!-- AUTO-COMMIT-LOG-END -->
 

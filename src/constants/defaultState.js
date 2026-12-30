@@ -74,6 +74,7 @@ export const DEFAULT_GAME_STATE = Object.freeze({
     scorebugVisible: true,
     leftLowerThird: Object.freeze({
       visible: false,
+      format: 'player_card',
       position: 'F',
       playerNumber: '0',
       playerName: '',
@@ -87,9 +88,11 @@ export const DEFAULT_GAME_STATE = Object.freeze({
       ]),
       tickerNote: '',
       autoHideSec: 0,
+      payload: Object.freeze({}),
     }),
     rightLowerThird: Object.freeze({
       visible: false,
+      format: 'player_card',
       position: 'G',
       playerNumber: '11',
       playerName: '',
@@ -103,6 +106,7 @@ export const DEFAULT_GAME_STATE = Object.freeze({
       ]),
       tickerNote: '',
       autoHideSec: 0,
+      payload: Object.freeze({}),
     }),
     standaloneLowerThird: Object.freeze({
       visible: false,
@@ -137,10 +141,12 @@ export const createDefaultGameState = () => ({
     leftLowerThird: {
       ...DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird,
       stats: DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird.stats.map((s) => ({ ...s })),
+      payload: {},
     },
     rightLowerThird: {
       ...DEFAULT_GAME_STATE.broadcastGraphics.rightLowerThird,
       stats: DEFAULT_GAME_STATE.broadcastGraphics.rightLowerThird.stats.map((s) => ({ ...s })),
+      payload: {},
     },
     standaloneLowerThird: {
       ...DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird,
@@ -163,6 +169,8 @@ export const mergeGameState = (prev, patch) => {
   if (patch.broadcastGraphics && typeof patch.broadcastGraphics === 'object') {
     const prevBg = prev.broadcastGraphics || DEFAULT_GAME_STATE.broadcastGraphics;
     const patchBg = patch.broadcastGraphics;
+    const prevLeft = prevBg.leftLowerThird || DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird;
+    const prevRight = prevBg.rightLowerThird || DEFAULT_GAME_STATE.broadcastGraphics.rightLowerThird;
     const prevStandalone =
       prevBg.standaloneLowerThird || DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird;
     merged.broadcastGraphics = {
@@ -171,11 +179,25 @@ export const mergeGameState = (prev, patch) => {
           ? patchBg.scorebugVisible
           : prevBg.scorebugVisible !== false,
       leftLowerThird: patchBg.leftLowerThird
-        ? { ...prevBg.leftLowerThird, ...patchBg.leftLowerThird }
-        : prevBg.leftLowerThird,
+        ? {
+            ...prevLeft,
+            ...patchBg.leftLowerThird,
+            payload:
+              patchBg.leftLowerThird.payload !== undefined
+                ? patchBg.leftLowerThird.payload
+                : prevLeft.payload,
+          }
+        : prevLeft,
       rightLowerThird: patchBg.rightLowerThird
-        ? { ...prevBg.rightLowerThird, ...patchBg.rightLowerThird }
-        : prevBg.rightLowerThird,
+        ? {
+            ...prevRight,
+            ...patchBg.rightLowerThird,
+            payload:
+              patchBg.rightLowerThird.payload !== undefined
+                ? patchBg.rightLowerThird.payload
+                : prevRight.payload,
+          }
+        : prevRight,
       standaloneLowerThird: patchBg.standaloneLowerThird
         ? {
             ...prevStandalone,

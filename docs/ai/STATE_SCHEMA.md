@@ -57,7 +57,7 @@
 | JSON Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `scorebugVisible` | `boolean` | `true` | Master toggleable In/Out animation for the scorebug across all states (including open side wings) |
-| `leftLowerThird` / `rightLowerThird` | `PlayerLowerThirdState` | `visible: false` | Integrated Away/Home scorebug wings (`visible`, `position`, `playerNumber`, `playerName`, `headerTag`, `headshot`, `stats[4]`, `tickerNote`, `autoHideSec`) |
+| `leftLowerThird` / `rightLowerThird` | `PlayerLowerThirdState` | `visible: false`, `format: "player_card"` | Integrated Away/Home scorebug wings supporting all 6 formats (`visible`, `format`, `payload`, `position`, `playerNumber`, `playerName`, `headerTag`, `headshot`, `stats[4]`, `tickerNote`, `autoHideSec`) |
 | `standaloneLowerThird` | `StandaloneLowerThirdState` | `visible: false` | `{ visible, format ("player_card"\|"player_splits"\|"player_note"\|"head_to_head"\|"scoring_run"\|"coach_official"), theme ("away"\|"home"\|"neutral"), position ("left"\|"center"\|"right"), replaceScorebug (default true), autoHideSec, payload }` |
 | `overlay2` / `overlay3` | `SecondaryOverlayState` | `visible: false` | `{ visible, template ("lineups"\|"team_stats"\|"shot_chart"\|"player_card"), title, payload }` |
 

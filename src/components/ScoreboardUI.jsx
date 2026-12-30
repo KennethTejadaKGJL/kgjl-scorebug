@@ -4,8 +4,10 @@ import { formatGameClock, formatShotClock, getPeriodDisplayState } from '../util
 import { areScoreboardDisplayEqual } from '../utils/displayCompare';
 import { isHydrationSnapshot } from '../constants/defaultState';
 import { getThreePointPalette } from '../utils/color';
+import { getWingHeaderMeta } from '../constants/lowerThirdFormats';
 import { ThreePointGloveBurst } from './ThreePointGlove';
 import { StandaloneLowerThirdLayer } from './StandaloneLowerThird';
+import { WingHeaderTab, WingLowerThirdContent } from './WingLowerThird';
 import leftTeamLogoAsset from '../assets/left-team-logo.webp';
 import rightTeamLogoAsset from '../assets/right-team-logo.webp';
 import mainLogoAsset from '../assets/logo.webp';
@@ -387,22 +389,6 @@ const PossessionArrow = React.memo(function PossessionArrow({ direction, color }
   );
 });
 
-const PlayerSilhouetteSvg = React.memo(function PlayerSilhouetteSvg() {
-  return (
-    <svg
-      className="lt-silhouette-svg"
-      viewBox="0 0 180 220"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M90 22C71 22 58 36 58 59C58 66 59 72 61 78C57 80 56 87 59 94C61 98 64 100 66 100C70 111 75 119 77 125C77 132 73 137 64 141C42 150 22 162 15 186L9 220H171L165 186C158 162 138 150 116 141C107 137 103 132 103 125C105 119 110 111 114 100C116 100 119 98 121 94C124 87 123 80 119 78C121 72 122 66 122 59C122 36 109 22 90 22Z"
-        fill="#484b4f"
-      />
-    </svg>
-  );
-});
-
 const TickerArrowSvg = React.memo(function TickerArrowSvg({ color }) {
   return (
     <svg
@@ -467,61 +453,6 @@ function pickTickerArrowColor(team) {
   }
   return '#22c55e';
 }
-
-const DEFAULT_STAT_SLOTS = [
-  { label: 'PTS', value: '0' },
-  { label: '3-PT FG', value: '0-0' },
-  { label: 'AST', value: '0' },
-  { label: 'REB', value: '0' },
-];
-
-const PlayerLowerThirdStats = React.memo(function PlayerLowerThirdStats({ lt, team }) {
-  const rawStats = Array.isArray(lt?.stats) && lt.stats.length > 0 ? lt.stats : DEFAULT_STAT_SLOTS;
-  const stats = rawStats.slice(0, 4);
-  const pos = (lt?.position || '').trim();
-  const num = (lt?.playerNumber || '').trim();
-  const textColor = team?.colorQuaternary || '#efefef';
-  const pillBg = team?.colorMain || '#73110a';
-
-  return (
-    <div
-      className="lt-inner-content"
-      style={{
-        '--lt-text': textColor,
-        '--lt-pill-bg': pillBg,
-      }}
-    >
-      {/* Position / Jersey Number Stack */}
-      <div className="lt-pos-num">
-        <span className="lt-pos">{pos || '—'}</span>
-        <span className="lt-pos-divider" />
-        <span className="lt-num">{num || '0'}</span>
-      </div>
-
-      {/* Player Headshot Cutout / Silhouette (rises into Top Header Tab) */}
-      <div className="lt-portrait-slot">
-        {lt?.headshot ? (
-          <img src={lt.headshot} alt="" className="lt-headshot-img" />
-        ) : (
-          <PlayerSilhouetteSvg />
-        )}
-      </div>
-
-      {/* 4 Broadcast Stat Columns (First column is inverted highlight card) */}
-      <div className="lt-stats-row">
-        {stats.map((item, idx) => (
-          <div
-            key={idx}
-            className={`lt-stat-col ${idx === 0 ? 'is-primary' : ''}`}
-          >
-            <span className="lt-stat-label">{item?.label || ''}</span>
-            <span className="lt-stat-val">{item?.value || ''}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-});
 
 export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
   const leftLogoSrc = gameState.leftTeam.logo || leftTeamLogoAsset;
@@ -603,10 +534,17 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
     isStandaloneVisible && standaloneLt?.replaceScorebug !== false;
   const isScorebugEffectivelyVisible = isScorebugToggledOn && !isSupersededByStandalone;
 
+  const leftWingMeta = getWingHeaderMeta(leftLt, gameState.leftTeam);
+  const rightWingMeta = getWingHeaderMeta(rightLt, gameState.rightTeam);
+  const leftTickerNote = (leftLt?.tickerNote || leftLt?.payload?.tickerNote || '').trim();
+  const rightTickerNote = (rightLt?.tickerNote || rightLt?.payload?.tickerNote || '').trim();
+
   const bugClass = [
     'KGJLScoreBug',
     isLeftOpen ? 'is-left-lt-open' : '',
     isRightOpen ? 'is-right-lt-open' : '',
+    !leftWingMeta.showTab ? 'is-left-lt-notab' : '',
+    !rightWingMeta.showTab ? 'is-right-lt-notab' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -694,19 +632,8 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
         <div className="group-left" style={{ position: 'absolute', inset: 0, zIndex: 30 }}>
           {/* Clipped Left Extension Mask (0..1920px) for GPU-composited slide-out */}
           <div className="left-wing-mask">
-            {/* Top Header Tab (Player Name + TONIGHT) rising seamlessly from left-box-main */}
-            <div className="lt-tab-mask lt-tab-mask-left">
-              <div
-                className="lt-header-tab lt-header-tab-left"
-                style={{
-                  backgroundColor: gameState.leftTeam.colorSecondary,
-                  color: gameState.leftTeam.colorMain,
-                }}
-              >
-                <span className="lt-player-name">{leftLt?.playerName || ''}</span>
-                <span className="lt-header-tag">{leftLt?.headerTag || 'TONIGHT'}</span>
-              </div>
-            </div>
+            {/* Top Header Tab rising seamlessly from left-box-main (all 6 formats) */}
+            <WingHeaderTab side="left" lt={leftLt} team={gameState.leftTeam} />
 
             <div
               className="left-box-main"
@@ -725,10 +652,16 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
             </div>
           </div>
 
-          {/* Left Player Stats & Portrait Wing (clipped cleanly behind left-LG-slot) */}
+          {/* Left Integrated Wing Content (clipped cleanly behind left-LG-slot) */}
           <div className="lt-stats-mask lt-stats-mask-left" aria-hidden={!isLeftOpen}>
             <div className="lt-stats-slider lt-stats-slider-left">
-              <PlayerLowerThirdStats lt={leftLt} team={gameState.leftTeam} />
+              <WingLowerThirdContent
+                side="left"
+                lt={leftLt}
+                team={gameState.leftTeam}
+                leftTeam={gameState.leftTeam}
+                rightTeam={gameState.rightTeam}
+              />
             </div>
           </div>
 
@@ -768,19 +701,8 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
         <div className="group-right" style={{ position: 'absolute', inset: 0, zIndex: 20 }}>
           {/* Clipped Right Extension Mask (1920..3840px) for GPU-composited slide-out */}
           <div className="right-wing-mask">
-            {/* Top Header Tab (Player Name + TONIGHT) rising seamlessly from right-box-main */}
-            <div className="lt-tab-mask lt-tab-mask-right">
-              <div
-                className="lt-header-tab lt-header-tab-right"
-                style={{
-                  backgroundColor: gameState.rightTeam.colorSecondary,
-                  color: gameState.rightTeam.colorMain,
-                }}
-              >
-                <span className="lt-player-name">{rightLt?.playerName || ''}</span>
-                <span className="lt-header-tag">{rightLt?.headerTag || 'TONIGHT'}</span>
-              </div>
-            </div>
+            {/* Top Header Tab rising seamlessly from right-box-main (all 6 formats) */}
+            <WingHeaderTab side="right" lt={rightLt} team={gameState.rightTeam} />
 
             <div
               className="right-box-main"
@@ -799,10 +721,16 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
             </div>
           </div>
 
-          {/* Right Player Stats & Portrait Wing (clipped cleanly behind right-LG-slot) */}
+          {/* Right Integrated Wing Content (clipped cleanly behind right-LG-slot) */}
           <div className="lt-stats-mask lt-stats-mask-right" aria-hidden={!isRightOpen}>
             <div className="lt-stats-slider lt-stats-slider-right">
-              <PlayerLowerThirdStats lt={rightLt} team={gameState.rightTeam} />
+              <WingLowerThirdContent
+                side="right"
+                lt={rightLt}
+                team={gameState.rightTeam}
+                leftTeam={gameState.leftTeam}
+                rightTeam={gameState.rightTeam}
+              />
             </div>
           </div>
 
@@ -843,10 +771,10 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
           {/* Extending Left Ticker Wing */}
           <div className="lt-ticker-mask lt-ticker-mask-left" aria-hidden={!isLeftOpen}>
             <div className="lt-ticker-wing lt-ticker-wing-left">
-              {leftLt?.tickerNote && (
+              {leftTickerNote && (
                 <div className="lt-ticker-note">
                   <TickerArrowSvg color={leftArrowColor} />
-                  <span className="lt-ticker-note-text">{leftLt.tickerNote}</span>
+                  <span className="lt-ticker-note-text">{leftTickerNote}</span>
                 </div>
               )}
             </div>
@@ -855,10 +783,10 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
           {/* Extending Right Ticker Wing */}
           <div className="lt-ticker-mask lt-ticker-mask-right" aria-hidden={!isRightOpen}>
             <div className="lt-ticker-wing lt-ticker-wing-right">
-              {rightLt?.tickerNote && (
+              {rightTickerNote && (
                 <div className="lt-ticker-note">
                   <TickerArrowSvg color={rightArrowColor} />
-                  <span className="lt-ticker-note-text">{rightLt.tickerNote}</span>
+                  <span className="lt-ticker-note-text">{rightTickerNote}</span>
                 </div>
               )}
             </div>

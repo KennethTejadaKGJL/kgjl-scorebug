@@ -1,8 +1,9 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScoreboardUI } from './ScoreboardUI';
 import { StandaloneLowerThirdCard } from './StandaloneLowerThird';
 import { SecondaryOverlayCanvas } from '../SecondaryOverlay';
 import { TvScoreboardCanvas } from '../Scoreboard';
+import { markHydrationSnapshot } from '../constants/defaultState';
 
 function useBoxScale(ref, naturalWidth, naturalHeight) {
   const [scale, setScale] = useState(0.18);
@@ -114,7 +115,7 @@ export const TvOutputMonitor = React.memo(function TvOutputMonitor({ gameState }
 });
 
 /**
- * Scaled live PVW (Preview) stage for the Standalone Lower-Thirds Inspector.
+ * Scaled live PVW (Preview) stage for Standalone Lower-Thirds.
  */
 export const StandaloneLowerThirdPreview = React.memo(function StandaloneLowerThirdPreview({
   gameState,
@@ -134,6 +135,74 @@ export const StandaloneLowerThirdPreview = React.memo(function StandaloneLowerTh
         }}
       >
         <StandaloneLowerThirdCard gameState={gameState} config={config} />
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Scaled live PVW (Preview) stage showing any of the 6 lower-third formats
+ * integrated directly onto the Away (left) or Home (right) scorebug wing.
+ */
+export const WingLowerThirdPreview = React.memo(function WingLowerThirdPreview({
+  gameState,
+  side = 'left',
+  wingConfig,
+}) {
+  const boxRef = useRef(null);
+  const isRight = side === 'right';
+  const natW = 2560;
+  const natH = 406;
+  const scale = useBoxScale(boxRef, natW, natH);
+
+  const pvwState = useMemo(() => {
+    const bg = gameState.broadcastGraphics || {};
+    const draftWing = {
+      ...(isRight ? bg.rightLowerThird : bg.leftLowerThird),
+      ...wingConfig,
+      visible: true,
+    };
+    const closedOther = {
+      ...(isRight ? bg.leftLowerThird : bg.rightLowerThird),
+      visible: false,
+    };
+
+    return markHydrationSnapshot({
+      ...gameState,
+      broadcastGraphics: {
+        ...bg,
+        scorebugVisible: true,
+        leftLowerThird: isRight ? closedOther : draftWing,
+        rightLowerThird: isRight ? draftWing : closedOther,
+        standaloneLowerThird: {
+          ...(bg.standaloneLowerThird || {}),
+          visible: false,
+        },
+      },
+    });
+  }, [gameState, isRight, wingConfig]);
+
+  return (
+    <div ref={boxRef} className="pvw-l3-viewport pvw-wing-static">
+      <div
+        className="mv-stage"
+        style={{
+          width: `${natW}px`,
+          height: `${natH}px`,
+          transform: `scale(${scale})`,
+        }}
+      >
+        <div
+          className="mv-main-offset"
+          style={{
+            top: '-1724px',
+            left: isRight ? '-1190px' : '-90px',
+            width: '3840px',
+            height: '2160px',
+          }}
+        >
+          <ScoreboardUI gameState={pvwState} />
+        </div>
       </div>
     </div>
   );
