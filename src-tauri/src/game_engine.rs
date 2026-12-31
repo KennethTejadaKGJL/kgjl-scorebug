@@ -39,6 +39,8 @@ pub struct StatItem {
 pub struct PlayerLowerThirdState {
     #[serde(default)]
     pub visible: bool,
+    #[serde(default = "default_standalone_format")]
+    pub format: String,
     #[serde(default = "default_lt_position")]
     pub position: String,
     #[serde(default)]
@@ -55,6 +57,8 @@ pub struct PlayerLowerThirdState {
     pub ticker_note: String,
     #[serde(default)]
     pub auto_hide_sec: u32,
+    #[serde(default = "default_empty_object")]
+    pub payload: Value,
 }
 
 fn default_lt_position() -> String {
@@ -90,6 +94,7 @@ impl Default for PlayerLowerThirdState {
     fn default() -> Self {
         Self {
             visible: false,
+            format: default_standalone_format(),
             position: default_lt_position(),
             player_number: String::new(),
             player_name: String::new(),
@@ -98,40 +103,13 @@ impl Default for PlayerLowerThirdState {
             stats: default_lt_stats(),
             ticker_note: String::new(),
             auto_hide_sec: 0,
+            payload: default_empty_object(),
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct SecondaryOverlayState {
-    #[serde(default)]
-    pub visible: bool,
-    #[serde(default = "default_overlay2_template")]
-    pub template: String,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default = "default_empty_object")]
-    pub payload: Value,
-}
-
-fn default_overlay2_template() -> String {
-    "lineups".to_string()
 }
 
 fn default_empty_object() -> Value {
     Value::Object(Map::new())
-}
-
-impl Default for SecondaryOverlayState {
-    fn default() -> Self {
-        Self {
-            visible: false,
-            template: default_overlay2_template(),
-            title: String::new(),
-            payload: default_empty_object(),
-        }
-    }
 }
 
 fn default_true() -> bool {
@@ -148,6 +126,43 @@ fn default_standalone_theme() -> String {
 
 fn default_standalone_position() -> String {
     "center".to_string()
+}
+
+fn default_ticker_label() -> String {
+    "STAT ALERT".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CenterTickerState {
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default = "default_standalone_theme")]
+    pub theme: String,
+    #[serde(default = "default_ticker_label")]
+    pub label: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default = "default_true")]
+    pub gradient_sweep: bool,
+    #[serde(default)]
+    pub auto_hide_sec: u32,
+    #[serde(default)]
+    pub pulse_key: u32,
+}
+
+impl Default for CenterTickerState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            theme: default_standalone_theme(),
+            label: default_ticker_label(),
+            text: String::new(),
+            gradient_sweep: true,
+            auto_hide_sec: 0,
+            pulse_key: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -185,9 +200,29 @@ impl Default for StandaloneLowerThirdState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct OverlayOutputState {
+    #[serde(default)]
+    pub scorebug_visible: bool,
+    #[serde(default)]
+    pub standalone_lower_third: StandaloneLowerThirdState,
+}
+
+impl Default for OverlayOutputState {
+    fn default() -> Self {
+        Self {
+            scorebug_visible: false,
+            standalone_lower_third: StandaloneLowerThirdState::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct BroadcastGraphicsState {
     #[serde(default = "default_true")]
     pub scorebug_visible: bool,
+    #[serde(default)]
+    pub center_ticker: CenterTickerState,
     #[serde(default)]
     pub left_lower_third: PlayerLowerThirdState,
     #[serde(default = "default_right_lower_third")]
@@ -195,9 +230,9 @@ pub struct BroadcastGraphicsState {
     #[serde(default)]
     pub standalone_lower_third: StandaloneLowerThirdState,
     #[serde(default)]
-    pub overlay2: SecondaryOverlayState,
+    pub overlay2: OverlayOutputState,
     #[serde(default = "default_overlay3_state")]
-    pub overlay3: SecondaryOverlayState,
+    pub overlay3: OverlayOutputState,
 }
 
 fn default_right_lower_third() -> PlayerLowerThirdState {
@@ -207,12 +242,13 @@ fn default_right_lower_third() -> PlayerLowerThirdState {
     }
 }
 
-fn default_overlay3_state() -> SecondaryOverlayState {
-    SecondaryOverlayState {
-        visible: false,
-        template: "shot_chart".to_string(),
-        title: String::new(),
-        payload: default_empty_object(),
+fn default_overlay3_state() -> OverlayOutputState {
+    OverlayOutputState {
+        scorebug_visible: false,
+        standalone_lower_third: StandaloneLowerThirdState {
+            theme: "home".to_string(),
+            ..StandaloneLowerThirdState::default()
+        },
     }
 }
 
@@ -220,10 +256,11 @@ impl Default for BroadcastGraphicsState {
     fn default() -> Self {
         Self {
             scorebug_visible: true,
+            center_ticker: CenterTickerState::default(),
             left_lower_third: PlayerLowerThirdState::default(),
             right_lower_third: default_right_lower_third(),
             standalone_lower_third: StandaloneLowerThirdState::default(),
-            overlay2: SecondaryOverlayState::default(),
+            overlay2: OverlayOutputState::default(),
             overlay3: default_overlay3_state(),
         }
     }
@@ -525,6 +562,66 @@ fn apply_team_patch(target: &mut TeamState, raw: &Value) -> Option<Value> {
     }
 }
 
+fn apply_standalone_lt_patch(
+    slt: &mut StandaloneLowerThirdState,
+    slt_obj: &Map<String, Value>,
+) -> bool {
+    let mut slt_changed = false;
+    if let Some(v) = slt_obj.get("visible").and_then(|v| v.as_bool()) {
+        if v != slt.visible {
+            slt.visible = v;
+            slt_changed = true;
+        }
+    }
+    if let Some(v) = slt_obj.get("format").and_then(|v| v.as_str()) {
+        if matches!(
+            v,
+            "player_card"
+                | "player_splits"
+                | "player_note"
+                | "head_to_head"
+                | "scoring_run"
+                | "coach_official"
+        ) && v != slt.format
+        {
+            slt.format = v.to_string();
+            slt_changed = true;
+        }
+    }
+    if let Some(v) = slt_obj.get("theme").and_then(|v| v.as_str()) {
+        if matches!(v, "away" | "home" | "neutral") && v != slt.theme {
+            slt.theme = v.to_string();
+            slt_changed = true;
+        }
+    }
+    if let Some(v) = slt_obj.get("position").and_then(|v| v.as_str()) {
+        if matches!(v, "left" | "center" | "right") && v != slt.position {
+            slt.position = v.to_string();
+            slt_changed = true;
+        }
+    }
+    if let Some(v) = slt_obj.get("replaceScorebug").and_then(|v| v.as_bool()) {
+        if v != slt.replace_scorebug {
+            slt.replace_scorebug = v;
+            slt_changed = true;
+        }
+    }
+    if let Some(v) = slt_obj.get("autoHideSec").and_then(|v| v.as_u64()) {
+        let clamped = (v as u32).min(60);
+        if clamped != slt.auto_hide_sec {
+            slt.auto_hide_sec = clamped;
+            slt_changed = true;
+        }
+    }
+    if let Some(payload) = slt_obj.get("payload") {
+        if payload.is_object() && payload != &slt.payload {
+            slt.payload = payload.clone();
+            slt_changed = true;
+        }
+    }
+    slt_changed
+}
+
 pub fn sanitize_loaded_state(raw: &Value) -> GameState {
     let mut base = GameState::default();
     let Some(obj) = raw.as_object() else {
@@ -579,10 +676,12 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
     }
     if let Some(bg_val) = obj.get("broadcastGraphics") {
         if let Ok(mut bg) = serde_json::from_value::<BroadcastGraphicsState>(bg_val.clone()) {
+            bg.center_ticker.active = false;
             bg.left_lower_third.visible = false;
             bg.right_lower_third.visible = false;
-            bg.overlay2.visible = false;
-            bg.overlay3.visible = false;
+            bg.standalone_lower_third.visible = false;
+            bg.overlay2.standalone_lower_third.visible = false;
+            bg.overlay3.standalone_lower_third.visible = false;
             base.broadcast_graphics = bg;
         }
     }
@@ -683,12 +782,6 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
         .get("isGameActive")
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-
-    if let Some(bg) = obj.get("broadcastGraphics") {
-        if let Ok(parsed) = serde_json::from_value::<BroadcastGraphicsState>(bg.clone()) {
-            base.broadcast_graphics = parsed;
-        }
-    }
 
     if let Some(entries) = obj.get("logEntries") {
         if let Ok(parsed) = serde_json::from_value::<Vec<LogEntry>>(entries.clone()) {
@@ -1002,65 +1095,69 @@ impl GameEngine {
                 }
             }
 
+            if let Some(ct_obj) = bg_obj.get("centerTicker").and_then(|v| v.as_object()) {
+                let ct = &mut self.state.broadcast_graphics.center_ticker;
+                let mut ct_changed = false;
+                if let Some(v) = ct_obj.get("active").and_then(|v| v.as_bool()) {
+                    if v != ct.active {
+                        ct.active = v;
+                        ct_changed = true;
+                    }
+                }
+                if let Some(v) = ct_obj.get("theme").and_then(|v| v.as_str()) {
+                    if matches!(v, "away" | "home" | "neutral") && v != ct.theme {
+                        ct.theme = v.to_string();
+                        ct_changed = true;
+                    }
+                }
+                if let Some(v) = ct_obj.get("label").and_then(|v| v.as_str()) {
+                    let s = truncate_chars(v, 24);
+                    if s != ct.label {
+                        ct.label = s;
+                        ct_changed = true;
+                    }
+                }
+                if let Some(v) = ct_obj.get("text").and_then(|v| v.as_str()) {
+                    let s = truncate_chars(v, 140);
+                    if s != ct.text {
+                        ct.text = s;
+                        ct_changed = true;
+                    }
+                }
+                if let Some(v) = ct_obj.get("gradientSweep").and_then(|v| v.as_bool()) {
+                    if v != ct.gradient_sweep {
+                        ct.gradient_sweep = v;
+                        ct_changed = true;
+                    }
+                }
+                if let Some(v) = ct_obj.get("autoHideSec").and_then(|v| v.as_u64()) {
+                    let clamped = (v as u32).min(60);
+                    if clamped != ct.auto_hide_sec {
+                        ct.auto_hide_sec = clamped;
+                        ct_changed = true;
+                    }
+                }
+                if let Some(v) = ct_obj.get("pulseKey").and_then(|v| v.as_u64()) {
+                    let next_key = v as u32;
+                    if next_key != ct.pulse_key {
+                        ct.pulse_key = next_key;
+                        ct_changed = true;
+                    }
+                }
+                if ct_changed {
+                    if let Ok(val) = serde_json::to_value(&*ct) {
+                        bg_broadcast.insert("centerTicker".to_string(), val);
+                    }
+                    changed = true;
+                }
+            }
+
             if let Some(slt_obj) = bg_obj
                 .get("standaloneLowerThird")
                 .and_then(|v| v.as_object())
             {
                 let slt = &mut self.state.broadcast_graphics.standalone_lower_third;
-                let mut slt_changed = false;
-                if let Some(v) = slt_obj.get("visible").and_then(|v| v.as_bool()) {
-                    if v != slt.visible {
-                        slt.visible = v;
-                        slt_changed = true;
-                    }
-                }
-                if let Some(v) = slt_obj.get("format").and_then(|v| v.as_str()) {
-                    if matches!(
-                        v,
-                        "player_card"
-                            | "player_splits"
-                            | "player_note"
-                            | "head_to_head"
-                            | "scoring_run"
-                            | "coach_official"
-                    ) && v != slt.format
-                    {
-                        slt.format = v.to_string();
-                        slt_changed = true;
-                    }
-                }
-                if let Some(v) = slt_obj.get("theme").and_then(|v| v.as_str()) {
-                    if matches!(v, "away" | "home" | "neutral") && v != slt.theme {
-                        slt.theme = v.to_string();
-                        slt_changed = true;
-                    }
-                }
-                if let Some(v) = slt_obj.get("position").and_then(|v| v.as_str()) {
-                    if matches!(v, "left" | "center" | "right") && v != slt.position {
-                        slt.position = v.to_string();
-                        slt_changed = true;
-                    }
-                }
-                if let Some(v) = slt_obj.get("replaceScorebug").and_then(|v| v.as_bool()) {
-                    if v != slt.replace_scorebug {
-                        slt.replace_scorebug = v;
-                        slt_changed = true;
-                    }
-                }
-                if let Some(v) = slt_obj.get("autoHideSec").and_then(|v| v.as_u64()) {
-                    let clamped = (v as u32).min(60);
-                    if clamped != slt.auto_hide_sec {
-                        slt.auto_hide_sec = clamped;
-                        slt_changed = true;
-                    }
-                }
-                if let Some(payload) = slt_obj.get("payload") {
-                    if payload.is_object() && payload != &slt.payload {
-                        slt.payload = payload.clone();
-                        slt_changed = true;
-                    }
-                }
-                if slt_changed {
+                if apply_standalone_lt_patch(slt, slt_obj) {
                     if let Ok(val) = serde_json::to_value(&*slt) {
                         bg_broadcast.insert("standaloneLowerThird".to_string(), val);
                     }
@@ -1079,6 +1176,21 @@ impl GameEngine {
                     if let Some(v) = lt_obj.get("visible").and_then(|v| v.as_bool()) {
                         if v != lt.visible {
                             lt.visible = v;
+                            lt_changed = true;
+                        }
+                    }
+                    if let Some(v) = lt_obj.get("format").and_then(|v| v.as_str()) {
+                        if matches!(
+                            v,
+                            "player_card"
+                                | "player_splits"
+                                | "player_note"
+                                | "head_to_head"
+                                | "scoring_run"
+                                | "coach_official"
+                        ) && v != lt.format
+                        {
+                            lt.format = v.to_string();
                             lt_changed = true;
                         }
                     }
@@ -1161,6 +1273,12 @@ impl GameEngine {
                             lt_changed = true;
                         }
                     }
+                    if let Some(payload) = lt_obj.get("payload") {
+                        if payload.is_object() && payload != &lt.payload {
+                            lt.payload = payload.clone();
+                            lt_changed = true;
+                        }
+                    }
                     if lt_changed {
                         if let Ok(val) = serde_json::to_value(&*lt) {
                             bg_broadcast.insert(key.to_string(), val);
@@ -1178,29 +1296,17 @@ impl GameEngine {
                         &mut self.state.broadcast_graphics.overlay3
                     };
                     let mut ov_changed = false;
-                    if let Some(v) = ov_obj.get("visible").and_then(|v| v.as_bool()) {
-                        if v != ov.visible {
-                            ov.visible = v;
+                    if let Some(v) = ov_obj.get("scorebugVisible").and_then(|v| v.as_bool()) {
+                        if v != ov.scorebug_visible {
+                            ov.scorebug_visible = v;
                             ov_changed = true;
                         }
                     }
-                    if let Some(v) = ov_obj.get("template").and_then(|v| v.as_str()) {
-                        let s = truncate_chars(v, 40);
-                        if !s.is_empty() && s != ov.template {
-                            ov.template = s;
-                            ov_changed = true;
-                        }
-                    }
-                    if let Some(v) = ov_obj.get("title").and_then(|v| v.as_str()) {
-                        let s = truncate_chars(v, 100);
-                        if s != ov.title {
-                            ov.title = s;
-                            ov_changed = true;
-                        }
-                    }
-                    if let Some(payload) = ov_obj.get("payload") {
-                        if payload.is_object() && payload != &ov.payload {
-                            ov.payload = payload.clone();
+                    if let Some(slt_obj) = ov_obj
+                        .get("standaloneLowerThird")
+                        .and_then(|v| v.as_object())
+                    {
+                        if apply_standalone_lt_patch(&mut ov.standalone_lower_third, slt_obj) {
                             ov_changed = true;
                         }
                     }
@@ -2078,5 +2184,170 @@ mod tests {
         assert!(slt.replace_scorebug);
         assert_eq!(slt.auto_hide_sec, 10);
         assert_eq!(slt.payload["firstName"], "JUAN");
+    }
+
+    #[test]
+    fn test_multi_format_wing_lower_thirds_patch() {
+        let mut engine = GameEngine::new(None);
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.format,
+            "player_card"
+        );
+        assert_eq!(
+            engine.state.broadcast_graphics.right_lower_third.format,
+            "player_card"
+        );
+
+        let res = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "leftLowerThird": {
+                        "visible": true,
+                        "format": "player_splits",
+                        "payload": {
+                            "firstName": "MARCO",
+                            "lastName": "REYES",
+                            "row1Label": "1ST HALF:",
+                            "row2Label": "2ND HALF:"
+                        }
+                    },
+                    "rightLowerThird": {
+                        "visible": true,
+                        "format": "scoring_run",
+                        "payload": {
+                            "runScore": "14-2",
+                            "runLabel": "RUN",
+                            "headline": "HOME SURGE"
+                        }
+                    }
+                }
+            }),
+            300.0,
+            false,
+        );
+        assert!(res.changed);
+        assert!(res.broadcast_patch.is_some());
+        assert!(engine.state.broadcast_graphics.left_lower_third.visible);
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.format,
+            "player_splits"
+        );
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.payload["lastName"],
+            "REYES"
+        );
+        assert!(engine.state.broadcast_graphics.right_lower_third.visible);
+        assert_eq!(
+            engine.state.broadcast_graphics.right_lower_third.format,
+            "scoring_run"
+        );
+        assert_eq!(
+            engine.state.broadcast_graphics.right_lower_third.payload["runScore"],
+            "14-2"
+        );
+
+        // Invalid wing format is safely ignored
+        let bad = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "leftLowerThird": {
+                        "format": "invalid_format_name"
+                    }
+                }
+            }),
+            350.0,
+            false,
+        );
+        assert!(!bad.changed);
+        assert_eq!(
+            engine.state.broadcast_graphics.left_lower_third.format,
+            "player_splits"
+        );
+    }
+
+    #[test]
+    fn test_center_ticker_and_multi_overlay_routing_patch() {
+        let mut engine = GameEngine::new(None);
+        assert!(!engine.state.broadcast_graphics.center_ticker.active);
+        assert!(!engine.state.broadcast_graphics.overlay2.scorebug_visible);
+        assert!(!engine.state.broadcast_graphics.overlay3.scorebug_visible);
+
+        let res = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "centerTicker": {
+                        "active": true,
+                        "theme": "home",
+                        "label": "HOT HAND",
+                        "text": "REYES 18 PTS ON 6-7 FG IN 2ND HALF",
+                        "gradientSweep": true,
+                        "autoHideSec": 120,
+                        "pulseKey": 3
+                    },
+                    "overlay2": {
+                        "scorebugVisible": true,
+                        "standaloneLowerThird": {
+                            "visible": true,
+                            "format": "scoring_run",
+                            "theme": "away",
+                            "position": "center",
+                            "replaceScorebug": false,
+                            "payload": { "runScore": "12-0", "headline": "AWAY SURGE" }
+                        }
+                    },
+                    "overlay3": {
+                        "scorebugVisible": false,
+                        "standaloneLowerThird": {
+                            "visible": true,
+                            "format": "head_to_head",
+                            "theme": "neutral",
+                            "position": "center",
+                            "payload": { "leftLastName": "CRUZ", "rightLastName": "REYES" }
+                        }
+                    }
+                }
+            }),
+            400.0,
+            false,
+        );
+        assert!(res.changed);
+        assert!(res.broadcast_patch.is_some());
+
+        let ct = &engine.state.broadcast_graphics.center_ticker;
+        assert!(ct.active);
+        assert_eq!(ct.theme, "home");
+        assert_eq!(ct.label, "HOT HAND");
+        assert_eq!(ct.text, "REYES 18 PTS ON 6-7 FG IN 2ND HALF");
+        assert!(ct.gradient_sweep);
+        assert_eq!(ct.auto_hide_sec, 60); // clamped to 60
+        assert_eq!(ct.pulse_key, 3);
+
+        let ov2 = &engine.state.broadcast_graphics.overlay2;
+        assert!(ov2.scorebug_visible);
+        assert!(ov2.standalone_lower_third.visible);
+        assert_eq!(ov2.standalone_lower_third.format, "scoring_run");
+        assert!(!ov2.standalone_lower_third.replace_scorebug);
+
+        let ov3 = &engine.state.broadcast_graphics.overlay3;
+        assert!(!ov3.scorebug_visible);
+        assert!(ov3.standalone_lower_third.visible);
+        assert_eq!(ov3.standalone_lower_third.format, "head_to_head");
+        assert_eq!(ov3.standalone_lower_third.theme, "neutral");
+
+        // Legacy v0.6.0 overlay2/overlay3 JSON still loads cleanly and clears transient visibility
+        let loaded = sanitize_loaded_state(&json!({
+            "broadcastGraphics": {
+                "centerTicker": { "active": true, "theme": "away", "text": "STREAK" },
+                "standaloneLowerThird": { "visible": true, "format": "player_note" },
+                "overlay2": { "visible": true, "template": "lineups", "title": "STARTERS" },
+                "overlay3": { "scorebugVisible": true, "standaloneLowerThird": { "visible": true } }
+            }
+        }));
+        assert!(!loaded.broadcast_graphics.center_ticker.active);
+        assert!(!loaded.broadcast_graphics.standalone_lower_third.visible);
+        assert!(!loaded.broadcast_graphics.overlay2.scorebug_visible);
+        assert!(!loaded.broadcast_graphics.overlay2.standalone_lower_third.visible);
+        assert!(loaded.broadcast_graphics.overlay3.scorebug_visible);
+        assert!(!loaded.broadcast_graphics.overlay3.standalone_lower_third.visible);
     }
 }

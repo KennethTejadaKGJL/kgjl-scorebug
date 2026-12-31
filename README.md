@@ -8,12 +8,12 @@
 
 ---
 
-## 🆕 What's New in v0.6.0 (Beta)
+## 🆕 What's New in v0.6.1 (Beta)
 
-- **Broadcast Playout Workstation (`/BroadcastPanel`)**: Added a desktop control-room playout desk with a **4-Output Live Multi-Viewer** (`/MainOverlay`, `/Overlay2`, `/Overlay3`, `/TVScoreboard`), live tally transport bar, quick-fire Rundown Cue Stack, and PVW/PGM Inspector.
-- **Scorebug In/Out, 3PT Foam Glove & Integrated Lower-Third Wings**: Added toggleable GPU-composited Scorebug In/Out animations across all states, a dynamic team-colored **3-Point Foam Glove** `+3` celebration on `/MainOverlay`, and sliding Away/Home player-stats wings.
-- **6 Standalone Lower-Third Formats (Away / Home / Neutral)**: Added **Player Stat Card**, **Half / Quarter Splits**, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run**, and **Coach / Headline ID** with Left/Center/Right positioning and seamless scorebug replacement.
-- **2 New Broadcast Outputs (`/Overlay2` & `/Overlay3`) & Projector Fix**: Added two independent 1920×1080 transparent OBS/vMix overlays (Lineups, Team Comparison, FIBA Shot Chart, Player Spotlight) and fixed Windows HDMI projector close/`Esc` behavior.
+- **6-Format Wing Lower-Thirds & Unified O1–O3 4K Overlay Routing**: All 6 lower-third formats can now slide seamlessly out as Away/Home scorebug wings or deploy independently across `/MainOverlay`, `/Overlay2`, and `/Overlay3` (all three outputs now share the unified 4K `ScoreboardUI` renderer with clean transparent standby on `O2`/`O3`).
+- **Team-Colored Sweeping Center Bottom Ticker & Seamless Wings**: Moved Bottom Banner Text from the Control Panel into `/BroadcastPanel`'s new **Bottom Ticker** tab with live team-colored stat/alert morphing, directional luminous gradient sweeps, live preview, presets, auto-hide, and zero-seam wing/ticker convergence.
+- **Multi-Stage Scorebug In/Out Choreography & CSS 3D 3-Point Foam Glove**: Upgraded scorebug In/Out into staggered component choreography (wings → ticker → team boxes → center crest) and gave the **3-Point Foam Glove** and floating `+3` stickers true CSS 3D extruded foam slab depth, studio pillow shading, and specular light sweep.
+- **OBS-Style Resizable Broadcast Panel & Core-Only Operator Previews**: Added draggable, persisted panel splitters across `/BroadcastPanel` and locked Control Panel, Settings, and Launcher live previews to always display the clean core scorebug as-is even when hidden or superseded on-air.
 
 ---
 
@@ -85,14 +85,15 @@ flowchart LR
 
 ## ✨ Features
 
-- **3840×2160 (4K) Broadcast Overlay (`/MainOverlay`, alias `/?overlay=true`)**: Native 4K 16:9 transparent OBS Browser Source (auto-fits smaller viewports cleanly) with:
-  - Toggleable Scorebug In/Out animations across compact and expanded states, smooth score flip animations, dynamic team-colored **3-Point Foam Glove** `+3` celebration, dynamic team-name fitting, customizable 4-slot team colors, and a bottom ticker banner
-  - **Integrated Dual-Wing & 6 Standalone Lower-Thirds**: Sliding Away/Home player-stats wings built into the scorebug plus 6 standalone lower-third formats (**Player Stat Card**, **Half / Quarter Splits**, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run**, **Coach / Headline ID**) with **Away / Home / Neutral** themes and **Left / Center / Right** positioning
+- **3840×2160 (4K) Unified Broadcast Overlays (`/MainOverlay`, `/Overlay2`, `/Overlay3`)**: Native 4K 16:9 transparent OBS/vMix Browser Sources (auto-fits smaller viewports cleanly) capable of displaying the Scorebug and/or any of the 6 Lower-Third formats independently on every output (`O2`/`O3` start in clean transparent standby):
+  - Choreographed multi-stage Scorebug In/Out animations across compact and expanded states, smooth score flip animations, dynamic team-colored **CSS 3D Extruded 3-Point Foam Glove** `+3` celebration, dynamic team-name fitting, and customizable 4-slot team colors
+  - **Team-Colored Center Bottom Ticker & Seamless Wings**: Broadcast live stats/alerts through the center bottom ticker with dynamic Away/Home/Neutral team-color morphing, a directional luminous gradient sweep, optional lead tag, auto-hide, and zero-seam wing convergence
+  - **Integrated Dual-Wing & 6 Standalone Lower-Thirds**: All 6 formats (**Player Stat Card**, **Half / Quarter Splits**, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run**, **Coach / Headline ID**) can deploy both as **Away/Home Wings** integrated seamlessly into the scorebug or as **Standalone Lower-Thirds** on `/MainOverlay`, `/Overlay2`, or `/Overlay3` with **Away / Home / Neutral** themes and **Left / Center / Right** positioning
   - **Team Fouls & Automatic `BONUS` Indicator** with configurable foul threshold (default `4` FIBA)
   - **Animated Timeout Bars** with 4-second blink animation when used, dynamic slot sizing, half/OT resets, and automatic 4th-quarter / final-regulation 2-Minute Rule cap
   - **Possession Arrows** (`🞀` / `🞂`) with live toggle in Settings
   - **End-of-Period & Final States** (`END OF 1ST`, `HALFTIME`, `END OF REG`, `FINAL`, `FINAL/OT`)
-- **Broadcast Playout Workstation (`/BroadcastPanel`) & Secondary Overlays (`/Overlay2`, `/Overlay3`)**: Dedicated desktop graphics control desk with a 4-output live Multi-Viewer, rundown cue stack, and PVW/PGM Inspector driving two independent 1920×1080 transparent OBS/vMix overlays (**Starting Lineups**, **Team Comparison**, **FIBA Shot Chart**, and **Player Spotlight**).
+- **Broadcast Playout Workstation (`/BroadcastPanel`)**: Dedicated desktop graphics control desk with OBS-style resizable splitters, a 4-output live Multi-Viewer (`PGM 1–3` + `AUX`), rundown cue stack, and 4-tab PVW/PGM Inspector (**Lower-Thirds Studio**, **Dual Wings Deck**, **Bottom Ticker** with live preview & idle banner, and **Overlay Routing O1–O3**).
 - **Full-Screen TV / Arena Scoreboard (`/TVScoreboard`, alias `/?scoreboard=true`) & HDMI Projector**: High-contrast 1920×1080 LED scoreboard view with offline-safe fonts, logos, possession arrows, fouls, BONUS indicators, timeouts remaining (`T.O.L.`), configurable sponsor boxes, and one-click borderless HDMI fullscreen projection from the Desktop Launcher (`Esc` to close).
 - **Experimental Stats Panel (`/StatsPanel`, alias `/?stats=true`)**: Interactive official **FIBA 28m × 15m** SVG basketball court with exact 3PT/2PT geometry (`6.75m` arc + `0.90m` corners), inline roster management, play-by-play action log, and an opt-in **Sync Scores & Fouls to Live Scorebug** toggle (OFF by default for broadcast safety).
 - **Single Authoritative Rust Clock Engine (`src-tauri`)**: Monotonic high-precision server clock shared by both the desktop Tauri launcher and headless CLI server:
@@ -120,7 +121,7 @@ flowchart LR
 3. From the launcher window:
    - Click **Open Control Panel** (or scan the **LAN QR Code** from a phone or tablet on the same Wi-Fi) for scoring & clocks, and **Broadcast Panel** (`/BroadcastPanel`) for lower-thirds and graphics playout.
    - Click **Copy /MainOverlay** and add a **Browser Source** in OBS pointing to `http://localhost:5173/MainOverlay` at resolution **3840 × 2160** (4K, 16:9).
-   - Optionally add **Overlay 2** (`/Overlay2`) and **Overlay 3** (`/Overlay3`) at **1920 × 1080**, launch the **HDMI TV Projector** (`/TVScoreboard`) onto a connected display, or open **Stats Panel (Beta)** (`/StatsPanel`).
+   - Optionally add **Overlay 2** (`/Overlay2`) and **Overlay 3** (`/Overlay3`) at **3840 × 2160** (4K, auto-fits smaller viewports), launch the **HDMI TV Projector** (`/TVScoreboard`) onto a connected display, or open **Stats Panel (Beta)** (`/StatsPanel`).
 
 ---
 
@@ -214,7 +215,7 @@ kgjl-scorebug/
 │   ├── ControlPanel.jsx        # Operator control panel UI, Edit Mode & keyboard shortcuts
 │   ├── BroadcastPanel.jsx      # Desktop broadcast playout workstation with 4-output live Multi-Viewer
 │   ├── Overlay.jsx             # 3840x2160 (4K) /MainOverlay OBS viewport with auto-fit
-│   ├── SecondaryOverlay.jsx    # 1920x1080 /Overlay2 & /Overlay3 graphics renderer
+│   ├── SecondaryOverlay.jsx    # 3840x2160 (4K) /Overlay2 & /Overlay3 unified overlay wrapper
 │   ├── Scoreboard.jsx          # 1920x1080 full-screen TV/arena LED scoreboard
 │   ├── StatsPanel.jsx          # Experimental FIBA court stats logger & play-by-play
 │   ├── Launcher.jsx            # Host-only Desktop GUI server launcher, HDMI projector, Clients & logs

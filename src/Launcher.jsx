@@ -20,7 +20,10 @@ const hasLauncherPreviewChange = (prev, next) =>
   prev.clock !== next.clock ||
   prev.uiTheme !== next.uiTheme ||
   prev.uiStyle !== next.uiStyle ||
-  !areScoreboardDisplayEqual({ gameState: prev }, { gameState: next });
+  !areScoreboardDisplayEqual(
+    { gameState: prev, scorebugOnly: true },
+    { gameState: next, scorebugOnly: true },
+  );
 
 const LOG_FILTERS = [
   { id: 'all', label: 'All' },
@@ -63,7 +66,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: true,
-    version: '0.6.0',
+    version: '0.6.1',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
@@ -817,7 +820,7 @@ export default function Launcher() {
               style={{ transform: `scale(${previewScale})` }}
             >
               <div className="ln-preview-canvas">
-                <ScoreboardUI gameState={gameState} />
+                <ScoreboardUI gameState={gameState} scorebugOnly />
               </div>
             </div>
           </div>

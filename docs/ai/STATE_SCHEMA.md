@@ -36,10 +36,10 @@
 | `showTvSponsors` | `boolean` | `true` | TV Scoreboard sponsor boxes toggle |
 | `tvSponsorLeft` / `tvSponsorRight` | `string` | `"YOUR AD HERE"` | Sponsor text (max 60 chars) |
 | `gameTitle` | `string` | `""` | Header/log title (max 100 chars) |
-| `banner` | `string` | `"KGJL SCOREBUG"` | Bottom overlay ticker (max 200 chars) |
+| `banner` | `string` | `"KGJL SCOREBUG"` | Idle bottom ticker text (max 200 chars; edited in `/BroadcastPanel` Bottom Ticker tab) |
 | `isGameActive` | `boolean` | `false` | Enables `gameState.json` persistence & `logEntries` |
 | `uiTheme` / `uiStyle` | `"dark"\|"light"\|"amoled"` / `"obsidian"\|"console"` | `"dark"` / `"obsidian"` | Operator theme synced across operator views (excluded from overlays/TV) |
-| `broadcastGraphics` | `BroadcastGraphicsState` | See below | Scorebug In/Out, integrated wings, standalone lower-thirds, `/Overlay2`, `/Overlay3` |
+| `broadcastGraphics` | `BroadcastGraphicsState` | See below | Scorebug In/Out, Center Bottom Ticker, integrated wings, standalone lower-thirds, unified `/Overlay2` & `/Overlay3` routing |
 | `logEntries` | `LogEntry[]` | `[]` | `{ systemTime, gameClock, event }` (persisted to disk & `Logs/`; omitted from WS/IPC wire payloads) |
 
 ### `TeamState` Fields
@@ -56,10 +56,11 @@
 ### `BroadcastGraphicsState` Fields
 | JSON Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `scorebugVisible` | `boolean` | `true` | Master toggleable In/Out animation for the scorebug across all states (including open side wings) |
-| `leftLowerThird` / `rightLowerThird` | `PlayerLowerThirdState` | `visible: false` | Integrated Away/Home scorebug wings (`visible`, `position`, `playerNumber`, `playerName`, `headerTag`, `headshot`, `stats[4]`, `tickerNote`, `autoHideSec`) |
-| `standaloneLowerThird` | `StandaloneLowerThirdState` | `visible: false` | `{ visible, format ("player_card"\|"player_splits"\|"player_note"\|"head_to_head"\|"scoring_run"\|"coach_official"), theme ("away"\|"home"\|"neutral"), position ("left"\|"center"\|"right"), replaceScorebug (default true), autoHideSec, payload }` |
-| `overlay2` / `overlay3` | `SecondaryOverlayState` | `visible: false` | `{ visible, template ("lineups"\|"team_stats"\|"shot_chart"\|"player_card"), title, payload }` |
+| `scorebugVisible` | `boolean` | `true` | Master toggleable In/Out animation for the scorebug on `/MainOverlay` across all states (including open side wings) |
+| `centerTicker` | `CenterTickerState` | `active: false`, `theme: "away"`, `label: "STAT ALERT"`, `gradientSweep: true` | Center bottom ticker stat/alert bar (`{ active, theme ("away"\|"home"\|"neutral"), label (max 24), text (max 140), gradientSweep, autoHideSec (0..60), pulseKey }`); morphs center + converging wing ticker bars seamlessly to the chosen team color with directional gradient sweep |
+| `leftLowerThird` / `rightLowerThird` | `PlayerLowerThirdState` | `visible: false`, `format: "player_card"` | Integrated Away/Home scorebug wings supporting all 6 formats (`visible`, `format`, `payload`, `position`, `playerNumber`, `playerName`, `headerTag`, `headshot`, `stats[4]`, `tickerNote`, `autoHideSec`) |
+| `standaloneLowerThird` | `StandaloneLowerThirdState` | `visible: false` | `/MainOverlay` standalone lower-third (`{ visible, format ("player_card"\|"player_splits"\|"player_note"\|"head_to_head"\|"scoring_run"\|"coach_official"), theme ("away"\|"home"\|"neutral"), position ("left"\|"center"\|"right"), replaceScorebug (default true), autoHideSec, payload }`) |
+| `overlay2` / `overlay3` | `OverlayOutputState` | `scorebugVisible: false`, `standaloneLowerThird.visible: false` | Unified independent 4K outputs (`{ scorebugVisible, standaloneLowerThird }`) — clean transparent standby by default; capable of displaying Scorebug and/or any of the 6 Standalone Lower-Third formats independently |
 
 ## WebSocket Protocol (`/sync`, max message 2 MB)
 - **Client → Server**:

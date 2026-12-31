@@ -5,12 +5,17 @@ import { areScoreboardDisplayEqual } from '../utils/displayCompare';
 const arePreviewPropsEqual = (prev, next) =>
   prev.className === next.className &&
   prev.wide === next.wide &&
-  areScoreboardDisplayEqual(prev, next);
+  (prev.scorebugOnly !== false) === (next.scorebugOnly !== false) &&
+  areScoreboardDisplayEqual(
+    { ...prev, scorebugOnly: prev.scorebugOnly !== false },
+    { ...next, scorebugOnly: next.scorebugOnly !== false },
+  );
 
 const ScoreboardPreview = React.memo(function ScoreboardPreview({
   gameState,
   className = '',
   wide = false,
+  scorebugOnly = true,
 }) {
   const previewRef = useRef(null);
   const cropWidth = wide ? 3660 : 1364;
@@ -38,7 +43,7 @@ const ScoreboardPreview = React.memo(function ScoreboardPreview({
     >
       <div className="cp-preview-stage" style={{ transform: `scale(${previewScale})` }}>
         <div className="cp-preview-canvas">
-          <ScoreboardUI gameState={gameState} />
+          <ScoreboardUI gameState={gameState} scorebugOnly={scorebugOnly} />
         </div>
       </div>
     </div>

@@ -21,7 +21,7 @@ All operator surfaces mount `useOperatorSurface()`, which sets `data-ui-surface=
 ## 2. Zero-Waste Card & Layout Rules
 - **Unified Studio Bar**: Single sticky `<header>` combining brand logo/title, desktop `<nav aria-label="Broadcast views">` quick links (`4K Overlay`, `TV Board`, `Stats`, `LAN`, `Copy OBS URL`), live sync status pill, `Edit ON/OFF` toggle, and `Settings`.
 - **Desktop Broadcast Desk (`>= 1100px`)**: Zero-scroll 2-column grid (`minmax(0, 1.18fr) minmax(0, 0.82fr)`):
-  - Left column: Live Preview → Away | Poss/Swap Rail | Home → Compact Session + Bottom Banner row.
+  - Left column: Live Preview → Away | Poss/Swap Rail | Home → Full-width Game Session row (Bottom Banner Text lives in `/BroadcastPanel`).
   - Right column (`.cp-clocks-stack`, `align-self: start`): Tightly stacked **Game Clock + Period**, dedicated **Shot Clock**, and **Timeout / Interval Clock** — eliminating vertical stretch dead zones.
 - **Zero-Waste Team Cards (`<article className="cp-team-card">`)**:
   - Full-bleed header strip tinted via inline `--team-accent` CSS variable (`AWAY`/`HOME` pill + editable team name + zero-shift `★ BONUS` badge).

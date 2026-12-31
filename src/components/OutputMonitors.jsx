@@ -1,8 +1,9 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScoreboardUI } from './ScoreboardUI';
 import { StandaloneLowerThirdCard } from './StandaloneLowerThird';
-import { SecondaryOverlayCanvas } from '../SecondaryOverlay';
 import { TvScoreboardCanvas } from '../Scoreboard';
+import { markHydrationSnapshot } from '../constants/defaultState';
+import { getOverlaySlotView } from '../utils/displayCompare';
 
 function useBoxScale(ref, naturalWidth, naturalHeight) {
   const [scale, setScale] = useState(0.18);
@@ -27,19 +28,25 @@ function useBoxScale(ref, naturalWidth, naturalHeight) {
 }
 
 /**
- * Live 4K /MainOverlay monitor supporting both Full 16:9 view and Lower-Thirds Crop view.
+ * Unified Live 4K Broadcast Output Monitor for /MainOverlay ('main'),
+ * /Overlay2 ('overlay2'), and /Overlay3 ('overlay3').
+ * Supports both Lower-Thirds Crop view (lower 620px) and Full 16:9 view.
  */
-export const MainOverlayMonitor = React.memo(function MainOverlayMonitor({
+export const OverlayOutputMonitor = React.memo(function OverlayOutputMonitor({
   gameState,
+  outputSlot = 'main',
   cropMode = 'crop',
+  showStandby = false,
 }) {
   const boxRef = useRef(null);
-  // Crop view frames the lower 620px of the 3840x2160 canvas (y=1540..2160) so wings,
-  // 3PT gloves, and standalone lower-thirds stay razor-readable in the multi-viewer.
   const isCrop = cropMode === 'crop';
   const natW = isCrop ? 3660 : 3840;
   const natH = isCrop ? 620 : 2160;
   const scale = useBoxScale(boxRef, natW, natH);
+
+  const slotView = getOverlaySlotView(gameState.broadcastGraphics, outputSlot);
+  const hasAnyGraphicOnAir =
+    Boolean(slotView.scorebugVisible) || Boolean(slotView.standaloneLowerThird?.visible);
 
   return (
     <div ref={boxRef} className={`mv-viewport ${isCrop ? 'is-crop' : 'is-full169'}`}>
@@ -59,42 +66,26 @@ export const MainOverlayMonitor = React.memo(function MainOverlayMonitor({
               : { top: '0px', left: '0px', width: '3840px', height: '2160px' }
           }
         >
-          <ScoreboardUI gameState={gameState} />
+          <ScoreboardUI gameState={gameState} outputSlot={outputSlot} />
         </div>
       </div>
+      {showStandby && !hasAnyGraphicOnAir && (
+        <div className="mv-standby-badge">
+          <span>STANDBY · TRANSPARENT</span>
+        </div>
+      )}
     </div>
   );
 });
 
 /**
- * Live 1920x1080 /Overlay2 or /Overlay3 monitor (supports PGM live air vs PVW peek).
+ * Convenience wrapper for the primary /MainOverlay monitor.
  */
-export const SecondaryOutputMonitor = React.memo(function SecondaryOutputMonitor({
+export const MainOverlayMonitor = React.memo(function MainOverlayMonitor({
   gameState,
-  slot,
-  showPvw = false,
+  cropMode = 'crop',
 }) {
-  const boxRef = useRef(null);
-  const scale = useBoxScale(boxRef, 1920, 1080);
-  const isLive = Boolean(gameState.broadcastGraphics?.[slot]?.visible);
-
-  return (
-    <div ref={boxRef} className="mv-viewport mv-checker">
-      <div className={`mv-sec-wrap ${!isLive && showPvw ? 'is-pvw-ghost' : ''}`}>
-        <SecondaryOverlayCanvas
-          gameState={gameState}
-          slot={slot}
-          scale={scale}
-          forceVisible={showPvw}
-        />
-      </div>
-      {!isLive && !showPvw && (
-        <div className="mv-standby-badge">
-          <span>STANDBY · OFF AIR</span>
-        </div>
-      )}
-    </div>
-  );
+  return <OverlayOutputMonitor gameState={gameState} outputSlot="main" cropMode={cropMode} />;
 });
 
 /**
@@ -114,7 +105,7 @@ export const TvOutputMonitor = React.memo(function TvOutputMonitor({ gameState }
 });
 
 /**
- * Scaled live PVW (Preview) stage for the Standalone Lower-Thirds Inspector.
+ * Scaled live PVW (Preview) stage for Standalone Lower-Thirds.
  */
 export const StandaloneLowerThirdPreview = React.memo(function StandaloneLowerThirdPreview({
   gameState,
@@ -134,6 +125,133 @@ export const StandaloneLowerThirdPreview = React.memo(function StandaloneLowerTh
         }}
       >
         <StandaloneLowerThirdCard gameState={gameState} config={config} />
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Scaled live PVW (Preview) stage showing any of the 6 lower-third formats
+ * integrated directly onto the Away (left) or Home (right) scorebug wing.
+ */
+export const WingLowerThirdPreview = React.memo(function WingLowerThirdPreview({
+  gameState,
+  side = 'left',
+  wingConfig,
+}) {
+  const boxRef = useRef(null);
+  const isRight = side === 'right';
+  const natW = 2560;
+  const natH = 406;
+  const scale = useBoxScale(boxRef, natW, natH);
+
+  const pvwState = useMemo(() => {
+    const bg = gameState.broadcastGraphics || {};
+    const draftWing = {
+      ...(isRight ? bg.rightLowerThird : bg.leftLowerThird),
+      ...wingConfig,
+      visible: true,
+    };
+    const closedOther = {
+      ...(isRight ? bg.leftLowerThird : bg.rightLowerThird),
+      visible: false,
+    };
+
+    return markHydrationSnapshot({
+      ...gameState,
+      broadcastGraphics: {
+        ...bg,
+        scorebugVisible: true,
+        leftLowerThird: isRight ? closedOther : draftWing,
+        rightLowerThird: isRight ? draftWing : closedOther,
+        standaloneLowerThird: {
+          ...(bg.standaloneLowerThird || {}),
+          visible: false,
+        },
+      },
+    });
+  }, [gameState, isRight, wingConfig]);
+
+  return (
+    <div ref={boxRef} className="pvw-l3-viewport pvw-wing-static">
+      <div
+        className="mv-stage"
+        style={{
+          width: `${natW}px`,
+          height: `${natH}px`,
+          transform: `scale(${scale})`,
+        }}
+      >
+        <div
+          className="mv-main-offset"
+          style={{
+            top: '-1724px',
+            left: isRight ? '-1190px' : '-90px',
+            width: '3840px',
+            height: '2160px',
+          }}
+        >
+          <ScoreboardUI gameState={pvwState} outputSlot="main" />
+        </div>
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Scaled live PVW (Preview) stage for the Center Bottom Ticker (1364x102 framing
+ * the exact 1324x82 bottom ticker bar with team-colored gradient sweep & timeouts/fouls).
+ */
+export const CenterTickerPreview = React.memo(function CenterTickerPreview({
+  gameState,
+  tickerConfig,
+  bannerText,
+}) {
+  const boxRef = useRef(null);
+  const natW = 1324;
+  const natH = 82;
+  const scale = useBoxScale(boxRef, natW, natH);
+
+  const pvwState = useMemo(() => {
+    const bg = gameState.broadcastGraphics || {};
+    return markHydrationSnapshot({
+      ...gameState,
+      banner: bannerText !== undefined ? bannerText : gameState.banner,
+      broadcastGraphics: {
+        ...bg,
+        scorebugVisible: true,
+        centerTicker: {
+          ...(bg.centerTicker || {}),
+          ...tickerConfig,
+        },
+        leftLowerThird: { ...(bg.leftLowerThird || {}), visible: false },
+        rightLowerThird: { ...(bg.rightLowerThird || {}), visible: false },
+        standaloneLowerThird: { ...(bg.standaloneLowerThird || {}), visible: false },
+      },
+    });
+  }, [gameState, tickerConfig, bannerText]);
+
+  return (
+    <div ref={boxRef} className="pvw-l3-viewport pvw-ticker-viewport">
+      <div
+        className="mv-stage"
+        style={{
+          width: `${natW}px`,
+          height: `${natH}px`,
+          transform: `scale(${scale})`,
+        }}
+      >
+        <div
+          className="mv-main-offset"
+          style={{
+            top: '-2011px',
+            left: '-1258px',
+            width: '3840px',
+            height: '2160px',
+          }}
+        >
+          <ScoreboardUI gameState={pvwState} outputSlot="main" />
+        </div>
       </div>
     </div>
   );

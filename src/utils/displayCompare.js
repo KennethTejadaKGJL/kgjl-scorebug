@@ -22,6 +22,7 @@ function areLowerThirdEqual(a, b) {
   if (!a || !b) return false;
   if (
     a.visible !== b.visible ||
+    (a.format || 'player_card') !== (b.format || 'player_card') ||
     a.position !== b.position ||
     a.playerNumber !== b.playerNumber ||
     a.playerName !== b.playerName ||
@@ -39,7 +40,12 @@ function areLowerThirdEqual(a, b) {
       return false;
     }
   }
-  return true;
+  if (a.payload === b.payload) return true;
+  try {
+    return JSON.stringify(a.payload || {}) === JSON.stringify(b.payload || {});
+  } catch {
+    return false;
+  }
 }
 
 function areStandaloneLowerThirdEqual(a, b) {
@@ -62,13 +68,48 @@ function areStandaloneLowerThirdEqual(a, b) {
   }
 }
 
+function areCenterTickerEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Boolean(a.active) === Boolean(b.active) &&
+    (a.theme || 'away') === (b.theme || 'away') &&
+    (a.label || '') === (b.label || '') &&
+    (a.text || '') === (b.text || '') &&
+    (a.gradientSweep !== false) === (b.gradientSweep !== false) &&
+    (a.pulseKey || 0) === (b.pulseKey || 0)
+  );
+}
+
+export function getOverlaySlotView(bg, outputSlot) {
+  if (outputSlot === 'overlay2' || outputSlot === 'overlay3') {
+    const out = bg?.[outputSlot];
+    return {
+      scorebugVisible: Boolean(out?.scorebugVisible),
+      standaloneLowerThird: out?.standaloneLowerThird,
+    };
+  }
+  return {
+    scorebugVisible: bg?.scorebugVisible !== false,
+    standaloneLowerThird: bg?.standaloneLowerThird,
+  };
+}
+
 /**
- * Compares only the visual fields rendered by `ScoreboardUI` (OBS 4K Overlay,
- * Control Panel preview, Settings preview, and Launcher preview) so 10Hz clock
- * ticks above 1:00 / >10s skip DOM reconciliation whenever display text and
- * threshold flags are identical.
+ * Compares only the visual fields rendered by `ScoreboardUI` (OBS 4K Overlays
+ * `/MainOverlay`, `/Overlay2`, `/Overlay3`, Control Panel preview, Settings
+ * preview, and Launcher preview) so 10Hz clock ticks above 1:00 / >10s skip
+ * DOM reconciliation whenever display text and threshold flags are identical.
  */
 export function areScoreboardDisplayEqual(prev, next) {
+  const prevScorebugOnly = Boolean(prev?.scorebugOnly);
+  const nextScorebugOnly = Boolean(next?.scorebugOnly);
+  if (prevScorebugOnly !== nextScorebugOnly) return false;
+
+  const prevSlot = prev?.outputSlot || 'main';
+  const nextSlot = next?.outputSlot || 'main';
+  if (!prevScorebugOnly && prevSlot !== nextSlot) return false;
+
   const a = prev?.gameState;
   const b = next?.gameState;
   if (a === b) return true;
@@ -86,24 +127,34 @@ export function areScoreboardDisplayEqual(prev, next) {
     a.timeoutsFirstHalf !== b.timeoutsFirstHalf ||
     a.timeoutsSecondHalf !== b.timeoutsSecondHalf ||
     a.timeoutsOT !== b.timeoutsOT ||
-    (a.broadcastGraphics?.scorebugVisible !== false) !==
-      (b.broadcastGraphics?.scorebugVisible !== false) ||
     !areTeamsDisplayEqual(a.leftTeam, b.leftTeam) ||
-    !areTeamsDisplayEqual(a.rightTeam, b.rightTeam) ||
-    !areLowerThirdEqual(
-      a.broadcastGraphics?.leftLowerThird,
-      b.broadcastGraphics?.leftLowerThird,
-    ) ||
-    !areLowerThirdEqual(
-      a.broadcastGraphics?.rightLowerThird,
-      b.broadcastGraphics?.rightLowerThird,
-    ) ||
-    !areStandaloneLowerThirdEqual(
-      a.broadcastGraphics?.standaloneLowerThird,
-      b.broadcastGraphics?.standaloneLowerThird,
-    )
+    !areTeamsDisplayEqual(a.rightTeam, b.rightTeam)
   ) {
     return false;
+  }
+
+  if (!prevScorebugOnly) {
+    const aView = getOverlaySlotView(a.broadcastGraphics, prevSlot);
+    const bView = getOverlaySlotView(b.broadcastGraphics, nextSlot);
+
+    if (
+      aView.scorebugVisible !== bView.scorebugVisible ||
+      !areCenterTickerEqual(
+        a.broadcastGraphics?.centerTicker,
+        b.broadcastGraphics?.centerTicker,
+      ) ||
+      !areLowerThirdEqual(
+        a.broadcastGraphics?.leftLowerThird,
+        b.broadcastGraphics?.leftLowerThird,
+      ) ||
+      !areLowerThirdEqual(
+        a.broadcastGraphics?.rightLowerThird,
+        b.broadcastGraphics?.rightLowerThird,
+      ) ||
+      !areStandaloneLowerThirdEqual(aView.standaloneLowerThird, bView.standaloneLowerThird)
+    ) {
+      return false;
+    }
   }
 
   if (

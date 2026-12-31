@@ -1357,22 +1357,6 @@ export default function ControlPanel({
               </button>
             </div>
           </article>
-
-          <article className={`cp-card cp-banner-card ${lockedCardClass}`}>
-            <div className="cp-meta-card-head">
-              <span className="cp-card-label">Bottom Banner Text</span>
-            </div>
-            <input
-              type="text"
-              name="banner"
-              aria-label="Bottom Banner Text"
-              value={gameState.banner}
-              onChange={handleChange}
-              disabled={isFinalLocked}
-              className="cp-input"
-              placeholder="Enter Banner Text"
-            />
-          </article>
         </div>
       </main>
 
