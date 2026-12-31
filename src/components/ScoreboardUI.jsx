@@ -468,7 +468,11 @@ function pickTickerArrowColor(team, surfaceBg = '#2e2f33', fallbackAccent = null
   return getRelativeLuminance(surfaceRgb) >= 0.45 ? '#111827' : '#f8fafc';
 }
 
-export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState, outputSlot = 'main' }) {
+export const ScoreboardUI = React.memo(function ScoreboardUI({
+  gameState,
+  outputSlot = 'main',
+  scorebugOnly = false,
+}) {
   const leftLogoSrc = gameState.leftTeam.logo || leftTeamLogoAsset;
   const rightLogoSrc = gameState.rightTeam.logo || rightTeamLogoAsset;
   const mainLogoSrc = gameState.mainLogo || mainLogoAsset;
@@ -495,10 +499,10 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState, output
   const bonusThreshold = gameState.bonusFoulThreshold ?? 4;
   const showPossession = gameState.showPossessionArrows !== false;
 
-  const leftLt = gameState.broadcastGraphics?.leftLowerThird;
-  const rightLt = gameState.broadcastGraphics?.rightLowerThird;
-  const isLeftOpen = Boolean(leftLt?.visible);
-  const isRightOpen = Boolean(rightLt?.visible);
+  const leftLt = scorebugOnly ? null : gameState.broadcastGraphics?.leftLowerThird;
+  const rightLt = scorebugOnly ? null : gameState.broadcastGraphics?.rightLowerThird;
+  const isLeftOpen = !scorebugOnly && Boolean(leftLt?.visible);
+  const isRightOpen = !scorebugOnly && Boolean(rightLt?.visible);
 
   const isHydration = isHydrationSnapshot(gameState);
   const leftThreePt = useThreePointEffect(gameState.leftTeam.score, isHydration);
@@ -538,17 +542,20 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState, output
     [rightMain, rightSecondary, rightTertiary, rightQuaternary],
   );
 
-  const slotView = getOverlaySlotView(gameState.broadcastGraphics, outputSlot);
+  const slotView = scorebugOnly
+    ? { scorebugVisible: true, standaloneLowerThird: null }
+    : getOverlaySlotView(gameState.broadcastGraphics, outputSlot);
   const standaloneLt = slotView.standaloneLowerThird;
-  const isScorebugToggledOn = slotView.scorebugVisible;
-  const isStandaloneVisible = Boolean(standaloneLt?.visible);
+  const isScorebugToggledOn = scorebugOnly ? true : slotView.scorebugVisible;
+  const isStandaloneVisible = !scorebugOnly && Boolean(standaloneLt?.visible);
   const isSupersededByStandalone =
-    isStandaloneVisible && standaloneLt?.replaceScorebug !== false;
-  const isScorebugEffectivelyVisible = isScorebugToggledOn && !isSupersededByStandalone;
+    !scorebugOnly && isStandaloneVisible && standaloneLt?.replaceScorebug !== false;
+  const isScorebugEffectivelyVisible =
+    scorebugOnly || (isScorebugToggledOn && !isSupersededByStandalone);
 
-  const centerTicker = gameState.broadcastGraphics?.centerTicker;
-  const isCenterTickerActive = Boolean(centerTicker?.active);
-  const isCenterTickerSweep = centerTicker?.gradientSweep !== false;
+  const centerTicker = scorebugOnly ? null : gameState.broadcastGraphics?.centerTicker;
+  const isCenterTickerActive = !scorebugOnly && Boolean(centerTicker?.active);
+  const isCenterTickerSweep = !scorebugOnly && centerTicker?.gradientSweep !== false;
   const centerTickerTheme = centerTicker?.theme || 'away';
   const centerTickerLabel = (centerTicker?.label || '').trim();
   const centerTickerText = (centerTicker?.text || '').trim() || gameState.banner || '';
@@ -995,11 +1002,13 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState, output
         </div>
 
         {/* Standalone Broadcast Lower-Thirds (All 6 Formats · Away / Home / Neutral) */}
-        <StandaloneLowerThirdLayer
-          gameState={gameState}
-          config={standaloneLt}
-          scorebugShownUnderneath={isScorebugEffectivelyVisible}
-        />
+        {!scorebugOnly && (
+          <StandaloneLowerThirdLayer
+            gameState={gameState}
+            config={standaloneLt}
+            scorebugShownUnderneath={isScorebugEffectivelyVisible}
+          />
+        )}
       </div>
     </div>
   );

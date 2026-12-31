@@ -102,17 +102,18 @@ export function getOverlaySlotView(bg, outputSlot) {
  * DOM reconciliation whenever display text and threshold flags are identical.
  */
 export function areScoreboardDisplayEqual(prev, next) {
+  const prevScorebugOnly = Boolean(prev?.scorebugOnly);
+  const nextScorebugOnly = Boolean(next?.scorebugOnly);
+  if (prevScorebugOnly !== nextScorebugOnly) return false;
+
   const prevSlot = prev?.outputSlot || 'main';
   const nextSlot = next?.outputSlot || 'main';
-  if (prevSlot !== nextSlot) return false;
+  if (!prevScorebugOnly && prevSlot !== nextSlot) return false;
 
   const a = prev?.gameState;
   const b = next?.gameState;
   if (a === b) return true;
   if (!a || !b) return false;
-
-  const aView = getOverlaySlotView(a.broadcastGraphics, prevSlot);
-  const bView = getOverlaySlotView(b.broadcastGraphics, nextSlot);
 
   if (
     a.mainLogo !== b.mainLogo ||
@@ -126,24 +127,34 @@ export function areScoreboardDisplayEqual(prev, next) {
     a.timeoutsFirstHalf !== b.timeoutsFirstHalf ||
     a.timeoutsSecondHalf !== b.timeoutsSecondHalf ||
     a.timeoutsOT !== b.timeoutsOT ||
-    aView.scorebugVisible !== bView.scorebugVisible ||
-    !areCenterTickerEqual(
-      a.broadcastGraphics?.centerTicker,
-      b.broadcastGraphics?.centerTicker,
-    ) ||
     !areTeamsDisplayEqual(a.leftTeam, b.leftTeam) ||
-    !areTeamsDisplayEqual(a.rightTeam, b.rightTeam) ||
-    !areLowerThirdEqual(
-      a.broadcastGraphics?.leftLowerThird,
-      b.broadcastGraphics?.leftLowerThird,
-    ) ||
-    !areLowerThirdEqual(
-      a.broadcastGraphics?.rightLowerThird,
-      b.broadcastGraphics?.rightLowerThird,
-    ) ||
-    !areStandaloneLowerThirdEqual(aView.standaloneLowerThird, bView.standaloneLowerThird)
+    !areTeamsDisplayEqual(a.rightTeam, b.rightTeam)
   ) {
     return false;
+  }
+
+  if (!prevScorebugOnly) {
+    const aView = getOverlaySlotView(a.broadcastGraphics, prevSlot);
+    const bView = getOverlaySlotView(b.broadcastGraphics, nextSlot);
+
+    if (
+      aView.scorebugVisible !== bView.scorebugVisible ||
+      !areCenterTickerEqual(
+        a.broadcastGraphics?.centerTicker,
+        b.broadcastGraphics?.centerTicker,
+      ) ||
+      !areLowerThirdEqual(
+        a.broadcastGraphics?.leftLowerThird,
+        b.broadcastGraphics?.leftLowerThird,
+      ) ||
+      !areLowerThirdEqual(
+        a.broadcastGraphics?.rightLowerThird,
+        b.broadcastGraphics?.rightLowerThird,
+      ) ||
+      !areStandaloneLowerThirdEqual(aView.standaloneLowerThird, bView.standaloneLowerThird)
+    ) {
+      return false;
+    }
   }
 
   if (

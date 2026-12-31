@@ -280,3 +280,69 @@ test('areScoreboardDisplayEqual tracks centerTicker updates and isolates overlay
     false,
   );
 });
+
+test('areScoreboardDisplayEqual in scorebugOnly mode ignores broadcast graphics toggles while tracking core scorebug changes', () => {
+  const base = createDefaultGameState();
+  const withAllBroadcastGraphics = {
+    ...base,
+    broadcastGraphics: {
+      ...base.broadcastGraphics,
+      scorebugVisible: false,
+      leftLowerThird: {
+        ...base.broadcastGraphics.leftLowerThird,
+        visible: true,
+        playerName: 'J. DELA CRUZ',
+      },
+      rightLowerThird: {
+        ...base.broadcastGraphics.rightLowerThird,
+        visible: true,
+        playerName: 'M. REYES',
+      },
+      standaloneLowerThird: {
+        ...base.broadcastGraphics.standaloneLowerThird,
+        visible: true,
+        format: 'scoring_run',
+        replaceScorebug: true,
+      },
+      centerTicker: {
+        ...base.broadcastGraphics.centerTicker,
+        active: true,
+        theme: 'away',
+        label: 'RUN',
+        text: '12-0 RUN OVER LAST 3:10',
+        pulseKey: 4,
+      },
+    },
+  };
+
+  // Operator previews (Control Panel, Settings Modal, Launcher) ignore all broadcast graphics changes
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, scorebugOnly: true },
+      { gameState: withAllBroadcastGraphics, scorebugOnly: true },
+    ),
+    true,
+  );
+
+  // Full overlay/Broadcast Panel previews still detect those exact changes
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, scorebugOnly: false },
+      { gameState: withAllBroadcastGraphics, scorebugOnly: false },
+    ),
+    false,
+  );
+
+  // Core scorebug changes (score, banner, period, colors) still trigger re-renders in scorebugOnly mode
+  const withScoreChange = {
+    ...withAllBroadcastGraphics,
+    leftTeam: { ...withAllBroadcastGraphics.leftTeam, score: 3 },
+  };
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: withAllBroadcastGraphics, scorebugOnly: true },
+      { gameState: withScoreChange, scorebugOnly: true },
+    ),
+    false,
+  );
+});
