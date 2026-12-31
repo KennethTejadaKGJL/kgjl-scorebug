@@ -1419,7 +1419,227 @@
 .po-dest-btn:focus-visible,
 .po-take-btn:focus-visible,
 .mv-mini-btn:focus-visible,
-.mv-seg button:focus-visible {
+.mv-seg button:focus-visible,
+.po-preset-chip:focus-visible {
   outline: 2px solid var(--ui-accent);
   outline-offset: 2px;
 }
+
+/* ==========================================================================
+   Center Bottom Ticker Deck & Unified Multi-Overlay Routing (O1 / O2 / O3)
+   ========================================================================== */
+.po-dest-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--ui-border-interactive);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.po-dest-btn.is-ov {
+  min-width: 22px;
+  padding: 0 4px;
+  font-size: 0.6rem;
+}
+
+.po-group-hint,
+.po-pvw-id strong {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.po-dest-btn.is-sweep {
+  min-width: 26px;
+  color: var(--ui-amber);
+  border-color: var(--ui-amber-border);
+  background: var(--ui-amber-bg);
+}
+
+.po-dest-btn.is-sweep:hover {
+  background: var(--ui-amber);
+  color: #0b0e14;
+}
+
+.pvw-ticker-viewport {
+  height: 92px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+
+.po-ticker-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.po-ticker-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.po-ticker-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-bg-inset);
+  border: 1px solid var(--ui-border-subtle);
+}
+
+.po-ticker-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.po-ticker-card-head strong {
+  font-size: 0.8rem;
+  font-weight: 840;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.po-ticker-hint {
+  font-size: 0.7rem;
+  color: var(--ui-text-muted);
+  margin: 0;
+  line-height: 1.35;
+}
+
+.po-preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.po-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border-interactive);
+  background: var(--ui-bg-surface);
+  color: var(--ui-text-secondary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 740;
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+}
+
+.po-preset-chip:hover {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-bg);
+  color: var(--ui-text-primary);
+}
+
+.po-preset-tag {
+  font-size: 0.6rem;
+  font-weight: 860;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--ui-bg-elevated);
+  color: var(--ui-accent);
+  border: 1px solid var(--ui-border-subtle);
+  flex-shrink: 0;
+}
+
+.po-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Unified 3-Overlay Routing Matrix Tab */
+.po-routing-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.po-route-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-bg-inset);
+  border: 1px solid var(--ui-border-subtle);
+  border-top: 3px solid var(--ui-border-interactive);
+}
+
+.po-route-card.is-live {
+  border-color: var(--ui-red-border);
+  border-top-color: var(--ui-red);
+}
+
+.po-route-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.po-route-card-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.po-route-card-title strong {
+  font-size: 0.84rem;
+  font-weight: 860;
+}
+
+.po-route-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--ui-radius-btn);
+  background: var(--ui-bg-surface);
+  border: 1px solid var(--ui-border-subtle);
+}
+
+.po-route-layer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.po-route-layer-lbl {
+  font-size: 0.66rem;
+  font-weight: 840;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ui-text-muted);
+}
+
+.po-route-layer-val {
+  font-size: 0.74rem;
+  font-weight: 760;
+  color: var(--ui-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.po-route-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mv-card.is-studio-target {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ui-accent) 65%, transparent);
+}
+

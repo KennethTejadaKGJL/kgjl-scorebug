@@ -73,7 +73,7 @@
 }
 
 /* Zero-offset clip masks keep all child 4K coordinates identical while cleanly
-   hiding Away/Home boxes behind Center Box (x=1920) & Ticker behind y=2013px. */
+   hiding Away/Home boxes behind Center Box (x=1920) & Ticker behind y=2011px. */
 .KGJLScoreBug .bug-clip-left {
   position: absolute;
   inset: 0;
@@ -94,7 +94,7 @@
   position: absolute;
   inset: 0;
   z-index: 10;
-  clip-path: inset(2013px 0 0 0);
+  clip-path: inset(2011px 0 0 0);
   pointer-events: none;
 }
 
@@ -277,12 +277,12 @@
 .KGJLScoreBug .left-box-main {
   background-color: #ffecae;
   border-radius: 20px 0px 0px 0px;
-  height: 184px;
+  height: 185px;
   left: 1258px;
   position: absolute;
   top: 89px;
   width: 1800px;
-  opacity: 0.95;
+  opacity: 1;
   z-index: 1;
   transform: translate3d(0, 0, 0);
   transition:
@@ -475,12 +475,12 @@
 .KGJLScoreBug .right-box-main {
   background-color: #0a285b;
   border-radius: 0px 20px 0px 0px;
-  height: 184px;
+  height: 185px;
   left: -1138px;
   position: absolute;
   top: 89px;
   width: 1800px;
-  opacity: 0.95;
+  opacity: 1;
   z-index: 1;
   transform: translate3d(0, 0, 0);
   transition:
@@ -661,12 +661,133 @@
 }
 
 .KGJLScoreBug .ticker-box {
-  background-color: rgba(48, 48, 48, 0.95);
-  height: 80px;
+  background-color: var(--ticker-edge, #2e2f33);
+  height: 82px;
   left: 1258px;
   position: absolute;
-  top: 2013px;
+  top: 2011px;
   width: 1324px;
+  z-index: 12;
+  overflow: hidden;
+  transition: background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.KGJLScoreBug .ticker-active-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--ticker-edge, #2e2f33) 0%,
+    var(--ticker-edge, #2e2f33) 18%,
+    var(--ticker-center, #3f4452) 50%,
+    var(--ticker-edge, #2e2f33) 82%,
+    var(--ticker-edge, #2e2f33) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.KGJLScoreBug .group-ticker.is-center-ticker-active .ticker-active-fill {
+  opacity: 1;
+}
+
+.KGJLScoreBug .ticker-sweep-flash {
+  position: absolute;
+  top: -40%;
+  left: -34%;
+  width: 48%;
+  height: 180%;
+  background: linear-gradient(
+    104deg,
+    transparent 0%,
+    transparent 20%,
+    var(--ticker-sweep, rgba(255, 255, 255, 0.4)) 42%,
+    rgba(255, 255, 255, 0.56) 51%,
+    var(--ticker-sweep, rgba(255, 255, 255, 0.4)) 60%,
+    transparent 82%,
+    transparent 100%
+  );
+  transform: translate3d(-120%, 0, 0);
+  animation: tickerGradientSweep 0.94s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.KGJLScoreBug .ticker-ambient-sheen {
+  position: absolute;
+  top: -35%;
+  left: -30%;
+  width: 42%;
+  height: 170%;
+  background: linear-gradient(
+    104deg,
+    transparent 0%,
+    transparent 25%,
+    var(--ticker-ambient, rgba(255, 255, 255, 0.18)) 50%,
+    transparent 75%,
+    transparent 100%
+  );
+  transform: translate3d(-140%, 0, 0);
+  animation: tickerAmbientSheen 5.2s cubic-bezier(0.45, 0, 0.55, 1) 1.05s infinite;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.KGJLScoreBug .ticker-accent-hairline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    transparent 12%,
+    var(--ticker-accent-edge, rgba(255, 255, 255, 0.45)) 32%,
+    var(--ticker-badge-bg, #ffffff) 50%,
+    var(--ticker-accent-edge, rgba(255, 255, 255, 0.45)) 68%,
+    transparent 88%
+  );
+  opacity: 0;
+  transition: opacity 0.38s ease;
+  pointer-events: none;
+}
+
+.KGJLScoreBug .group-ticker.is-center-ticker-active .ticker-accent-hairline {
+  opacity: 0.92;
+}
+
+@keyframes tickerGradientSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0.95;
+  }
+  75% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(330%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes tickerAmbientSheen {
+  0%,
+  12% {
+    transform: translate3d(-140%, 0, 0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.72;
+  }
+  58% {
+    opacity: 0.52;
+  }
+  76%,
+  100% {
+    transform: translate3d(350%, 0, 0);
+    opacity: 0;
+  }
 }
 
 .KGJLScoreBug .TIMEOUTS-LEFT {
@@ -719,9 +840,10 @@
   font-size: 22px;
   font-weight: 737;
   font-stretch: 120%;
-  color: #efefefb6;
+  color: var(--ticker-muted-ink, #efefefb6);
   letter-spacing: 1px;
   white-space: pre;
+  transition: color 0.36s ease;
 }
 
 /* Foul indicator animations */
@@ -817,6 +939,14 @@
   top: 1699px;
   transform: rotate(90deg);
   width: 58px;
+  z-index: 30;
+  opacity: 1;
+  transition: opacity 0.26s ease;
+}
+
+.KGJLScoreBug .group-ticker.is-center-ticker-active .TICKER-TEXT {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .KGJLScoreBug .banner-text {
@@ -838,6 +968,85 @@
   transform: rotate(-90deg);
   white-space: nowrap;
   width: 722px;
+}
+
+.KGJLScoreBug .ticker-stat-stage {
+  position: absolute;
+  left: 1564px;
+  top: 2013px;
+  width: 712px;
+  height: 80px;
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.26s ease;
+}
+
+.KGJLScoreBug .group-ticker.is-center-ticker-active .ticker-stat-stage {
+  opacity: 1;
+}
+
+.KGJLScoreBug .ticker-stat-track {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+  min-width: 0;
+  animation: tickerStatEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.KGJLScoreBug .ticker-stat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background-color: var(--ticker-badge-bg, #f0cb69);
+  color: var(--ticker-badge-ink, #111622);
+  font-family: var(--font-sports);
+  font-size: 21px;
+  font-weight: 880;
+  font-stretch: 96%;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.KGJLScoreBug .ticker-stat-text {
+  font-family: var(--font-sports);
+  font-size: 32px;
+  font-weight: 820;
+  font-stretch: 60%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  color: var(--ticker-ink, #f9fafb);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+@keyframes tickerStatEnter {
+  0% {
+    transform: translate3d(0, 18px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
 }
 
 /* ==========================================================================
@@ -1261,10 +1470,10 @@
 .KGJLScoreBug .lt-tab-mask {
   position: absolute;
   top: 16px;
-  height: 73px;
+  height: 75px;
   width: 1158px;
   overflow: hidden;
-  z-index: 1;
+  z-index: 0;
   pointer-events: none;
 }
 
@@ -1289,46 +1498,51 @@
   width: 100%;
   height: 100%;
   border-radius: 20px 20px 0 0;
-  opacity: 0.95;
+  opacity: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   font-family: var(--font-sports);
-  transform: translate3d(0, 76px, 0);
-  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s;
-  will-change: transform;
+  transform: translate3d(0, 78px, 0);
+  transition:
+    transform 0.18s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    opacity 0.06s ease 0.12s;
+  will-change: transform, opacity;
   box-sizing: border-box;
 }
 
 .KGJLScoreBug .lt-header-tab-left {
-  padding: 2px 62px 0 392px;
+  padding: 2px 62px 2px 392px;
 }
 
 .KGJLScoreBug .lt-header-tab-right {
-  padding: 2px 54px 0 236px;
+  padding: 2px 54px 2px 236px;
 }
 
 /* Non-portrait formats use compact full-width tab padding */
 .KGJLScoreBug .lt-header-tab.is-variant-compact,
 .KGJLScoreBug .lt-header-tab.is-variant-splits {
-  padding: 2px 44px 0 42px;
+  padding: 2px 44px 2px 42px;
 }
 
 .KGJLScoreBug .lt-header-tab.is-variant-centered {
-  padding: 2px 40px 0;
+  padding: 2px 40px 2px;
   justify-content: center;
 }
 
 .KGJLScoreBug .lt-tab-mask.is-tab-hidden .lt-header-tab {
-  transform: translate3d(0, 76px, 0) !important;
-  opacity: 0;
+  transform: translate3d(0, 78px, 0) !important;
+  opacity: 0 !important;
 }
 
 .KGJLScoreBug.is-left-lt-open .lt-tab-mask-left:not(.is-tab-hidden) .lt-header-tab-left,
 .KGJLScoreBug.is-right-lt-open .lt-tab-mask-right:not(.is-tab-hidden) .lt-header-tab-right {
   transform: translate3d(0, 0, 0);
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.22s;
+  opacity: 1;
+  transition:
+    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.22s,
+    opacity 0.04s linear 0.22s;
 }
 
 /* Preserve outer rounded top corner when an open wing has no top header tab (e.g. sleek Bio Strip) */
@@ -2017,12 +2231,12 @@
   margin-top: 2px;
 }
 
-/* Bottom Extending Ticker Wings */
+/* Bottom Extending Ticker Wings (6px seamless tuck behind opaque .ticker-box) */
 .KGJLScoreBug .lt-ticker-mask {
   position: absolute;
-  top: 2013px;
-  width: 1138px;
-  height: 80px;
+  top: 2011px;
+  width: 1144px;
+  height: 82px;
   overflow: hidden;
   z-index: 8;
   pointer-events: none;
@@ -2033,38 +2247,48 @@
 }
 
 .KGJLScoreBug .lt-ticker-mask-right {
-  left: 2582px;
+  left: 2576px;
 }
 
 .KGJLScoreBug .lt-ticker-wing {
-  width: 1138px;
-  height: 80px;
-  background-color: rgba(48, 48, 48, 0.95);
+  width: 1144px;
+  height: 82px;
+  background-color: var(--ticker-edge, #2e2f33);
   display: flex;
   align-items: center;
-  padding: 0 40px;
+  padding: 2px 40px 0;
   will-change: transform;
   box-sizing: border-box;
 }
 
 .KGJLScoreBug .lt-ticker-wing-left {
-  transform: translate3d(1138px, 0, 0);
-  transition: transform 0.48s cubic-bezier(0.4, 0, 0.2, 1) 0.12s;
+  padding: 2px 46px 0 40px;
+  transform: translate3d(1144px, 0, 0);
+  transition:
+    transform 0.48s cubic-bezier(0.4, 0, 0.2, 1) 0.12s,
+    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .KGJLScoreBug.is-left-lt-open .lt-ticker-wing-left {
   transform: translate3d(0, 0, 0);
-  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0s;
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .KGJLScoreBug .lt-ticker-wing-right {
-  transform: translate3d(-1138px, 0, 0);
-  transition: transform 0.48s cubic-bezier(0.4, 0, 0.2, 1) 0.12s;
+  padding: 2px 40px 0 46px;
+  transform: translate3d(-1144px, 0, 0);
+  transition:
+    transform 0.48s cubic-bezier(0.4, 0, 0.2, 1) 0.12s,
+    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .KGJLScoreBug.is-right-lt-open .lt-ticker-wing-right {
   transform: translate3d(0, 0, 0);
-  transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0s;
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0s,
+    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .KGJLScoreBug .lt-ticker-note {
@@ -2086,11 +2310,12 @@
   font-weight: 760;
   font-stretch: 68%;
   letter-spacing: 0.015em;
-  color: #f0f0f0;
+  color: var(--ticker-ink, #f0f0f0);
   text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.36s ease;
 }
 
 /* ==========================================================================
@@ -2098,7 +2323,7 @@
    --------------------------------------------------------------------------
    OUT sequence (outside-in, crisp physical slides):
      0. Open side wings (if any) zip back into compact team boxes
-     1. Bottom ticker (timeouts, fouls, banner) slides UP behind y=2013px edge
+     1. Bottom ticker (timeouts, fouls, banner) slides UP behind y=2011px edge
      2. Away & Home boxes + logos + dividers + scores + names stay crisp as
         they slide symmetrically BEHIND Center Box (clipped at x=1920px)
      3. League Logo tucks into center crest & Center Box drops off bottom frame
@@ -2106,7 +2331,7 @@
      1. Center Box rises from bottom frame + League Logo springs onto crest
      2. Away & Home boxes glide symmetrically OUT from behind Center Box
         (logos micro-pop, dividers draw open, scores & names arrive crisp)
-     3. Bottom ticker drops smoothly DOWN from behind y=2013px edge
+     3. Bottom ticker drops smoothly DOWN from behind y=2011px edge
      4. Pre-armed open wings (if any) unfold cleanly after compact build-up
    ========================================================================== */
 
@@ -2226,11 +2451,16 @@
 
 .KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .TEAM-LEFT,
 .KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .lt-stats-slider-left,
-.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .lt-ticker-wing-left,
 .KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .TEAM-RIGHT,
-.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .lt-stats-slider-right,
-.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .lt-ticker-wing-right {
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .lt-stats-slider-right {
   transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.6s;
+}
+
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .lt-ticker-wing-left,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .lt-ticker-wing-right {
+  transition:
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.6s,
+    background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .KGJLScoreBug.is-left-lt-open
@@ -2240,7 +2470,12 @@
 .KGJLScoreBug.is-right-lt-open
   .scorebug-master-rig.is-scorebug-entering
   .lt-tab-mask-right:not(.is-tab-hidden)
-  .lt-header-tab-right,
+  .lt-header-tab-right {
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.82s,
+    opacity 0.04s linear 0.82s;
+}
+
 .KGJLScoreBug.is-left-lt-open
   .scorebug-master-rig.is-scorebug-entering
   .lt-stats-slider-left
@@ -2298,7 +2533,7 @@
 
 .KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-off .lt-ticker-wing-left,
 .KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-superseded .lt-ticker-wing-left {
-  transform: translate3d(1138px, 0, 0);
+  transform: translate3d(1144px, 0, 0);
   transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1) 0s;
 }
 
@@ -2334,7 +2569,7 @@
 
 .KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-off .lt-ticker-wing-right,
 .KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-superseded .lt-ticker-wing-right {
-  transform: translate3d(-1138px, 0, 0);
+  transform: translate3d(-1144px, 0, 0);
   transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1) 0s;
 }
 
@@ -2353,7 +2588,14 @@
 .KGJLScoreBug.is-right-lt-open
   .scorebug-master-rig.is-scorebug-superseded
   .lt-tab-mask-right:not(.is-tab-hidden)
-  .lt-header-tab-right,
+  .lt-header-tab-right {
+  transform: translate3d(0, 78px, 0);
+  opacity: 0;
+  transition:
+    transform 0.14s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    opacity 0.06s ease 0.08s;
+}
+
 .KGJLScoreBug.is-left-lt-open
   .scorebug-master-rig.is-scorebug-off
   .lt-stats-slider-left
@@ -2398,9 +2640,9 @@
 }
 
 /* --- Manual Scorebug OFF AIR (is-scorebug-off): Full Physical Choreographed Collapse --- */
-/* Beat 1: Bottom Ticker (solid & crisp) slides UP cleanly behind y=2013px scorebug edge */
+/* Beat 1: Bottom Ticker (solid & crisp) slides UP cleanly behind y=2011px scorebug edge */
 .KGJLScoreBug .scorebug-master-rig.is-scorebug-off .group-ticker {
-  transform: translate3d(0, -88px, 0);
+  transform: translate3d(0, -90px, 0);
   opacity: 0;
   transition:
     transform 0.24s var(--bug-ease-in) calc(var(--bug-wing-out-delay) * 0.25),
@@ -2516,7 +2758,7 @@
 
 /* --- Superseded by Standalone Lower-Third: Snappy Choreographed Handoff (~0.50s) --- */
 .KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .group-ticker {
-  transform: translate3d(0, -88px, 0);
+  transform: translate3d(0, -90px, 0);
   opacity: 0;
   transition:
     transform 0.16s var(--bug-ease-in) 0s,
@@ -2613,5 +2855,15 @@
     scale: 1 !important;
     opacity: 1 !important;
     transition: none !important;
+  }
+
+  .KGJLScoreBug .ticker-sweep-flash,
+  .KGJLScoreBug .ticker-ambient-sheen {
+    display: none !important;
+    animation: none !important;
+  }
+
+  .KGJLScoreBug .ticker-stat-track {
+    animation: none !important;
   }
 }

@@ -6,6 +6,7 @@ import { formatGameClock, formatShotClock } from './utils/clock';
 import {
   DEFAULT_PAYLOAD_BY_FORMAT,
   LOWER_THIRD_DESTINATIONS,
+  OVERLAY_OUTPUT_SLOTS,
   STANDALONE_LT_FORMATS,
   STANDALONE_LT_POSITIONS,
   STANDALONE_LT_THEMES,
@@ -16,12 +17,13 @@ import {
   getWingCueSummary,
 } from './constants/lowerThirdFormats';
 import {
-  MainOverlayMonitor,
-  SecondaryOutputMonitor,
+  CenterTickerPreview,
+  OverlayOutputMonitor,
   StandaloneLowerThirdPreview,
   TvOutputMonitor,
   WingLowerThirdPreview,
 } from './components/OutputMonitors';
+import { getOverlaySlotView } from './utils/displayCompare';
 import PanelSplitter from './components/PanelSplitter';
 import {
   DEFAULT_PLAYOUT_LAYOUT,
@@ -35,19 +37,14 @@ import {
 import mainLogoAsset from './assets/logo.webp';
 import './BroadcastPanel.css';
 
-const OVERLAY_TEMPLATES = [
-  { id: 'lineups', label: 'Starting Lineups' },
-  { id: 'team_stats', label: 'Team Comparison' },
-  { id: 'shot_chart', label: 'Shot Chart' },
-  { id: 'player_card', label: 'Player Spotlight' },
-];
-
 const INSPECTOR_TABS = [
   { id: 'studio', label: 'Lower-Thirds Studio' },
   { id: 'wings', label: 'Dual Wings Deck' },
-  { id: 'overlay2', label: 'Overlay 2 (/Overlay2)' },
-  { id: 'overlay3', label: 'Overlay 3 (/Overlay3)' },
+  { id: 'ticker', label: 'Bottom Ticker' },
+  { id: 'routing', label: 'Overlay Routing (O1–O3)' },
 ];
+
+const STANDALONE_SLOT_IDS = new Set(['main', 'overlay2', 'overlay3']);
 
 /**
  * Reusable field editor for all 6 broadcast lower-third formats.
@@ -658,42 +655,76 @@ export default function BroadcastPanel() {
   }, [gameState.uiTheme, gameState.uiStyle]);
 
   const bg = gameState.broadcastGraphics || {};
-  const scorebugVisible = bg.scorebugVisible !== false;
+  const mainView = getOverlaySlotView(bg, 'main');
+  const ov2View = getOverlaySlotView(bg, 'overlay2');
+  const ov3View = getOverlaySlotView(bg, 'overlay3');
+
+  const scorebugVisible = mainView.scorebugVisible;
   const leftLt = bg.leftLowerThird || {};
   const rightLt = bg.rightLowerThird || {};
-  const standaloneLt = bg.standaloneLowerThird || {};
-  const ov2 = bg.overlay2 || {};
-  const ov3 = bg.overlay3 || {};
+  const centerTicker = bg.centerTicker || {};
+  const isCenterTickerLive = Boolean(centerTicker.active);
 
   const [activeTab, setActiveTab] = useState('studio');
-  const [mainMonitorMode, setMainMonitorMode] = useState('crop'); // 'crop' | 'full'
-  const [ov2PvwPeek, setOv2PvwPeek] = useState(true);
-  const [ov3PvwPeek, setOv3PvwPeek] = useState(true);
+  const [monitorModes, setMonitorModes] = useState({
+    main: 'crop',
+    overlay2: 'crop',
+    overlay3: 'crop',
+  });
   const [copiedKey, setCopiedKey] = useState(null);
 
-  // Unified Studio cue state — any of the 6 formats can target Standalone, Away Wing, or Home Wing
-  const [cueFormat, setCueFormat] = useState(() => standaloneLt.format || 'player_card');
-  const [cueDestination, setCueDestination] = useState('standalone'); // 'standalone' | 'left_wing' | 'right_wing'
-  const [cueTheme, setCueTheme] = useState(() => standaloneLt.theme || 'away');
-  const [cuePosition, setCuePosition] = useState(() => standaloneLt.position || 'center');
-  const [cueReplaceBug, setCueReplaceBug] = useState(() => standaloneLt.replaceScorebug !== false);
-  const [cueAutoHide, setCueAutoHide] = useState(() => standaloneLt.autoHideSec || 0);
+  // Unified Studio cue state — any of the 6 formats can target O1/O2/O3 Standalone OR Away/Home Wing
+  const [cueFormat, setCueFormat] = useState(() => mainView.standaloneLowerThird?.format || 'player_card');
+  const [cueDestination, setCueDestination] = useState('main'); // 'main' | 'overlay2' | 'overlay3' | 'left_wing' | 'right_wing'
+  const [cueTheme, setCueTheme] = useState(() => mainView.standaloneLowerThird?.theme || 'away');
+  const [cuePosition, setCuePosition] = useState(() => mainView.standaloneLowerThird?.position || 'center');
+  const [cueReplaceBug, setCueReplaceBug] = useState(
+    () => mainView.standaloneLowerThird?.replaceScorebug !== false,
+  );
+  const [cueAutoHide, setCueAutoHide] = useState(() => mainView.standaloneLowerThird?.autoHideSec || 0);
   const [formatDrafts, setFormatDrafts] = useState(() => {
     const initial = {};
+    const mainSlt = mainView.standaloneLowerThird || {};
     for (const fmt of STANDALONE_LT_FORMATS) {
       initial[fmt.id] = getFormatPayload(
         fmt.id,
-        fmt.id === standaloneLt.format ? standaloneLt.payload : null,
+        fmt.id === mainSlt.format ? mainSlt.payload : null,
       );
     }
     return initial;
   });
 
+  // Center Bottom Ticker draft state (syncs cleanly when server pushes updates)
+  const serverTickerSig = `${centerTicker.theme || 'away'}|${centerTicker.label ?? ''}|${centerTicker.text || ''}|${centerTicker.gradientSweep !== false}|${centerTicker.autoHideSec || 0}|${centerTicker.pulseKey || 0}`;
+  const [tickerDraft, setTickerDraft] = useState(() => ({
+    theme: centerTicker.theme || 'away',
+    label: centerTicker.label ?? 'STAT ALERT',
+    text: centerTicker.text || '',
+    gradientSweep: centerTicker.gradientSweep !== false,
+    autoHideSec: centerTicker.autoHideSec || 0,
+    prevServerSig: serverTickerSig,
+  }));
+  const [tickerPvwPulse, setTickerPvwPulse] = useState(0);
+
+  if (serverTickerSig !== tickerDraft.prevServerSig) {
+    setTickerDraft({
+      theme: centerTicker.theme || 'away',
+      label: centerTicker.label ?? 'STAT ALERT',
+      text: centerTicker.text || '',
+      gradientSweep: centerTicker.gradientSweep !== false,
+      autoHideSec: centerTicker.autoHideSec || 0,
+      prevServerSig: serverTickerSig,
+    });
+  }
+
   const tabRefs = useRef([]);
   const autoHideTimersRef = useRef({
     leftLowerThird: null,
     rightLowerThird: null,
-    standaloneLowerThird: null,
+    standalone_main: null,
+    standalone_overlay2: null,
+    standalone_overlay3: null,
+    centerTicker: null,
   });
 
   // OBS-style resizable panel layout (persisted in localStorage)
@@ -819,6 +850,12 @@ export default function BroadcastPanel() {
     }
   };
 
+  const getSlotView = (slot) => {
+    if (slot === 'overlay2') return ov2View;
+    if (slot === 'overlay3') return ov3View;
+    return mainView;
+  };
+
   const patchLowerThird = (key, partial, extraBg = null) => {
     sendPatch({
       broadcastGraphics: {
@@ -828,32 +865,71 @@ export default function BroadcastPanel() {
     });
   };
 
-  const patchStandalone = (partial) => {
-    sendPatch({ broadcastGraphics: { standaloneLowerThird: partial } });
+  const patchSlotScorebug = (slot, nextVisible) => {
+    if (slot === 'main') {
+      sendPatch({ broadcastGraphics: { scorebugVisible: nextVisible } });
+    } else {
+      sendPatch({ broadcastGraphics: { [slot]: { scorebugVisible: nextVisible } } });
+    }
   };
 
-  const patchOverlay = (slot, partial) => {
-    sendPatch({ broadcastGraphics: { [slot]: partial } });
+  const patchSlotStandalone = (slot, partial) => {
+    if (slot === 'main') {
+      sendPatch({ broadcastGraphics: { standaloneLowerThird: partial } });
+    } else {
+      sendPatch({ broadcastGraphics: { [slot]: { standaloneLowerThird: partial } } });
+    }
   };
 
-  const toggleScorebugMaster = () => {
-    sendPatch({ broadcastGraphics: { scorebugVisible: !scorebugVisible } });
+  const clearSingleOutput = (slot) => {
+    clearTimer(`standalone_${slot}`);
+    if (slot === 'main') {
+      sendPatch({
+        broadcastGraphics: {
+          scorebugVisible: false,
+          standaloneLowerThird: { visible: false },
+        },
+      });
+    } else {
+      sendPatch({
+        broadcastGraphics: {
+          [slot]: {
+            scorebugVisible: false,
+            standaloneLowerThird: { visible: false },
+          },
+        },
+      });
+    }
   };
 
-  const isStandaloneLive = Boolean(standaloneLt.visible);
-  const isScorebugSuperseded =
-    scorebugVisible && isStandaloneLive && standaloneLt.replaceScorebug !== false;
+  const toggleScorebugOnSlot = (slot) => {
+    const view = getSlotView(slot);
+    patchSlotScorebug(slot, !view.scorebugVisible);
+  };
+
+  const isMainStandaloneLive = Boolean(mainView.standaloneLowerThird?.visible);
+  const isOv2StandaloneLive = Boolean(ov2View.standaloneLowerThird?.visible);
+  const isOv3StandaloneLive = Boolean(ov3View.standaloneLowerThird?.visible);
+
+  const isMainSuperseded =
+    scorebugVisible &&
+    isMainStandaloneLive &&
+    mainView.standaloneLowerThird?.replaceScorebug !== false;
+
+  const isAnyScorebugVisible = Boolean(
+    scorebugVisible || ov2View.scorebugVisible || ov3View.scorebugVisible,
+  );
 
   const toggleSideAir = (key, current) => {
     clearTimer(key);
     const nextVisible = !current.visible;
     const extraBg =
-      nextVisible && isScorebugSuperseded
+      nextVisible && isMainSuperseded
         ? { standaloneLowerThird: { visible: false } }
-        : nextVisible && !scorebugVisible
+        : nextVisible && !isAnyScorebugVisible
           ? { scorebugVisible: true }
           : null;
-    if (extraBg?.standaloneLowerThird) clearTimer('standaloneLowerThird');
+    if (extraBg?.standaloneLowerThird) clearTimer('standalone_main');
     patchLowerThird(key, { visible: nextVisible }, extraBg);
     if (nextVisible && current.autoHideSec > 0) {
       autoHideTimersRef.current[key] = setTimeout(() => {
@@ -871,25 +947,27 @@ export default function BroadcastPanel() {
       leftLowerThird: { visible: nextVisible },
       rightLowerThird: { visible: nextVisible },
     };
-    if (nextVisible && isScorebugSuperseded) {
-      clearTimer('standaloneLowerThird');
+    if (nextVisible && isMainSuperseded) {
+      clearTimer('standalone_main');
       patchBg.standaloneLowerThird = { visible: false };
-    } else if (nextVisible && !scorebugVisible) {
+    } else if (nextVisible && !isAnyScorebugVisible) {
       patchBg.scorebugVisible = true;
     }
     sendPatch({ broadcastGraphics: patchBg });
   };
 
-  // Unified TAKE / OUT router: fire any of the 6 formats to Standalone, Away Wing, or Home Wing
+  // Unified TAKE / OUT router: fire any of the 6 formats to O1, O2, O3, Away Wing, or Home Wing
   const takeFormatToDestination = (formatId, destination, forceOnAir = false) => {
     const draftPayload = formatDrafts[formatId] || getFormatPayload(formatId, null);
 
-    if (destination === 'standalone') {
-      clearTimer('standaloneLowerThird');
-      const isSameLive = Boolean(standaloneLt.visible && standaloneLt.format === formatId);
+    if (STANDALONE_SLOT_IDS.has(destination)) {
+      const timerKey = `standalone_${destination}`;
+      clearTimer(timerKey);
+      const currentSlt = getSlotView(destination).standaloneLowerThird || {};
+      const isSameLive = Boolean(currentSlt.visible && currentSlt.format === formatId);
       const nextVisible = forceOnAir ? true : !isSameLive;
 
-      patchStandalone({
+      patchSlotStandalone(destination, {
         visible: nextVisible,
         format: formatId,
         theme: cueTheme,
@@ -900,8 +978,8 @@ export default function BroadcastPanel() {
       });
 
       if (nextVisible && cueAutoHide > 0) {
-        autoHideTimersRef.current.standaloneLowerThird = setTimeout(() => {
-          patchStandalone({ visible: false });
+        autoHideTimersRef.current[timerKey] = setTimeout(() => {
+          patchSlotStandalone(destination, { visible: false });
         }, cueAutoHide * 1000);
       }
       return;
@@ -926,11 +1004,11 @@ export default function BroadcastPanel() {
       autoHideSec: cueAutoHide,
     });
     const extraBg = {};
-    if (isStandaloneLive && standaloneLt.replaceScorebug !== false) {
-      clearTimer('standaloneLowerThird');
+    if (isMainSuperseded) {
+      clearTimer('standalone_main');
       extraBg.standaloneLowerThird = { visible: false };
     }
-    if (!scorebugVisible) {
+    if (!isAnyScorebugVisible) {
       extraBg.scorebugVisible = true;
     }
 
@@ -943,9 +1021,9 @@ export default function BroadcastPanel() {
     }
   };
 
-  const takeStandaloneOffAir = () => {
-    clearTimer('standaloneLowerThird');
-    patchStandalone({ visible: false });
+  const takeStandaloneOffAir = (slot = 'main') => {
+    clearTimer(`standalone_${slot}`);
+    patchSlotStandalone(slot, { visible: false });
   };
 
   const updateActiveDraft = (partial) => {
@@ -955,9 +1033,10 @@ export default function BroadcastPanel() {
     };
     setFormatDrafts((prev) => ({ ...prev, [cueFormat]: nextPayload }));
 
-    if (cueDestination === 'standalone') {
-      if (standaloneLt.visible && standaloneLt.format === cueFormat) {
-        patchStandalone({ payload: nextPayload });
+    if (STANDALONE_SLOT_IDS.has(cueDestination)) {
+      const slt = getSlotView(cueDestination).standaloneLowerThird || {};
+      if (slt.visible && slt.format === cueFormat) {
+        patchSlotStandalone(cueDestination, { payload: nextPayload });
       }
     } else {
       const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
@@ -974,9 +1053,12 @@ export default function BroadcastPanel() {
     if (meta.replaceScorebug !== undefined) setCueReplaceBug(meta.replaceScorebug);
     if (meta.autoHideSec !== undefined) setCueAutoHide(meta.autoHideSec);
 
-    if (cueDestination === 'standalone' && standaloneLt.visible && standaloneLt.format === cueFormat) {
-      patchStandalone(meta);
-    } else if (meta.autoHideSec !== undefined && cueDestination !== 'standalone') {
+    if (STANDALONE_SLOT_IDS.has(cueDestination)) {
+      const slt = getSlotView(cueDestination).standaloneLowerThird || {};
+      if (slt.visible && slt.format === cueFormat) {
+        patchSlotStandalone(cueDestination, meta);
+      }
+    } else if (meta.autoHideSec !== undefined) {
       const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
       const currentWing = cueDestination === 'right_wing' ? rightLt : leftLt;
       if (currentWing.visible && (currentWing.format || 'player_card') === cueFormat) {
@@ -988,9 +1070,12 @@ export default function BroadcastPanel() {
   const resetActiveDraftSample = () => {
     const sample = getFormatPayload(cueFormat, DEFAULT_PAYLOAD_BY_FORMAT[cueFormat]);
     setFormatDrafts((prev) => ({ ...prev, [cueFormat]: sample }));
-    if (cueDestination === 'standalone' && standaloneLt.visible && standaloneLt.format === cueFormat) {
-      patchStandalone({ payload: sample });
-    } else if (cueDestination !== 'standalone') {
+    if (STANDALONE_SLOT_IDS.has(cueDestination)) {
+      const slt = getSlotView(cueDestination).standaloneLowerThird || {};
+      if (slt.visible && slt.format === cueFormat) {
+        patchSlotStandalone(cueDestination, { payload: sample });
+      }
+    } else {
       const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
       const currentWing = cueDestination === 'right_wing' ? rightLt : leftLt;
       if (currentWing.visible && (currentWing.format || 'player_card') === cueFormat) {
@@ -1010,17 +1095,82 @@ export default function BroadcastPanel() {
     setActiveTab('studio');
   };
 
+  const loadSlotStandaloneIntoStudio = (slot) => {
+    const slt = getSlotView(slot).standaloneLowerThird || {};
+    const fmt = slt.format || cueFormat;
+    if (slt.payload && Object.keys(slt.payload).length > 0) {
+      setFormatDrafts((prev) => ({ ...prev, [fmt]: getFormatPayload(fmt, slt.payload) }));
+    }
+    setCueFormat(fmt);
+    setCueDestination(slot);
+    if (slt.theme) setCueTheme(slt.theme);
+    if (slt.position) setCuePosition(slt.position);
+    if (slt.replaceScorebug !== undefined) setCueReplaceBug(slt.replaceScorebug !== false);
+    if (slt.autoHideSec !== undefined) setCueAutoHide(slt.autoHideSec || 0);
+    setActiveTab('studio');
+  };
+
+  // Center Bottom Ticker actions
+  const pushCenterTicker = (nextActive, overrideDraft = null) => {
+    clearTimer('centerTicker');
+    const draft = overrideDraft ? { ...tickerDraft, ...overrideDraft } : tickerDraft;
+    const nextPulseKey = nextActive ? (centerTicker.pulseKey || 0) + 1 : centerTicker.pulseKey || 0;
+
+    setTickerPvwPulse((n) => n + 1);
+    sendPatch({
+      broadcastGraphics: {
+        centerTicker: {
+          active: nextActive,
+          theme: draft.theme,
+          label: draft.label,
+          text: draft.text,
+          gradientSweep: draft.gradientSweep,
+          autoHideSec: draft.autoHideSec,
+          pulseKey: nextPulseKey,
+        },
+      },
+    });
+
+    if (nextActive && draft.autoHideSec > 0) {
+      autoHideTimersRef.current.centerTicker = setTimeout(() => {
+        sendPatch({ broadcastGraphics: { centerTicker: { active: false } } });
+      }, draft.autoHideSec * 1000);
+    }
+  };
+
+  const updateTickerDraft = (partial, pushLiveIfActive = false) => {
+    const nextDraft = { ...tickerDraft, ...partial };
+    setTickerDraft(nextDraft);
+    if (partial.theme !== undefined || partial.gradientSweep !== undefined) {
+      setTickerPvwPulse((n) => n + 1);
+    }
+    if (pushLiveIfActive && isCenterTickerLive) {
+      pushCenterTicker(true, nextDraft);
+    }
+  };
+
+  const triggerTickerSweep = () => {
+    setTickerPvwPulse((n) => n + 1);
+    if (isCenterTickerLive) {
+      pushCenterTicker(true);
+    }
+  };
+
   const clearAllGraphics = () => {
     clearTimer('leftLowerThird');
     clearTimer('rightLowerThird');
-    clearTimer('standaloneLowerThird');
+    clearTimer('standalone_main');
+    clearTimer('standalone_overlay2');
+    clearTimer('standalone_overlay3');
+    clearTimer('centerTicker');
     sendPatch({
       broadcastGraphics: {
+        centerTicker: { active: false },
         leftLowerThird: { visible: false },
         rightLowerThird: { visible: false },
         standaloneLowerThird: { visible: false },
-        overlay2: { visible: false },
-        overlay3: { visible: false },
+        overlay2: { standaloneLowerThird: { visible: false } },
+        overlay3: { standaloneLowerThird: { visible: false } },
       },
     });
   };
@@ -1071,28 +1221,38 @@ export default function BroadcastPanel() {
 
   const bothWingsOpen = Boolean(leftLt.visible && rightLt.visible);
   const anyGraphicsLive = Boolean(
-    leftLt.visible || rightLt.visible || isStandaloneLive || ov2.visible || ov3.visible,
+    leftLt.visible ||
+      rightLt.visible ||
+      isCenterTickerLive ||
+      isMainStandaloneLive ||
+      isOv2StandaloneLive ||
+      isOv3StandaloneLive,
   );
-  const isMainOutputActive = Boolean(scorebugVisible || isStandaloneLive);
+
+  const isMainOutputActive = Boolean(scorebugVisible || isMainStandaloneLive);
+  const isOv2OutputActive = Boolean(ov2View.scorebugVisible || isOv2StandaloneLive);
+  const isOv3OutputActive = Boolean(ov3View.scorebugVisible || isOv3StandaloneLive);
 
   const activeDraftPayload = useMemo(
     () => formatDrafts[cueFormat] || getFormatPayload(cueFormat, null),
     [formatDrafts, cueFormat],
   );
 
-  const isWingDestination = cueDestination === 'left_wing' || cueDestination === 'right_wing';
+  const isStandaloneDestination = STANDALONE_SLOT_IDS.has(cueDestination);
+  const isWingDestination = !isStandaloneDestination;
   const activeWingState = cueDestination === 'right_wing' ? rightLt : leftLt;
   const activeWingFormat = activeWingState.format || 'player_card';
+  const activeDestStandalone = isStandaloneDestination
+    ? getSlotView(cueDestination).standaloneLowerThird || {}
+    : null;
 
-  const isCurrentCueOnAir =
-    cueDestination === 'standalone'
-      ? Boolean(isStandaloneLive && standaloneLt.format === cueFormat)
-      : Boolean(activeWingState.visible && activeWingFormat === cueFormat);
+  const isCurrentCueOnAir = isStandaloneDestination
+    ? Boolean(activeDestStandalone?.visible && activeDestStandalone?.format === cueFormat)
+    : Boolean(activeWingState.visible && activeWingFormat === cueFormat);
 
-  const isDestinationBusyWithOther =
-    cueDestination === 'standalone'
-      ? Boolean(isStandaloneLive && standaloneLt.format !== cueFormat)
-      : Boolean(activeWingState.visible && activeWingFormat !== cueFormat);
+  const isDestinationBusyWithOther = isStandaloneDestination
+    ? Boolean(activeDestStandalone?.visible && activeDestStandalone?.format !== cueFormat)
+    : Boolean(activeWingState.visible && activeWingFormat !== cueFormat);
 
   const pvwStandaloneConfig = useMemo(
     () => ({
@@ -1111,22 +1271,146 @@ export default function BroadcastPanel() {
     [cueFormat, activeDraftPayload],
   );
 
+  const pvwTickerConfig = useMemo(
+    () => ({
+      active: true,
+      theme: tickerDraft.theme,
+      label: tickerDraft.label,
+      text: tickerDraft.text,
+      gradientSweep: tickerDraft.gradientSweep,
+      pulseKey: tickerPvwPulse,
+    }),
+    [
+      tickerDraft.theme,
+      tickerDraft.label,
+      tickerDraft.text,
+      tickerDraft.gradientSweep,
+      tickerPvwPulse,
+    ],
+  );
+
   const awayName = gameState.leftTeam?.name || 'AWAY';
   const homeName = gameState.rightTeam?.name || 'HOME';
+  const awayScore = gameState.leftTeam?.score ?? 0;
+  const homeScore = gameState.rightTeam?.score ?? 0;
   const leftWingFormatShort = getFormatMeta(leftLt.format).shortLabel.toUpperCase();
   const rightWingFormatShort = getFormatMeta(rightLt.format).shortLabel.toUpperCase();
 
+  const destDisplayName = (() => {
+    if (cueDestination === 'main') return 'O1 /MainOverlay';
+    if (cueDestination === 'overlay2') return 'O2 /Overlay2';
+    if (cueDestination === 'overlay3') return 'O3 /Overlay3';
+    if (cueDestination === 'left_wing') return 'AWAY WING';
+    return 'HOME WING';
+  })();
+
   const studioTakeLabel = (() => {
-    if (cueDestination === 'standalone') {
-      if (isCurrentCueOnAir) return '■ TAKE L3 OFF AIR';
-      if (isDestinationBusyWithOther) return '⇄ SWITCH L3 ON AIR';
-      return '▶ TAKE L3 ON AIR';
+    if (isStandaloneDestination) {
+      const tag =
+        cueDestination === 'main' ? 'O1' : cueDestination === 'overlay2' ? 'O2' : 'O3';
+      if (isCurrentCueOnAir) return `■ TAKE ${tag} L3 OFF`;
+      if (isDestinationBusyWithOther) return `⇄ SWITCH ${tag} L3`;
+      return `▶ TAKE L3 TO ${tag}`;
     }
     const label = cueDestination === 'left_wing' ? 'AWAY WING' : 'HOME WING';
     if (isCurrentCueOnAir) return `■ SLIDE ${label} OUT`;
     if (isDestinationBusyWithOther) return `⇄ SWITCH ${label}`;
     return `▶ SLIDE ${label} IN`;
   })();
+
+  const getOutputStatusText = (slot) => {
+    const view = getSlotView(slot);
+    const slt = view.standaloneLowerThird || {};
+    const sltLive = Boolean(slt.visible);
+    const bugLive = Boolean(view.scorebugVisible);
+    const replaced = bugLive && sltLive && slt.replaceScorebug !== false;
+
+    if (sltLive && !bugLive) {
+      return `L3: ${getFormatMeta(slt.format).shortLabel.toUpperCase()} (${(slt.theme || 'away').toUpperCase()})`;
+    }
+    if (sltLive && replaced) {
+      return `L3 ON AIR: ${getFormatMeta(slt.format).shortLabel.toUpperCase()} (${(slt.theme || 'away').toUpperCase()})`;
+    }
+    if (sltLive && bugLive) {
+      return `BUG + L3: ${getFormatMeta(slt.format).shortLabel.toUpperCase()}`;
+    }
+    if (!bugLive) {
+      return slot === 'main' ? 'SCOREBUG OFF AIR' : 'STANDBY · TRANSPARENT';
+    }
+    const parts = [];
+    if (bothWingsOpen) parts.push(`BUG + L:${leftWingFormatShort} · R:${rightWingFormatShort}`);
+    else if (leftLt.visible) parts.push(`BUG + AWAY WING: ${leftWingFormatShort}`);
+    else if (rightLt.visible) parts.push(`BUG + HOME WING: ${rightWingFormatShort}`);
+    else parts.push('SCOREBUG ON AIR');
+    if (isCenterTickerLive) parts.push(`TICKER (${(centerTicker.theme || 'away').toUpperCase()})`);
+    return parts.join(' · ');
+  };
+
+  // Dynamic live-game presets for the Center Bottom Ticker
+  const tickerPresets = useMemo(() => {
+    const leader =
+      awayScore > homeScore
+        ? { name: awayName, theme: 'away', diff: awayScore - homeScore }
+        : homeScore > awayScore
+          ? { name: homeName, theme: 'home', diff: homeScore - awayScore }
+          : null;
+    const bonusThreshold = gameState.bonusFoulThreshold ?? 4;
+    const awayInBonus = (gameState.rightTeam?.fouls ?? 0) >= bonusThreshold;
+    const homeInBonus = (gameState.leftTeam?.fouls ?? 0) >= bonusThreshold;
+
+    const list = [
+      leader
+        ? {
+            theme: leader.theme,
+            label: 'SCORE UPDATE',
+            text: `${leader.name} LEADS BY ${leader.diff} (${awayName} ${awayScore} - ${homeScore} ${homeName})`,
+          }
+        : {
+            theme: 'neutral',
+            label: 'TIED GAME',
+            text: `ALL TIED AT ${awayScore} IN THE ${gameState.period}`,
+          },
+      {
+        theme: 'away',
+        label: 'STAT ALERT',
+        text: `${awayName} SHOOTING 58% FROM THE FIELD THIS HALF`,
+      },
+      {
+        theme: 'home',
+        label: 'HOT HAND',
+        text: `${homeName} ON A 10-2 RUN OVER THE LAST 3 MINUTES`,
+      },
+      {
+        theme: 'neutral',
+        label: 'MILESTONE',
+        text: 'DOUBLE-DOUBLE WATCH · 18 PTS, 9 REB, 6 AST TONIGHT',
+      },
+    ];
+
+    if (awayInBonus) {
+      list.push({
+        theme: 'away',
+        label: 'BONUS WATCH',
+        text: `${awayName} IN THE BONUS FOR THE REST OF THE ${gameState.period}`,
+      });
+    } else if (homeInBonus) {
+      list.push({
+        theme: 'home',
+        label: 'BONUS WATCH',
+        text: `${homeName} IN THE BONUS FOR THE REST OF THE ${gameState.period}`,
+      });
+    }
+    return list;
+  }, [
+    awayName,
+    homeName,
+    awayScore,
+    homeScore,
+    gameState.period,
+    gameState.bonusFoulThreshold,
+    gameState.leftTeam?.fouls,
+    gameState.rightTeam?.fouls,
+  ]);
 
   const renderDualWingCard = (key, lt, sideLabel, teamData, flexWeight = 50) => {
     const isRight = key === 'rightLowerThird';
@@ -1240,224 +1524,114 @@ export default function BroadcastPanel() {
     );
   };
 
-  const renderOverlayEditor = (slot, slotState, label, routePath) => {
-    const payload = slotState.payload || {};
-    const updatePayload = (partial) =>
-      patchOverlay(slot, { payload: { ...payload, ...partial } });
+  const renderPgmMonitor = (slotMeta, weightIdx) => {
+    const slot = slotMeta.id;
+    const view = getSlotView(slot);
+    const isLive = Boolean(view.scorebugVisible || view.standaloneLowerThird?.visible);
+    const isTargetedInStudio = activeTab === 'studio' && cueDestination === slot;
+    const mode = monitorModes[slot] || 'crop';
+    const isPrimary = slot === 'main';
 
     return (
-      <div className="po-ov-editor">
-        <div className="po-ov-toolbar">
-          <div className="po-wing-title">
-            <strong>{label}</strong>
-            <span className={`po-tally-chip ${slotState.visible ? 'is-live' : ''}`}>
-              {slotState.visible ? '● ON AIR' : 'STANDBY'}
-            </span>
+      <article
+        className={`mv-card ${isPrimary ? 'mv-card-hero' : ''} ${isLive ? 'is-on-air' : ''} ${isTargetedInStudio ? 'is-studio-target' : ''}`}
+        style={{ flex: `${layout.mvWeights[weightIdx]} 1 0` }}
+        onClick={() => {
+          setCueDestination(slot);
+          if (activeTab !== 'routing') setActiveTab('studio');
+        }}
+        title={`Click to route Studio cue to ${slotMeta.route}`}
+      >
+        <div className="mv-bezel-top">
+          <div className="mv-id">
+            <span className={`mv-tally-dot ${isLive ? 'is-live' : ''}`} />
+            <strong>{slotMeta.label}</strong>
+            <span className="mv-route">{slotMeta.route} · 4K</span>
           </div>
-          <div className="po-toolbar-actions">
-            <button
-              type="button"
-              className="po-btn po-btn-sm"
-              onClick={() => copyUrl(slot, routePath)}
-            >
-              {copiedKey === slot ? '✓ Copied' : `⎘ ${routePath}`}
-            </button>
-            <a href={routePath} target="_blank" rel="noopener noreferrer" className="po-btn po-btn-sm">
-              ↗ Open
-            </a>
-            <button
-              type="button"
-              className={`po-btn po-btn-sm ${slotState.visible ? 'po-btn-danger' : 'po-btn-primary'}`}
-              onClick={() => patchOverlay(slot, { visible: !slotState.visible })}
-            >
-              {slotState.visible ? '■ TAKE OFF AIR' : '▶ TAKE ON AIR'}
-            </button>
-          </div>
-        </div>
-
-        <div className="po-grid-4">
-          <label className="po-field po-span-2">
-            <span>Graphic Template</span>
-            <select
-              className="po-input"
-              value={slotState.template || 'lineups'}
-              onChange={(e) => patchOverlay(slot, { template: e.target.value })}
-            >
-              {OVERLAY_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="po-field po-span-2">
-            <span>Header Title</span>
-            <input
-              className="po-input"
-              value={slotState.title || ''}
-              placeholder="e.g. STARTING LINEUPS"
-              onChange={(e) => patchOverlay(slot, { title: e.target.value })}
-            />
-          </label>
-        </div>
-
-        {slotState.template === 'lineups' && (
-          <div className="po-grid-2">
-            <label className="po-field">
-              <span>{awayName} Lineup (1 per line)</span>
-              <textarea
-                className="po-input po-textarea"
-                rows={5}
-                value={payload.awayLineup || ''}
-                placeholder={'#0 J. SANTOS\n#7 M. REYES\n#11 C. CRUZ\n#23 D. GARCIA\n#34 R. MENDOZA'}
-                onChange={(e) => updatePayload({ awayLineup: e.target.value })}
-              />
-            </label>
-            <label className="po-field">
-              <span>{homeName} Lineup (1 per line)</span>
-              <textarea
-                className="po-input po-textarea"
-                rows={5}
-                value={payload.homeLineup || ''}
-                placeholder={'#1 A. LIM\n#5 K. TAN\n#10 L. AQUINO\n#15 P. BAUTISTA\n#24 T. VILLANUEVA'}
-                onChange={(e) => updatePayload({ homeLineup: e.target.value })}
-              />
-            </label>
-          </div>
-        )}
-
-        {slotState.template === 'team_stats' && (
-          <div className="po-grid-6">
-            <label className="po-field po-span-2">
-              <span>{awayName} FG%</span>
-              <input
-                className="po-input"
-                value={payload.awayFg || ''}
-                placeholder="48% (24/50)"
-                onChange={(e) => updatePayload({ awayFg: e.target.value })}
-              />
-            </label>
-            <label className="po-field po-span-2">
-              <span>{awayName} 3PT%</span>
-              <input
-                className="po-input"
-                value={payload.away3pt || ''}
-                placeholder="36% (8/22)"
-                onChange={(e) => updatePayload({ away3pt: e.target.value })}
-              />
-            </label>
-            <label className="po-field po-span-2">
-              <span>{awayName} REB</span>
-              <input
-                className="po-input"
-                value={payload.awayReb || ''}
-                placeholder="34"
-                onChange={(e) => updatePayload({ awayReb: e.target.value })}
-              />
-            </label>
-            <label className="po-field po-span-2">
-              <span>{homeName} FG%</span>
-              <input
-                className="po-input"
-                value={payload.homeFg || ''}
-                placeholder="51% (26/51)"
-                onChange={(e) => updatePayload({ homeFg: e.target.value })}
-              />
-            </label>
-            <label className="po-field po-span-2">
-              <span>{homeName} 3PT%</span>
-              <input
-                className="po-input"
-                value={payload.home3pt || ''}
-                placeholder="40% (10/25)"
-                onChange={(e) => updatePayload({ home3pt: e.target.value })}
-              />
-            </label>
-            <label className="po-field po-span-2">
-              <span>{homeName} REB</span>
-              <input
-                className="po-input"
-                value={payload.homeReb || ''}
-                placeholder="31"
-                onChange={(e) => updatePayload({ homeReb: e.target.value })}
-              />
-            </label>
-          </div>
-        )}
-
-        {slotState.template === 'shot_chart' && (
-          <div className="po-grid-2">
-            <label className="po-field">
-              <span>Team Focus</span>
-              <select
-                className="po-input"
-                value={payload.team || 'left'}
-                onChange={(e) => updatePayload({ team: e.target.value })}
+          <div className="mv-bezel-tools" onClick={(e) => e.stopPropagation()}>
+            <div className="mv-seg">
+              <button
+                type="button"
+                aria-pressed={mode === 'crop'}
+                className={mode === 'crop' ? 'is-active' : ''}
+                onClick={() => setMonitorModes((prev) => ({ ...prev, [slot]: 'crop' }))}
               >
-                <option value="left">{awayName}</option>
-                <option value="right">{homeName}</option>
-              </select>
-            </label>
-            <label className="po-field">
-              <span>Caption / Note</span>
-              <input
-                className="po-input"
-                value={payload.caption || ''}
-                placeholder="e.g. 1st Half Shooting"
-                onChange={(e) => updatePayload({ caption: e.target.value })}
-              />
-            </label>
+                {isPrimary ? 'L3 Crop' : 'Crop'}
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'full'}
+                className={mode === 'full' ? 'is-active' : ''}
+                onClick={() => setMonitorModes((prev) => ({ ...prev, [slot]: 'full' }))}
+              >
+                16:9
+              </button>
+            </div>
+            <button
+              type="button"
+              className="mv-mini-btn"
+              onClick={() => copyUrl(slot, slotMeta.route)}
+              title={`Copy ${slotMeta.route} URL`}
+            >
+              {copiedKey === slot ? '✓' : '⎘'}
+            </button>
+            <a
+              href={slotMeta.route}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mv-mini-btn"
+              title={`Open ${slotMeta.route}`}
+            >
+              ↗
+            </a>
           </div>
-        )}
-
-        {slotState.template === 'player_card' && (
-          <>
-            <div className="po-grid-6">
-              <label className="po-field po-span-2">
-                <span>Team</span>
-                <select
-                  className="po-input"
-                  value={payload.team || 'left'}
-                  onChange={(e) => updatePayload({ team: e.target.value })}
-                >
-                  <option value="left">{awayName}</option>
-                  <option value="right">{homeName}</option>
-                </select>
-              </label>
-              <label className="po-field">
-                <span>Jersey #</span>
-                <input
-                  className="po-input"
-                  value={payload.playerNumber || ''}
-                  placeholder="23"
-                  onChange={(e) => updatePayload({ playerNumber: e.target.value })}
-                />
-              </label>
-              <label className="po-field po-span-3">
-                <span>Player Name</span>
-                <input
-                  className="po-input"
-                  value={payload.playerName || ''}
-                  placeholder="J. SANTOS"
-                  onChange={(e) => updatePayload({ playerName: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="po-grid-4">
-              {['pts', 'reb', 'ast', 'fg'].map((k) => (
-                <label key={k} className="po-field">
-                  <span>{k.toUpperCase()}</span>
-                  <input
-                    className="po-input"
-                    value={payload[k] || ''}
-                    onChange={(e) => updatePayload({ [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+        </div>
+        <OverlayOutputMonitor
+          gameState={gameState}
+          outputSlot={slot}
+          cropMode={mode}
+          showStandby={!isPrimary}
+        />
+        <div className="mv-bezel-foot" onClick={(e) => e.stopPropagation()}>
+          <span className="mv-status-txt">{getOutputStatusText(slot)}</span>
+          <div className="mv-foot-btns">
+            {isPrimary && leftLt.visible && (
+              <button
+                type="button"
+                className="po-btn po-btn-xs po-btn-danger"
+                onClick={() => toggleSideAir('leftLowerThird', leftLt)}
+              >
+                L-Wing OUT
+              </button>
+            )}
+            {isPrimary && rightLt.visible && (
+              <button
+                type="button"
+                className="po-btn po-btn-xs po-btn-danger"
+                onClick={() => toggleSideAir('rightLowerThird', rightLt)}
+              >
+                R-Wing OUT
+              </button>
+            )}
+            {view.standaloneLowerThird?.visible && (
+              <button
+                type="button"
+                className="po-btn po-btn-xs po-btn-danger"
+                onClick={() => takeStandaloneOffAir(slot)}
+              >
+                L3 OUT
+              </button>
+            )}
+            <button
+              type="button"
+              className={`po-btn po-btn-xs ${view.scorebugVisible ? 'po-btn-danger' : 'po-btn-primary'}`}
+              onClick={() => toggleScorebugOnSlot(slot)}
+            >
+              {view.scorebugVisible ? 'Bug OUT' : 'Bug IN'}
+            </button>
+          </div>
+        </div>
+      </article>
     );
   };
 
@@ -1474,11 +1648,11 @@ export default function BroadcastPanel() {
           <div className="po-telemetry-strip" aria-label="Live game status">
             <span className="po-tel-team">
               <i style={{ background: gameState.leftTeam?.colorMain || '#73110a' }} />
-              {awayName} <strong>{gameState.leftTeam?.score ?? 0}</strong>
+              {awayName} <strong>{awayScore}</strong>
             </span>
             <span className="po-tel-sep">—</span>
             <span className="po-tel-team">
-              <strong>{gameState.rightTeam?.score ?? 0}</strong> {homeName}
+              <strong>{homeScore}</strong> {homeName}
               <i style={{ background: gameState.rightTeam?.colorSecondary || '#0a285b' }} />
             </span>
             <span className="po-tel-clock">
@@ -1493,34 +1667,36 @@ export default function BroadcastPanel() {
         {/* Live Broadcast Tally Lamp Rack */}
         <div className="po-tally-rack" aria-label="Live channel tallies">
           <span
-            className={`po-lamp ${
-              isScorebugSuperseded ? 'is-amber' : scorebugVisible ? 'is-live' : ''
-            }`}
-            title={
-              isScorebugSuperseded
-                ? 'Scorebug temporarily replaced by Standalone Lower-Third'
-                : scorebugVisible
-                  ? 'Scorebug ON AIR'
-                  : 'Scorebug OFF AIR'
-            }
+            className={`po-lamp ${isMainSuperseded ? 'is-amber' : isMainOutputActive ? 'is-live' : ''}`}
+            title="PGM 1 (/MainOverlay)"
           >
-            BUG
+            O1
+          </span>
+          <span
+            className={`po-lamp ${isOv2OutputActive ? 'is-live' : ''}`}
+            title="PGM 2 (/Overlay2)"
+          >
+            O2
+          </span>
+          <span
+            className={`po-lamp ${isOv3OutputActive ? 'is-live' : ''}`}
+            title="PGM 3 (/Overlay3)"
+          >
+            O3
           </span>
           <span className={`po-lamp ${leftLt.visible ? 'is-live' : ''}`}>L-WING</span>
           <span className={`po-lamp ${rightLt.visible ? 'is-live' : ''}`}>R-WING</span>
-          <span className={`po-lamp ${isStandaloneLive ? 'is-live' : ''}`}>L3</span>
-          <span className={`po-lamp ${ov2.visible ? 'is-live' : ''}`}>OV2</span>
-          <span className={`po-lamp ${ov3.visible ? 'is-live' : ''}`}>OV3</span>
+          <span className={`po-lamp ${isCenterTickerLive ? 'is-live' : ''}`}>TICKER</span>
         </div>
 
         <div className="po-topbar-right">
           <button
             type="button"
             className={`po-btn po-btn-master ${scorebugVisible ? 'is-on' : 'is-off'}`}
-            onClick={toggleScorebugMaster}
+            onClick={() => toggleScorebugOnSlot('main')}
           >
             <span className="po-led" />
-            {scorebugVisible ? 'SCOREBUG: ON AIR' : 'SCOREBUG: OFF AIR'}
+            {scorebugVisible ? 'O1 BUG: ON AIR' : 'O1 BUG: OFF AIR'}
           </button>
           <span className={`po-conn-pill is-${connectionStatus}`}>
             {connectionStatus === 'connected' ? '● SYNC' : connectionStatus}
@@ -1542,7 +1718,7 @@ export default function BroadcastPanel() {
             className="po-btn po-btn-sm po-btn-panic"
             onClick={clearAllGraphics}
             disabled={!anyGraphicsLive}
-            title="Take all lower-thirds & secondary overlays off air"
+            title="Take all lower-thirds, wings, and stat ticker off air across all outputs"
           >
             ✕ CLEAR GFX
           </button>
@@ -1556,107 +1732,7 @@ export default function BroadcastPanel() {
         style={{ height: `${layout.multiviewerHeight}px` }}
         aria-label="Live Multi-Viewer Outputs"
       >
-        {/* PGM 1: /MainOverlay (4K Scorebug + Wings + Standalone L3) */}
-        <article
-          className={`mv-card mv-card-hero ${isMainOutputActive ? 'is-on-air' : ''}`}
-          style={{ flex: `${layout.mvWeights[0]} 1 0` }}
-        >
-          <div className="mv-bezel-top">
-            <div className="mv-id">
-              <span className={`mv-tally-dot ${isMainOutputActive ? 'is-live' : ''}`} />
-              <strong>PGM 1</strong>
-              <span className="mv-route">/MainOverlay · 4K</span>
-            </div>
-            <div className="mv-bezel-tools">
-              <div className="mv-seg">
-                <button
-                  type="button"
-                  aria-pressed={mainMonitorMode === 'crop'}
-                  className={mainMonitorMode === 'crop' ? 'is-active' : ''}
-                  onClick={() => setMainMonitorMode('crop')}
-                >
-                  L3 Crop
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mainMonitorMode === 'full'}
-                  className={mainMonitorMode === 'full' ? 'is-active' : ''}
-                  onClick={() => setMainMonitorMode('full')}
-                >
-                  16:9 Full
-                </button>
-              </div>
-              <button
-                type="button"
-                className="mv-mini-btn"
-                onClick={() => copyUrl('main', '/MainOverlay')}
-              >
-                {copiedKey === 'main' ? '✓' : '⎘'}
-              </button>
-              <a
-                href="/MainOverlay"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mv-mini-btn"
-                title="Open /MainOverlay"
-              >
-                ↗
-              </a>
-            </div>
-          </div>
-          <MainOverlayMonitor gameState={gameState} cropMode={mainMonitorMode} />
-          <div className="mv-bezel-foot">
-            <span className="mv-status-txt">
-              {isStandaloneLive
-                ? `L3 ON AIR: ${getFormatMeta(standaloneLt.format).shortLabel.toUpperCase()} (${(standaloneLt.theme || 'away').toUpperCase()} · ${(standaloneLt.position || 'center').toUpperCase()})`
-                : !scorebugVisible
-                  ? 'SCOREBUG OFF AIR'
-                  : bothWingsOpen
-                    ? `BUG + L: ${leftWingFormatShort} · R: ${rightWingFormatShort}`
-                    : leftLt.visible
-                      ? `BUG + AWAY WING: ${leftWingFormatShort}`
-                      : rightLt.visible
-                        ? `BUG + HOME WING: ${rightWingFormatShort}`
-                        : 'COMPACT SCOREBUG ON AIR'}
-            </span>
-            <div className="mv-foot-btns">
-              {leftLt.visible && (
-                <button
-                  type="button"
-                  className="po-btn po-btn-xs po-btn-danger"
-                  onClick={() => toggleSideAir('leftLowerThird', leftLt)}
-                >
-                  L-Wing OUT
-                </button>
-              )}
-              {rightLt.visible && (
-                <button
-                  type="button"
-                  className="po-btn po-btn-xs po-btn-danger"
-                  onClick={() => toggleSideAir('rightLowerThird', rightLt)}
-                >
-                  R-Wing OUT
-                </button>
-              )}
-              {isStandaloneLive && (
-                <button
-                  type="button"
-                  className="po-btn po-btn-xs po-btn-danger"
-                  onClick={takeStandaloneOffAir}
-                >
-                  L3 OUT
-                </button>
-              )}
-              <button
-                type="button"
-                className={`po-btn po-btn-xs ${scorebugVisible ? 'po-btn-danger' : 'po-btn-primary'}`}
-                onClick={toggleScorebugMaster}
-              >
-                {scorebugVisible ? 'Bug OUT' : 'Bug IN'}
-              </button>
-            </div>
-          </div>
-        </article>
+        {renderPgmMonitor(OVERLAY_OUTPUT_SLOTS[0], 0)}
 
         <PanelSplitter
           orientation="vertical"
@@ -1671,59 +1747,7 @@ export default function BroadcastPanel() {
           onReset={resetMvWeights}
         />
 
-        {/* PGM 2: /Overlay2 */}
-        <article
-          className={`mv-card ${ov2.visible ? 'is-on-air' : ''}`}
-          style={{ flex: `${layout.mvWeights[1]} 1 0` }}
-          onClick={() => setActiveTab('overlay2')}
-        >
-          <div className="mv-bezel-top">
-            <div className="mv-id">
-              <span className={`mv-tally-dot ${ov2.visible ? 'is-live' : ''}`} />
-              <strong>PGM 2</strong>
-              <span className="mv-route">/Overlay2</span>
-            </div>
-            <div className="mv-bezel-tools" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                aria-pressed={ov2PvwPeek}
-                className={`mv-mini-btn ${ov2PvwPeek ? 'is-active' : ''}`}
-                onClick={() => setOv2PvwPeek((v) => !v)}
-                title="Toggle Standby Graphic Preview"
-              >
-                PVW
-              </button>
-              <button
-                type="button"
-                className="mv-mini-btn"
-                onClick={() => copyUrl('overlay2', '/Overlay2')}
-              >
-                {copiedKey === 'overlay2' ? '✓' : '⎘'}
-              </button>
-              <a
-                href="/Overlay2"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mv-mini-btn"
-              >
-                ↗
-              </a>
-            </div>
-          </div>
-          <SecondaryOutputMonitor gameState={gameState} slot="overlay2" showPvw={ov2PvwPeek} />
-          <div className="mv-bezel-foot" onClick={(e) => e.stopPropagation()}>
-            <span className="mv-status-txt">
-              {OVERLAY_TEMPLATES.find((t) => t.id === ov2.template)?.label || 'Lineups'}
-            </span>
-            <button
-              type="button"
-              className={`po-btn po-btn-xs ${ov2.visible ? 'po-btn-danger' : 'po-btn-primary'}`}
-              onClick={() => patchOverlay('overlay2', { visible: !ov2.visible })}
-            >
-              {ov2.visible ? '■ OUT' : '▶ TAKE'}
-            </button>
-          </div>
-        </article>
+        {renderPgmMonitor(OVERLAY_OUTPUT_SLOTS[1], 1)}
 
         <PanelSplitter
           orientation="vertical"
@@ -1738,59 +1762,7 @@ export default function BroadcastPanel() {
           onReset={resetMvWeights}
         />
 
-        {/* PGM 3: /Overlay3 */}
-        <article
-          className={`mv-card ${ov3.visible ? 'is-on-air' : ''}`}
-          style={{ flex: `${layout.mvWeights[2]} 1 0` }}
-          onClick={() => setActiveTab('overlay3')}
-        >
-          <div className="mv-bezel-top">
-            <div className="mv-id">
-              <span className={`mv-tally-dot ${ov3.visible ? 'is-live' : ''}`} />
-              <strong>PGM 3</strong>
-              <span className="mv-route">/Overlay3</span>
-            </div>
-            <div className="mv-bezel-tools" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                aria-pressed={ov3PvwPeek}
-                className={`mv-mini-btn ${ov3PvwPeek ? 'is-active' : ''}`}
-                onClick={() => setOv3PvwPeek((v) => !v)}
-                title="Toggle Standby Graphic Preview"
-              >
-                PVW
-              </button>
-              <button
-                type="button"
-                className="mv-mini-btn"
-                onClick={() => copyUrl('overlay3', '/Overlay3')}
-              >
-                {copiedKey === 'overlay3' ? '✓' : '⎘'}
-              </button>
-              <a
-                href="/Overlay3"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mv-mini-btn"
-              >
-                ↗
-              </a>
-            </div>
-          </div>
-          <SecondaryOutputMonitor gameState={gameState} slot="overlay3" showPvw={ov3PvwPeek} />
-          <div className="mv-bezel-foot" onClick={(e) => e.stopPropagation()}>
-            <span className="mv-status-txt">
-              {OVERLAY_TEMPLATES.find((t) => t.id === ov3.template)?.label || 'Shot Chart'}
-            </span>
-            <button
-              type="button"
-              className={`po-btn po-btn-xs ${ov3.visible ? 'po-btn-danger' : 'po-btn-primary'}`}
-              onClick={() => patchOverlay('overlay3', { visible: !ov3.visible })}
-            >
-              {ov3.visible ? '■ OUT' : '▶ TAKE'}
-            </button>
-          </div>
-        </article>
+        {renderPgmMonitor(OVERLAY_OUTPUT_SLOTS[2], 2)}
 
         <PanelSplitter
           orientation="vertical"
@@ -1890,36 +1862,52 @@ export default function BroadcastPanel() {
 
       {/* Lower Playout Control Area: Left Rundown Cue Rail + Splitter + Right Tabbed Inspector */}
       <div ref={workspaceRef} className="po-workspace">
-        {/* Left Playout Rundown Stack (1-Click Broadcast Triggers) */}
+        {/* Left Playout Rundown Stack (1-Click Multi-Output Broadcast Triggers) */}
         <aside
           className="po-rundown"
           style={{ width: `${layout.rundownWidth}px` }}
           aria-label="Playout Cue Stack"
         >
           <div className="po-rundown-group">
-            <div className="po-group-label">SCOREBUG &amp; LIVE WINGS</div>
-            <div className={`po-cue-row ${scorebugVisible && !isScorebugSuperseded ? 'is-live' : ''}`}>
+            <div className="po-group-label-row">
+              <span className="po-group-label">SCOREBUG &amp; LIVE WINGS</span>
+              <span className="po-group-hint">O1 · O2 · O3</span>
+            </div>
+            <div className={`po-cue-row ${isAnyScorebugVisible ? 'is-live' : ''}`}>
               <button
                 type="button"
                 className="po-cue-info"
-                onClick={() => setActiveTab('wings')}
+                onClick={() => setActiveTab('routing')}
+                title="Open Overlay Routing Matrix"
               >
-                <span className="po-cue-name">Master Scorebug</span>
+                <span className="po-cue-name">Scorebug Outputs</span>
                 <span className="po-cue-meta">
-                  {isScorebugSuperseded
-                    ? 'Faded out (L3 active)'
-                    : scorebugVisible
-                      ? 'Animated IN · All states'
-                      : 'Animated OUT'}
+                  {[
+                    scorebugVisible ? 'O1' : '',
+                    ov2View.scorebugVisible ? 'O2' : '',
+                    ov3View.scorebugVisible ? 'O3' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'All Outputs OFF'}
                 </span>
               </button>
-              <button
-                type="button"
-                className={`po-take-btn ${scorebugVisible ? 'is-out' : 'is-in'}`}
-                onClick={toggleScorebugMaster}
-              >
-                {scorebugVisible ? 'OUT' : 'IN'}
-              </button>
+              <div className="po-dest-triggers">
+                {OVERLAY_OUTPUT_SLOTS.map((slotMeta) => {
+                  const isOn = getSlotView(slotMeta.id).scorebugVisible;
+                  return (
+                    <button
+                      key={slotMeta.id}
+                      type="button"
+                      aria-pressed={isOn}
+                      className={`po-dest-btn is-ov ${isOn ? 'is-out' : ''}`}
+                      title={`Toggle Scorebug on ${slotMeta.route}`}
+                      onClick={() => toggleScorebugOnSlot(slotMeta.id)}
+                    >
+                      {slotMeta.short}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className={`po-cue-row ${leftLt.visible ? 'is-live' : ''}`}>
@@ -1970,21 +1958,79 @@ export default function BroadcastPanel() {
           </div>
 
           <div className="po-rundown-group">
+            <div className="po-group-label">CENTER BOTTOM TICKER</div>
+            <div
+              className={`po-cue-row ${isCenterTickerLive ? 'is-live' : ''} ${activeTab === 'ticker' ? 'is-selected' : ''}`}
+            >
+              <button
+                type="button"
+                className="po-cue-info"
+                onClick={() => setActiveTab('ticker')}
+                title="Edit Center Bottom Ticker & Idle Banner"
+              >
+                <span className="po-cue-name">
+                  {isCenterTickerLive
+                    ? `${centerTicker.label ? `[${centerTicker.label}] ` : ''}${centerTicker.text || gameState.banner || 'LIVE TICKER'}`
+                    : 'Stat Alert / Bottom Ticker'}
+                </span>
+                <span className="po-cue-meta">
+                  {isCenterTickerLive
+                    ? `ON AIR · ${(centerTicker.theme || 'away').toUpperCase()} THEME`
+                    : `Banner: ${gameState.banner || '(empty)'}`}
+                </span>
+              </button>
+              <div className="po-dest-triggers">
+                {isCenterTickerLive && (
+                  <button
+                    type="button"
+                    className="po-dest-btn is-sweep"
+                    title="Trigger Gradient Sweep Now"
+                    onClick={triggerTickerSweep}
+                  >
+                    ✦
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`po-take-btn ${isCenterTickerLive ? 'is-out' : 'is-in'}`}
+                  onClick={() => pushCenterTicker(!isCenterTickerLive)}
+                >
+                  {isCenterTickerLive ? 'OUT' : 'TAKE'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="po-rundown-group">
             <div className="po-group-label-row">
-              <span className="po-group-label">LOWER-THIRD FORMATS (6)</span>
-              <span className="po-group-hint">L · L3 · R</span>
+              <span className="po-group-label">LOWER-THIRDS (6)</span>
+              <span className="po-group-hint">L·R | O1·O2·O3</span>
             </div>
             {STANDALONE_LT_FORMATS.map((fmt) => {
-              const isLiveL3 = Boolean(isStandaloneLive && standaloneLt.format === fmt.id);
-              const isLiveLeft = Boolean(leftLt.visible && (leftLt.format || 'player_card') === fmt.id);
-              const isLiveRight = Boolean(rightLt.visible && (rightLt.format || 'player_card') === fmt.id);
-              const isAnyLive = isLiveL3 || isLiveLeft || isLiveRight;
+              const isLiveLeft = Boolean(
+                leftLt.visible && (leftLt.format || 'player_card') === fmt.id,
+              );
+              const isLiveRight = Boolean(
+                rightLt.visible && (rightLt.format || 'player_card') === fmt.id,
+              );
+              const isLiveO1 = Boolean(
+                isMainStandaloneLive && mainView.standaloneLowerThird?.format === fmt.id,
+              );
+              const isLiveO2 = Boolean(
+                isOv2StandaloneLive && ov2View.standaloneLowerThird?.format === fmt.id,
+              );
+              const isLiveO3 = Boolean(
+                isOv3StandaloneLive && ov3View.standaloneLowerThird?.format === fmt.id,
+              );
+              const isAnyLive = isLiveLeft || isLiveRight || isLiveO1 || isLiveO2 || isLiveO3;
               const isSelected = activeTab === 'studio' && cueFormat === fmt.id;
 
               const liveBadges = [
-                isLiveLeft ? 'L-WING' : '',
-                isLiveL3 ? 'L3' : '',
-                isLiveRight ? 'R-WING' : '',
+                isLiveLeft ? 'L' : '',
+                isLiveRight ? 'R' : '',
+                isLiveO1 ? 'O1' : '',
+                isLiveO2 ? 'O2' : '',
+                isLiveO3 ? 'O3' : '',
               ].filter(Boolean);
 
               return (
@@ -2004,20 +2050,18 @@ export default function BroadcastPanel() {
                     <span className="po-cue-meta">
                       {liveBadges.length > 0
                         ? `ON AIR · ${liveBadges.join(' + ')}`
-                        : `Cue · ${
-                            cueDestination === 'standalone'
-                              ? `L3 (${cueTheme.toUpperCase()})`
-                              : cueDestination === 'left_wing'
-                                ? `${awayName} Wing`
-                                : `${homeName} Wing`
-                          }`}
+                        : `Cue · ${destDisplayName}`}
                     </span>
                   </button>
                   <div className="po-dest-triggers">
                     <button
                       type="button"
                       className={`po-dest-btn ${isLiveLeft ? 'is-out' : ''}`}
-                      title={isLiveLeft ? `Slide ${fmt.shortLabel} out of Away Wing` : `Send ${fmt.shortLabel} to Away Wing`}
+                      title={
+                        isLiveLeft
+                          ? `Slide ${fmt.shortLabel} out of Away Wing`
+                          : `Send ${fmt.shortLabel} to Away Wing`
+                      }
                       onClick={() => {
                         setCueFormat(fmt.id);
                         setCueDestination('left_wing');
@@ -2028,20 +2072,12 @@ export default function BroadcastPanel() {
                     </button>
                     <button
                       type="button"
-                      className={`po-dest-btn is-mid ${isLiveL3 ? 'is-out' : ''}`}
-                      title={isLiveL3 ? `Take ${fmt.shortLabel} Standalone OFF AIR` : `Take ${fmt.shortLabel} as Standalone L3`}
-                      onClick={() => {
-                        setCueFormat(fmt.id);
-                        setCueDestination('standalone');
-                        takeFormatToDestination(fmt.id, 'standalone');
-                      }}
-                    >
-                      L3
-                    </button>
-                    <button
-                      type="button"
                       className={`po-dest-btn ${isLiveRight ? 'is-out' : ''}`}
-                      title={isLiveRight ? `Slide ${fmt.shortLabel} out of Home Wing` : `Send ${fmt.shortLabel} to Home Wing`}
+                      title={
+                        isLiveRight
+                          ? `Slide ${fmt.shortLabel} out of Home Wing`
+                          : `Send ${fmt.shortLabel} to Home Wing`
+                      }
                       onClick={() => {
                         setCueFormat(fmt.id);
                         setCueDestination('right_wing');
@@ -2050,53 +2086,38 @@ export default function BroadcastPanel() {
                     >
                       R
                     </button>
+                    <span className="po-dest-sep" aria-hidden="true" />
+                    {OVERLAY_OUTPUT_SLOTS.map((slotMeta) => {
+                      const isSlotLive =
+                        slotMeta.id === 'main'
+                          ? isLiveO1
+                          : slotMeta.id === 'overlay2'
+                            ? isLiveO2
+                            : isLiveO3;
+                      return (
+                        <button
+                          key={slotMeta.id}
+                          type="button"
+                          className={`po-dest-btn is-ov ${isSlotLive ? 'is-out' : ''}`}
+                          title={
+                            isSlotLive
+                              ? `Take ${fmt.shortLabel} OFF ${slotMeta.route}`
+                              : `Take ${fmt.shortLabel} to ${slotMeta.route}`
+                          }
+                          onClick={() => {
+                            setCueFormat(fmt.id);
+                            setCueDestination(slotMeta.id);
+                            takeFormatToDestination(fmt.id, slotMeta.id);
+                          }}
+                        >
+                          {slotMeta.short}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })}
-          </div>
-
-          <div className="po-rundown-group">
-            <div className="po-group-label">SECONDARY OVERLAYS</div>
-            <div className={`po-cue-row ${ov2.visible ? 'is-live' : ''}`}>
-              <button
-                type="button"
-                className="po-cue-info"
-                onClick={() => setActiveTab('overlay2')}
-              >
-                <span className="po-cue-name">Overlay 2 (/Overlay2)</span>
-                <span className="po-cue-meta">
-                  {OVERLAY_TEMPLATES.find((t) => t.id === ov2.template)?.label || ov2.template}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`po-take-btn ${ov2.visible ? 'is-out' : 'is-in'}`}
-                onClick={() => patchOverlay('overlay2', { visible: !ov2.visible })}
-              >
-                {ov2.visible ? 'OUT' : 'TAKE'}
-              </button>
-            </div>
-
-            <div className={`po-cue-row ${ov3.visible ? 'is-live' : ''}`}>
-              <button
-                type="button"
-                className="po-cue-info"
-                onClick={() => setActiveTab('overlay3')}
-              >
-                <span className="po-cue-name">Overlay 3 (/Overlay3)</span>
-                <span className="po-cue-meta">
-                  {OVERLAY_TEMPLATES.find((t) => t.id === ov3.template)?.label || ov3.template}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`po-take-btn ${ov3.visible ? 'is-out' : 'is-in'}`}
-                onClick={() => patchOverlay('overlay3', { visible: !ov3.visible })}
-              >
-                {ov3.visible ? 'OUT' : 'TAKE'}
-              </button>
-            </div>
           </div>
         </aside>
 
@@ -2186,21 +2207,7 @@ export default function BroadcastPanel() {
                   <div className="po-pvw-bar">
                     <div className="po-pvw-id">
                       <span className={`po-pvw-tag ${isCurrentCueOnAir ? 'is-pgm' : 'is-pvw'}`}>
-                        {isCurrentCueOnAir
-                          ? `● PGM · ${
-                              cueDestination === 'standalone'
-                                ? 'STANDALONE'
-                                : cueDestination === 'left_wing'
-                                  ? 'AWAY WING'
-                                  : 'HOME WING'
-                            }`
-                          : `PVW · ${
-                              cueDestination === 'standalone'
-                                ? 'STANDALONE'
-                                : cueDestination === 'left_wing'
-                                  ? 'AWAY WING'
-                                  : 'HOME WING'
-                            }`}
+                        {isCurrentCueOnAir ? `● PGM · ${destDisplayName}` : `PVW · ${destDisplayName}`}
                       </span>
                       <strong>{getFormatMeta(cueFormat).label}</strong>
                       <span className="po-pvw-desc">{getFormatMeta(cueFormat).description}</span>
@@ -2224,7 +2231,7 @@ export default function BroadcastPanel() {
                       </button>
                     </div>
                   </div>
-                  {cueDestination === 'standalone' ? (
+                  {isStandaloneDestination ? (
                     <StandaloneLowerThirdPreview gameState={gameState} config={pvwStandaloneConfig} />
                   ) : (
                     <WingLowerThirdPreview
@@ -2278,7 +2285,7 @@ export default function BroadcastPanel() {
                   />
                 </div>
 
-                {/* Unified Format + Output Mode (Standalone / Away Wing / Home Wing) Routing Bar */}
+                {/* Unified Format + Multi-Output Destination Routing Bar */}
                 <div className="po-routing-bar">
                   <div className="po-route-group">
                     <span className="po-route-label">FORMAT</span>
@@ -2298,8 +2305,8 @@ export default function BroadcastPanel() {
                   </div>
 
                   <div className="po-route-group">
-                    <span className="po-route-label">OUTPUT MODE</span>
-                    <div className="po-pill-group" role="group" aria-label="Lower-third output mode">
+                    <span className="po-route-label">DESTINATION</span>
+                    <div className="po-pill-group po-pill-wrap" role="group" aria-label="Output destination">
                       {LOWER_THIRD_DESTINATIONS.map((dest) => {
                         const isActive = cueDestination === dest.id;
                         const label =
@@ -2307,7 +2314,7 @@ export default function BroadcastPanel() {
                             ? `◀ ${awayName} Wing`
                             : dest.id === 'right_wing'
                               ? `${homeName} Wing ▶`
-                              : 'Standalone L3';
+                              : dest.label;
                         const dotColor =
                           dest.id === 'left_wing'
                             ? gameState.leftTeam?.colorMain || '#73110a'
@@ -2330,7 +2337,7 @@ export default function BroadcastPanel() {
                     </div>
                   </div>
 
-                  {cueDestination === 'standalone' ? (
+                  {isStandaloneDestination ? (
                     <>
                       <div className="po-route-group">
                         <span className="po-route-label">THEME</span>
@@ -2492,16 +2499,340 @@ export default function BroadcastPanel() {
               </div>
             )}
 
-            {activeTab === 'overlay2' &&
-              renderOverlayEditor('overlay2', ov2, 'Overlay Output 2 (Lineups / Stats)', '/Overlay2')}
+            {activeTab === 'ticker' && (
+              <div className="po-ticker-deck">
+                {/* Live WYSIWYG Center Bottom Ticker Preview */}
+                <div className={`po-pvw-box ${isCenterTickerLive ? 'is-live' : ''}`}>
+                  <div className="po-pvw-bar">
+                    <div className="po-pvw-id">
+                      <span className={`po-pvw-tag ${isCenterTickerLive ? 'is-pgm' : 'is-pvw'}`}>
+                        {isCenterTickerLive ? '● ON AIR · CENTER TICKER' : 'PVW · CENTER TICKER'}
+                      </span>
+                      <strong>Broadcast Gradient Bar</strong>
+                      <span className="po-pvw-desc">
+                        Morphs center &amp; wing bottom ticker seamlessly to selected team color
+                      </span>
+                    </div>
+                    <div className="po-pvw-actions">
+                      <button
+                        type="button"
+                        className="po-btn po-btn-xs"
+                        onClick={triggerTickerSweep}
+                        title="Replay luminous gradient sweep animation"
+                      >
+                        ✦ Re-Sweep
+                      </button>
+                      {isCenterTickerLive && (
+                        <button
+                          type="button"
+                          className="po-btn po-btn-sm po-btn-primary"
+                          onClick={() => pushCenterTicker(true)}
+                          title="Push edited text live and trigger sweep"
+                        >
+                          ↻ Update &amp; Sweep
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`po-btn po-btn-sm ${isCenterTickerLive ? 'po-btn-danger' : 'po-btn-primary'}`}
+                        onClick={() => pushCenterTicker(!isCenterTickerLive)}
+                      >
+                        {isCenterTickerLive ? '■ RETURN TO BANNER' : '▶ TAKE TICKER ON AIR'}
+                      </button>
+                    </div>
+                  </div>
+                  <CenterTickerPreview
+                    gameState={gameState}
+                    tickerConfig={pvwTickerConfig}
+                    bannerText={gameState.banner}
+                  />
+                </div>
 
-            {activeTab === 'overlay3' &&
-              renderOverlayEditor(
-                'overlay3',
-                ov3,
-                'Overlay Output 3 (Shot Chart / Spotlight)',
-                '/Overlay3',
-              )}
+                <div className="po-ticker-grid">
+                  {/* Live Stat / Alert Broadcast Ticker Controls */}
+                  <div className="po-ticker-card">
+                    <div className="po-ticker-card-head">
+                      <strong>Live Stat / Alert Center Ticker</strong>
+                      <span className={`po-tally-chip ${isCenterTickerLive ? 'is-live' : ''}`}>
+                        {isCenterTickerLive ? '● ON AIR' : 'IDLE (BANNER)'}
+                      </span>
+                    </div>
+
+                    <div className="po-routing-bar">
+                      <div className="po-route-group">
+                        <span className="po-route-label">BAR COLOR</span>
+                        <div className="po-pill-group" role="group" aria-label="Bottom ticker team color">
+                          {[
+                            {
+                              id: 'away',
+                              label: awayName,
+                              dot: gameState.leftTeam?.colorMain || '#73110a',
+                            },
+                            {
+                              id: 'home',
+                              label: homeName,
+                              dot: gameState.rightTeam?.colorSecondary || '#0a285b',
+                            },
+                            { id: 'neutral', label: 'Neutral Studio', dot: '#f0cb69' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={tickerDraft.theme === opt.id}
+                              className={`po-pill-btn po-pill-dest ${tickerDraft.theme === opt.id ? 'is-active' : ''}`}
+                              onClick={() => updateTickerDraft({ theme: opt.id }, true)}
+                            >
+                              <i className="po-pill-dot" style={{ background: opt.dot }} />
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="po-route-group">
+                        <span className="po-route-label">SWEEP FX</span>
+                        <button
+                          type="button"
+                          aria-pressed={tickerDraft.gradientSweep}
+                          className={`po-pill-btn ${tickerDraft.gradientSweep ? 'is-active' : ''}`}
+                          onClick={() =>
+                            updateTickerDraft({ gradientSweep: !tickerDraft.gradientSweep }, true)
+                          }
+                        >
+                          {tickerDraft.gradientSweep ? '✦ Gradient Sweep ON' : 'Static Bar'}
+                        </button>
+                      </div>
+
+                      <div className="po-route-group">
+                        <span className="po-route-label">AUTO-HIDE</span>
+                        <select
+                          className="po-input po-input-compact"
+                          value={tickerDraft.autoHideSec}
+                          onChange={(e) =>
+                            updateTickerDraft({ autoHideSec: Number(e.target.value) }, false)
+                          }
+                        >
+                          <option value={0}>Manual</option>
+                          <option value={6}>6s</option>
+                          <option value={8}>8s</option>
+                          <option value={12}>12s</option>
+                          <option value={18}>18s</option>
+                          <option value={30}>30s</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="po-grid-6">
+                      <label className="po-field po-span-2">
+                        <span>Lead Tag (Optional)</span>
+                        <input
+                          className="po-input"
+                          maxLength={24}
+                          placeholder="STAT ALERT (blank hides)"
+                          value={tickerDraft.label}
+                          onChange={(e) => updateTickerDraft({ label: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') pushCenterTicker(true);
+                          }}
+                        />
+                      </label>
+                      <label className="po-field po-span-4">
+                        <span>Center Ticker Stat / Message (Press Enter to Push &amp; Sweep)</span>
+                        <input
+                          className="po-input"
+                          maxLength={140}
+                          placeholder="e.g. REYES 22 PTS ON 8-10 FG · 4-5 FROM 3PT"
+                          value={tickerDraft.text}
+                          onChange={(e) => updateTickerDraft({ text: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') pushCenterTicker(true);
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="po-field">
+                      <span>Quick Live-Game Presets</span>
+                      <div className="po-preset-list">
+                        {tickerPresets.map((preset, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            className="po-preset-chip"
+                            onClick={() => {
+                              const next = {
+                                ...tickerDraft,
+                                theme: preset.theme,
+                                label: preset.label,
+                                text: preset.text,
+                              };
+                              setTickerDraft(next);
+                              setTickerPvwPulse((n) => n + 1);
+                              if (isCenterTickerLive) {
+                                pushCenterTicker(true, next);
+                              }
+                            }}
+                          >
+                            <span className="po-preset-tag">{preset.label}</span>
+                            <span>{preset.text}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Static Idle Bottom Banner Text (moved from Main Control Panel) */}
+                  <div className="po-ticker-card">
+                    <div className="po-ticker-card-head">
+                      <strong>Idle Bottom Banner Text</strong>
+                      <span className="po-tally-chip">DEFAULT BAR</span>
+                    </div>
+                    <p className="po-ticker-hint">
+                      Displayed in the center of the bottom ticker whenever the Live Stat/Alert
+                      Ticker is off air (moved here from the Main Control Panel).
+                    </p>
+                    <label className="po-field">
+                      <span>Bottom Banner Text</span>
+                      <div className="po-banner-row">
+                        <input
+                          type="text"
+                          className="po-input"
+                          maxLength={200}
+                          placeholder="e.g. KGJL BASKETBALL LEAGUE"
+                          value={gameState.banner || ''}
+                          onChange={(e) => sendPatch({ banner: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          className="po-btn po-btn-sm"
+                          disabled={!gameState.banner}
+                          onClick={() => sendPatch({ banner: '' })}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </label>
+                    <p className="po-ticker-hint">
+                      Tip: When wings are open, the wing bottom ticker bars automatically match the
+                      center bar color for a seamless edge-to-edge broadcast graphic.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'routing' && (
+              <div className="po-routing-matrix">
+                {OVERLAY_OUTPUT_SLOTS.map((slotMeta) => {
+                  const slot = slotMeta.id;
+                  const view = getSlotView(slot);
+                  const slt = view.standaloneLowerThird || {};
+                  const isSltLive = Boolean(slt.visible);
+                  const isBugLive = Boolean(view.scorebugVisible);
+                  const isAnyLive = isBugLive || isSltLive;
+
+                  return (
+                    <div key={slot} className={`po-route-card ${isAnyLive ? 'is-live' : ''}`}>
+                      <div className="po-route-card-head">
+                        <div className="po-route-card-title">
+                          <span className={`mv-tally-dot ${isAnyLive ? 'is-live' : ''}`} />
+                          <strong>
+                            {slotMeta.label} ({slotMeta.short})
+                          </strong>
+                          <span className="mv-route">{slotMeta.route}</span>
+                        </div>
+                        <div className="po-toolbar-actions">
+                          <button
+                            type="button"
+                            className="po-btn po-btn-xs"
+                            onClick={() => copyUrl(`route-${slot}`, slotMeta.route)}
+                          >
+                            {copiedKey === `route-${slot}` ? '✓ Copied' : '⎘ Copy URL'}
+                          </button>
+                          <a
+                            href={slotMeta.route}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="po-btn po-btn-xs"
+                          >
+                            ↗ Open
+                          </a>
+                        </div>
+                      </div>
+
+                      <div className="po-route-layer">
+                        <div className="po-route-layer-row">
+                          <span className="po-route-layer-lbl">Scorebug Layer (+ Wings &amp; Ticker)</span>
+                          <span className={`po-tally-chip ${isBugLive ? 'is-live' : ''}`}>
+                            {isBugLive ? '● ON AIR' : 'OFF'}
+                          </span>
+                        </div>
+                        <div className="po-route-actions">
+                          <button
+                            type="button"
+                            className={`po-btn po-btn-sm ${isBugLive ? 'po-btn-danger' : 'po-btn-primary'}`}
+                            onClick={() => toggleScorebugOnSlot(slot)}
+                          >
+                            {isBugLive ? '■ Scorebug OUT' : '▶ Scorebug IN'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="po-route-layer">
+                        <div className="po-route-layer-row">
+                          <span className="po-route-layer-lbl">Standalone Lower-Third Layer</span>
+                          <span className={`po-tally-chip ${isSltLive ? 'is-live' : ''}`}>
+                            {isSltLive ? '● ON AIR' : 'STANDBY'}
+                          </span>
+                        </div>
+                        <span className="po-route-layer-val">
+                          {isSltLive
+                            ? `${getFormatMeta(slt.format).label} · ${(slt.theme || 'away').toUpperCase()} (${(slt.position || 'center').toUpperCase()})`
+                            : 'None active — ready for any of the 6 formats'}
+                        </span>
+                        <div className="po-route-actions">
+                          <button
+                            type="button"
+                            className="po-btn po-btn-xs po-btn-primary"
+                            onClick={() => {
+                              setCueDestination(slot);
+                              takeFormatToDestination(cueFormat, slot, true);
+                            }}
+                          >
+                            ▶ Push Studio Cue ({getFormatMeta(cueFormat).shortLabel})
+                          </button>
+                          <button
+                            type="button"
+                            className="po-btn po-btn-xs"
+                            onClick={() => loadSlotStandaloneIntoStudio(slot)}
+                          >
+                            ✎ Edit in Studio
+                          </button>
+                          {isSltLive && (
+                            <button
+                              type="button"
+                              className="po-btn po-btn-xs po-btn-danger"
+                              onClick={() => takeStandaloneOffAir(slot)}
+                            >
+                              ■ L3 OUT
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="po-btn po-btn-xs po-btn-danger po-btn-full"
+                        disabled={!isAnyLive}
+                        onClick={() => clearSingleOutput(slot)}
+                      >
+                        ✕ Clear {slotMeta.route} (Transparent Standby)
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
       </div>

@@ -72,6 +72,15 @@ export const DEFAULT_GAME_STATE = Object.freeze({
   uiStyle: 'obsidian',
   broadcastGraphics: Object.freeze({
     scorebugVisible: true,
+    centerTicker: Object.freeze({
+      active: false,
+      theme: 'away',
+      label: 'STAT ALERT',
+      text: '',
+      gradientSweep: true,
+      autoHideSec: 0,
+      pulseKey: 0,
+    }),
     leftLowerThird: Object.freeze({
       visible: false,
       format: 'player_card',
@@ -118,18 +127,36 @@ export const DEFAULT_GAME_STATE = Object.freeze({
       payload: Object.freeze({}),
     }),
     overlay2: Object.freeze({
-      visible: false,
-      template: 'lineups',
-      title: 'STARTING LINEUPS',
-      payload: Object.freeze({}),
+      scorebugVisible: false,
+      standaloneLowerThird: Object.freeze({
+        visible: false,
+        format: 'player_card',
+        theme: 'away',
+        position: 'center',
+        replaceScorebug: true,
+        autoHideSec: 0,
+        payload: Object.freeze({}),
+      }),
     }),
     overlay3: Object.freeze({
-      visible: false,
-      template: 'shot_chart',
-      title: 'TEAM SHOT CHART',
-      payload: Object.freeze({}),
+      scorebugVisible: false,
+      standaloneLowerThird: Object.freeze({
+        visible: false,
+        format: 'player_card',
+        theme: 'home',
+        position: 'center',
+        replaceScorebug: true,
+        autoHideSec: 0,
+        payload: Object.freeze({}),
+      }),
     }),
   }),
+});
+
+const cloneStandaloneLt = (src) => ({
+  ...DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird,
+  ...(src || {}),
+  payload: src?.payload && typeof src.payload === 'object' ? { ...src.payload } : {},
 });
 
 export const createDefaultGameState = () => ({
@@ -138,6 +165,7 @@ export const createDefaultGameState = () => ({
   rightTeam: { ...DEFAULT_GAME_STATE.rightTeam },
   broadcastGraphics: {
     scorebugVisible: true,
+    centerTicker: { ...DEFAULT_GAME_STATE.broadcastGraphics.centerTicker },
     leftLowerThird: {
       ...DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird,
       stats: DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird.stats.map((s) => ({ ...s })),
@@ -148,14 +176,43 @@ export const createDefaultGameState = () => ({
       stats: DEFAULT_GAME_STATE.broadcastGraphics.rightLowerThird.stats.map((s) => ({ ...s })),
       payload: {},
     },
-    standaloneLowerThird: {
-      ...DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird,
-      payload: {},
+    standaloneLowerThird: cloneStandaloneLt(DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird),
+    overlay2: {
+      scorebugVisible: false,
+      standaloneLowerThird: cloneStandaloneLt(
+        DEFAULT_GAME_STATE.broadcastGraphics.overlay2.standaloneLowerThird,
+      ),
     },
-    overlay2: { ...DEFAULT_GAME_STATE.broadcastGraphics.overlay2, payload: {} },
-    overlay3: { ...DEFAULT_GAME_STATE.broadcastGraphics.overlay3, payload: {} },
+    overlay3: {
+      scorebugVisible: false,
+      standaloneLowerThird: cloneStandaloneLt(
+        DEFAULT_GAME_STATE.broadcastGraphics.overlay3.standaloneLowerThird,
+      ),
+    },
   },
 });
+
+const mergeOverlayOutput = (prevOut, patchOut, defaultOut) => {
+  const base = prevOut || defaultOut;
+  if (!patchOut || typeof patchOut !== 'object') return base;
+  const prevSlt = base.standaloneLowerThird || defaultOut.standaloneLowerThird;
+  return {
+    scorebugVisible:
+      typeof patchOut.scorebugVisible === 'boolean'
+        ? patchOut.scorebugVisible
+        : Boolean(base.scorebugVisible),
+    standaloneLowerThird: patchOut.standaloneLowerThird
+      ? {
+          ...prevSlt,
+          ...patchOut.standaloneLowerThird,
+          payload:
+            patchOut.standaloneLowerThird.payload !== undefined
+              ? patchOut.standaloneLowerThird.payload
+              : prevSlt.payload,
+        }
+      : prevSlt,
+  };
+};
 
 export const mergeGameState = (prev, patch) => {
   if (!patch || typeof patch !== 'object') return prev;
@@ -167,17 +224,21 @@ export const mergeGameState = (prev, patch) => {
     merged.rightTeam = { ...prev.rightTeam, ...patch.rightTeam };
   }
   if (patch.broadcastGraphics && typeof patch.broadcastGraphics === 'object') {
-    const prevBg = prev.broadcastGraphics || DEFAULT_GAME_STATE.broadcastGraphics;
+    const defBg = DEFAULT_GAME_STATE.broadcastGraphics;
+    const prevBg = prev.broadcastGraphics || defBg;
     const patchBg = patch.broadcastGraphics;
-    const prevLeft = prevBg.leftLowerThird || DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird;
-    const prevRight = prevBg.rightLowerThird || DEFAULT_GAME_STATE.broadcastGraphics.rightLowerThird;
-    const prevStandalone =
-      prevBg.standaloneLowerThird || DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird;
+    const prevTicker = prevBg.centerTicker || defBg.centerTicker;
+    const prevLeft = prevBg.leftLowerThird || defBg.leftLowerThird;
+    const prevRight = prevBg.rightLowerThird || defBg.rightLowerThird;
+    const prevStandalone = prevBg.standaloneLowerThird || defBg.standaloneLowerThird;
     merged.broadcastGraphics = {
       scorebugVisible:
         typeof patchBg.scorebugVisible === 'boolean'
           ? patchBg.scorebugVisible
           : prevBg.scorebugVisible !== false,
+      centerTicker: patchBg.centerTicker
+        ? { ...prevTicker, ...patchBg.centerTicker }
+        : prevTicker,
       leftLowerThird: patchBg.leftLowerThird
         ? {
             ...prevLeft,
@@ -208,12 +269,8 @@ export const mergeGameState = (prev, patch) => {
                 : prevStandalone.payload,
           }
         : prevStandalone,
-      overlay2: patchBg.overlay2
-        ? { ...prevBg.overlay2, ...patchBg.overlay2 }
-        : prevBg.overlay2,
-      overlay3: patchBg.overlay3
-        ? { ...prevBg.overlay3, ...patchBg.overlay3 }
-        : prevBg.overlay3,
+      overlay2: mergeOverlayOutput(prevBg.overlay2, patchBg.overlay2, defBg.overlay2),
+      overlay3: mergeOverlayOutput(prevBg.overlay3, patchBg.overlay3, defBg.overlay3),
     };
   }
   return merged;

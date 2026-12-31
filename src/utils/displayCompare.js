@@ -68,17 +68,51 @@ function areStandaloneLowerThirdEqual(a, b) {
   }
 }
 
+function areCenterTickerEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    Boolean(a.active) === Boolean(b.active) &&
+    (a.theme || 'away') === (b.theme || 'away') &&
+    (a.label || '') === (b.label || '') &&
+    (a.text || '') === (b.text || '') &&
+    (a.gradientSweep !== false) === (b.gradientSweep !== false) &&
+    (a.pulseKey || 0) === (b.pulseKey || 0)
+  );
+}
+
+export function getOverlaySlotView(bg, outputSlot) {
+  if (outputSlot === 'overlay2' || outputSlot === 'overlay3') {
+    const out = bg?.[outputSlot];
+    return {
+      scorebugVisible: Boolean(out?.scorebugVisible),
+      standaloneLowerThird: out?.standaloneLowerThird,
+    };
+  }
+  return {
+    scorebugVisible: bg?.scorebugVisible !== false,
+    standaloneLowerThird: bg?.standaloneLowerThird,
+  };
+}
+
 /**
- * Compares only the visual fields rendered by `ScoreboardUI` (OBS 4K Overlay,
- * Control Panel preview, Settings preview, and Launcher preview) so 10Hz clock
- * ticks above 1:00 / >10s skip DOM reconciliation whenever display text and
- * threshold flags are identical.
+ * Compares only the visual fields rendered by `ScoreboardUI` (OBS 4K Overlays
+ * `/MainOverlay`, `/Overlay2`, `/Overlay3`, Control Panel preview, Settings
+ * preview, and Launcher preview) so 10Hz clock ticks above 1:00 / >10s skip
+ * DOM reconciliation whenever display text and threshold flags are identical.
  */
 export function areScoreboardDisplayEqual(prev, next) {
+  const prevSlot = prev?.outputSlot || 'main';
+  const nextSlot = next?.outputSlot || 'main';
+  if (prevSlot !== nextSlot) return false;
+
   const a = prev?.gameState;
   const b = next?.gameState;
   if (a === b) return true;
   if (!a || !b) return false;
+
+  const aView = getOverlaySlotView(a.broadcastGraphics, prevSlot);
+  const bView = getOverlaySlotView(b.broadcastGraphics, nextSlot);
 
   if (
     a.mainLogo !== b.mainLogo ||
@@ -92,8 +126,11 @@ export function areScoreboardDisplayEqual(prev, next) {
     a.timeoutsFirstHalf !== b.timeoutsFirstHalf ||
     a.timeoutsSecondHalf !== b.timeoutsSecondHalf ||
     a.timeoutsOT !== b.timeoutsOT ||
-    (a.broadcastGraphics?.scorebugVisible !== false) !==
-      (b.broadcastGraphics?.scorebugVisible !== false) ||
+    aView.scorebugVisible !== bView.scorebugVisible ||
+    !areCenterTickerEqual(
+      a.broadcastGraphics?.centerTicker,
+      b.broadcastGraphics?.centerTicker,
+    ) ||
     !areTeamsDisplayEqual(a.leftTeam, b.leftTeam) ||
     !areTeamsDisplayEqual(a.rightTeam, b.rightTeam) ||
     !areLowerThirdEqual(
@@ -104,10 +141,7 @@ export function areScoreboardDisplayEqual(prev, next) {
       a.broadcastGraphics?.rightLowerThird,
       b.broadcastGraphics?.rightLowerThird,
     ) ||
-    !areStandaloneLowerThirdEqual(
-      a.broadcastGraphics?.standaloneLowerThird,
-      b.broadcastGraphics?.standaloneLowerThird,
-    )
+    !areStandaloneLowerThirdEqual(aView.standaloneLowerThird, bView.standaloneLowerThird)
   ) {
     return false;
   }

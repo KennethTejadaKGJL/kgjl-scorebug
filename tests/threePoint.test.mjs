@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getThreePointPalette } from '../src/utils/color.js';
+import { getThreePointPalette, getTickerThemePalette } from '../src/utils/color.js';
 import {
   createDefaultGameState,
   isHydrationSnapshot,
@@ -71,4 +71,26 @@ test('hydration snapshot tag is non-enumerable and cleared automatically on live
   const patched = mergeGameState(hydrated, { leftTeam: { score: 3 } });
   assert.equal(isHydrationSnapshot(patched), false);
   assert.equal(patched.leftTeam.score, 3);
+});
+
+test('getTickerThemePalette computes opaque edge/center gradient tokens for away, home, and neutral', () => {
+  const leftTeam = { colorMain: '#73110a', colorSecondary: '#ffecae' };
+  const rightTeam = { colorMain: '#e9e9e9', colorSecondary: '#0a285b' };
+
+  const away = getTickerThemePalette('away', leftTeam, rightTeam);
+  assert.match(away.edgeBg, /^#[0-9a-f]{6}$/i);
+  assert.match(away.centerBg, /^#[0-9a-f]{6}$/i);
+  assert.notEqual(away.edgeBg, away.centerBg);
+  assert.equal(away.textColor, '#f9fafb');
+  assert.equal(away.badgeBg, '#ffecae');
+
+  // Home has a very light colorMain (#e9e9e9), so it automatically picks deep secondary (#0a285b)
+  const home = getTickerThemePalette('home', leftTeam, rightTeam);
+  assert.equal(home.textColor, '#f9fafb');
+  assert.equal(home.badgeBg, '#e9e9e9');
+  assert.equal(home.badgeText, '#0e1320');
+
+  const neutral = getTickerThemePalette('neutral', leftTeam, rightTeam);
+  assert.equal(neutral.edgeBg, '#1c212c');
+  assert.equal(neutral.badgeBg, '#f0cb69');
 });

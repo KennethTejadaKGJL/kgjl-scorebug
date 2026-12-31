@@ -49,10 +49,18 @@ export const STANDALONE_LT_POSITIONS = [
   { id: 'right', label: 'Right' },
 ];
 
+export const OVERLAY_OUTPUT_SLOTS = [
+  { id: 'main', short: 'O1', label: 'PGM 1', route: '/MainOverlay' },
+  { id: 'overlay2', short: 'O2', label: 'PGM 2', route: '/Overlay2' },
+  { id: 'overlay3', short: 'O3', label: 'PGM 3', route: '/Overlay3' },
+];
+
 export const LOWER_THIRD_DESTINATIONS = [
-  { id: 'standalone', label: 'Standalone', shortLabel: 'L3' },
-  { id: 'left_wing', label: 'Away Wing', shortLabel: 'L-Wing' },
-  { id: 'right_wing', label: 'Home Wing', shortLabel: 'R-Wing' },
+  { id: 'main', label: 'O1 · MainOverlay', shortLabel: 'O1', kind: 'standalone', slot: 'main' },
+  { id: 'overlay2', label: 'O2 · Overlay 2', shortLabel: 'O2', kind: 'standalone', slot: 'overlay2' },
+  { id: 'overlay3', label: 'O3 · Overlay 3', shortLabel: 'O3', kind: 'standalone', slot: 'overlay3' },
+  { id: 'left_wing', label: 'Away Wing', shortLabel: 'L-Wing', kind: 'wing', side: 'left' },
+  { id: 'right_wing', label: 'Home Wing', shortLabel: 'R-Wing', kind: 'wing', side: 'right' },
 ];
 
 export const DEFAULT_PAYLOAD_BY_FORMAT = {

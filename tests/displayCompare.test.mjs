@@ -183,3 +183,100 @@ test('wing format helpers sync legacy player_card fields and all 6 wing formats'
     'Scoring Run · 14-2 RUN',
   );
 });
+
+test('areScoreboardDisplayEqual tracks centerTicker updates and isolates overlay2/overlay3 outputSlots', () => {
+  const base = createDefaultGameState();
+
+  // Center Bottom Ticker activation & pulseKey re-sweep invalidate display equality
+  const withTicker = {
+    ...base,
+    broadcastGraphics: {
+      ...base.broadcastGraphics,
+      centerTicker: {
+        ...base.broadcastGraphics.centerTicker,
+        active: true,
+        theme: 'home',
+        label: 'HOT HAND',
+        text: 'REYES 22 PTS',
+        pulseKey: 1,
+      },
+    },
+  };
+  assert.equal(
+    areScoreboardDisplayEqual({ gameState: base, outputSlot: 'main' }, { gameState: withTicker, outputSlot: 'main' }),
+    false,
+  );
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: withTicker, outputSlot: 'main' },
+      {
+        gameState: {
+          ...withTicker,
+          broadcastGraphics: {
+            ...withTicker.broadcastGraphics,
+            centerTicker: { ...withTicker.broadcastGraphics.centerTicker, pulseKey: 2 },
+          },
+        },
+        outputSlot: 'main',
+      },
+    ),
+    false,
+  );
+
+  // Changes on overlay2 do not trigger main overlay re-renders, while overlay2 detects them
+  const withOv2Scorebug = {
+    ...base,
+    broadcastGraphics: {
+      ...base.broadcastGraphics,
+      overlay2: {
+        ...base.broadcastGraphics.overlay2,
+        scorebugVisible: true,
+      },
+    },
+  };
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, outputSlot: 'main' },
+      { gameState: withOv2Scorebug, outputSlot: 'main' },
+    ),
+    true,
+  );
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, outputSlot: 'overlay2' },
+      { gameState: withOv2Scorebug, outputSlot: 'overlay2' },
+    ),
+    false,
+  );
+
+  // Standalone L3 on overlay3 is tracked independently from main and overlay2
+  const withOv3L3 = {
+    ...base,
+    broadcastGraphics: {
+      ...base.broadcastGraphics,
+      overlay3: {
+        ...base.broadcastGraphics.overlay3,
+        standaloneLowerThird: {
+          ...base.broadcastGraphics.overlay3.standaloneLowerThird,
+          visible: true,
+          format: 'head_to_head',
+          theme: 'neutral',
+        },
+      },
+    },
+  };
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, outputSlot: 'overlay2' },
+      { gameState: withOv3L3, outputSlot: 'overlay2' },
+    ),
+    true,
+  );
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, outputSlot: 'overlay3' },
+      { gameState: withOv3L3, outputSlot: 'overlay3' },
+    ),
+    false,
+  );
+});

@@ -161,3 +161,89 @@ export const getThreePointPalette = ({
   };
 };
 
+const clampByte = (n) => Math.max(0, Math.min(255, Math.round(n)));
+
+const rgbToHex = ([r, g, b]) =>
+  `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
+
+const mixHex = (hexA, hexB, weightB = 0.5) => {
+  const a = parseHexRgb(hexA);
+  const b = parseHexRgb(hexB);
+  if (!a || !b) return hexA || hexB || '#2e2f33';
+  const t = Math.max(0, Math.min(1, weightB));
+  return rgbToHex([
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ]);
+};
+
+/**
+ * Computes a seamless, high-contrast broadcast gradient palette for the
+ * Center Bottom Ticker (and converging wing ticker bars) based on theme
+ * ('away' | 'home' | 'neutral') and current team colors.
+ */
+export const getTickerThemePalette = (theme, leftTeam = {}, rightTeam = {}) => {
+  if (theme !== 'away' && theme !== 'home') {
+    return {
+      edgeBg: '#1c212c',
+      centerBg: '#323b4f',
+      sweepColor: 'rgba(245, 206, 102, 0.42)',
+      ambientSheen: 'rgba(255, 240, 196, 0.16)',
+      textColor: '#f8fafc',
+      mutedTextColor: 'rgba(241, 245, 249, 0.78)',
+      badgeBg: '#f0cb69',
+      badgeText: '#111622',
+      accentEdge: 'rgba(240, 203, 105, 0.55)',
+    };
+  }
+
+  const team = theme === 'home' ? rightTeam : leftTeam;
+  const fallbackMain = theme === 'home' ? '#0a285b' : '#73110a';
+  const fallbackSecondary = theme === 'home' ? '#e9e9e9' : '#ffecae';
+
+  const rawMain = team?.colorMain || fallbackMain;
+  const rawSecondary = team?.colorSecondary || fallbackSecondary;
+  const mainLum = relativeLuminance(parseHexRgb(rawMain));
+  const secLum = relativeLuminance(parseHexRgb(rawSecondary));
+
+  // Prefer the richer, deeper team color for the broadcast ticker bar surface so
+  // luminous sweeps pop crisply and timeouts/fouls remain razor-legible.
+  const baseColor = mainLum >= 0.58 && secLum < 0.45 ? rawSecondary : rawMain;
+  const accentColor = baseColor === rawMain ? rawSecondary : rawMain;
+
+  const baseLum = relativeLuminance(parseHexRgb(baseColor));
+  const isLightBase = baseLum >= 0.52;
+
+  const edgeBg = isLightBase ? mixHex(baseColor, '#9ca3af', 0.18) : mixHex(baseColor, '#05070b', 0.34);
+  const centerBg = isLightBase ? mixHex(baseColor, '#ffffff', 0.32) : mixHex(baseColor, '#ffffff', 0.16);
+  const textColor = isLightBase ? '#0d121d' : '#f9fafb';
+  const mutedTextColor = isLightBase ? 'rgba(13, 18, 29, 0.78)' : 'rgba(245, 247, 250, 0.8)';
+
+  // High-contrast lead pill badge derived from team accent with automatic fallback
+  let badgeBg = accentColor;
+  if (contrastRatio(badgeBg, centerBg) < 2.2) {
+    badgeBg = isLightBase ? '#111827' : '#f8fafc';
+  }
+  const badgeLum = relativeLuminance(parseHexRgb(badgeBg));
+  const badgeText = badgeLum >= 0.44 ? '#0e1320' : '#ffffff';
+
+  const accentRgb = parseHexRgb(badgeBg) || [255, 255, 255];
+  const sweepColor = isLightBase
+    ? `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.32)`
+    : `rgba(${Math.min(255, accentRgb[0] + 55)}, ${Math.min(255, accentRgb[1] + 55)}, ${Math.min(255, accentRgb[2] + 55)}, 0.46)`;
+
+  return {
+    edgeBg,
+    centerBg,
+    sweepColor,
+    ambientSheen: isLightBase ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.2)',
+    textColor,
+    mutedTextColor,
+    badgeBg,
+    badgeText,
+    accentEdge: `rgba(${accentRgb[0]}, ${accentRgb[1]}, ${accentRgb[2]}, 0.52)`,
+  };
+};
+
+

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import '../Overlay.css';
 import { formatGameClock, formatShotClock, getPeriodDisplayState } from '../utils/clock';
-import { areScoreboardDisplayEqual } from '../utils/displayCompare';
+import { areScoreboardDisplayEqual, getOverlaySlotView } from '../utils/displayCompare';
 import { isHydrationSnapshot } from '../constants/defaultState';
-import { getThreePointPalette } from '../utils/color';
+import { getThreePointPalette, getTickerThemePalette } from '../utils/color';
 import { getWingHeaderMeta } from '../constants/lowerThirdFormats';
 import { ThreePointGloveBurst } from './ThreePointGlove';
 import { StandaloneLowerThirdLayer } from './StandaloneLowerThird';
@@ -437,24 +437,38 @@ function getRelativeLuminance(rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function pickTickerArrowColor(team) {
-  const candidates = [team?.colorMain, team?.colorQuaternary, team?.colorSecondary];
+function getContrastRatioRgb(rgbA, rgbB) {
+  if (!rgbA || !rgbB) return 1;
+  const l1 = getRelativeLuminance(rgbA);
+  const l2 = getRelativeLuminance(rgbB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function pickTickerArrowColor(team, surfaceBg = '#2e2f33', fallbackAccent = null) {
+  const surfaceRgb = parseHexRgb(surfaceBg) || [46, 47, 51];
+  const candidates = [team?.colorMain, team?.colorSecondary, team?.colorQuaternary, fallbackAccent];
   for (const hex of candidates) {
     const rgb = parseHexRgb(hex);
     if (!rgb) continue;
-    const lum = getRelativeLuminance(rgb);
+    const contrast = getContrastRatioRgb(rgb, surfaceRgb);
     const sat = Math.max(...rgb) - Math.min(...rgb);
-    if (lum >= 0.12 && lum <= 0.82 && sat >= 40) return hex;
+    if (contrast >= 3.2 && sat >= 36) return hex;
+  }
+  for (const hex of [fallbackAccent, team?.colorSecondary, team?.colorQuaternary]) {
+    const rgb = parseHexRgb(hex);
+    if (rgb && getContrastRatioRgb(rgb, surfaceRgb) >= 3.2) return hex;
   }
   const mainRgb = parseHexRgb(team?.colorMain);
   if (mainRgb) {
-    const lifted = mainRgb.map((c) => Math.min(255, Math.round(c + (255 - c) * 0.42)));
-    return `rgb(${lifted[0]}, ${lifted[1]}, ${lifted[2]})`;
+    const lifted = mainRgb.map((c) => Math.min(255, Math.round(c + (255 - c) * 0.52)));
+    if (getContrastRatioRgb(lifted, surfaceRgb) >= 3.0) {
+      return `rgb(${lifted[0]}, ${lifted[1]}, ${lifted[2]})`;
+    }
   }
-  return '#22c55e';
+  return getRelativeLuminance(surfaceRgb) >= 0.45 ? '#111827' : '#f8fafc';
 }
 
-export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
+export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState, outputSlot = 'main' }) {
   const leftLogoSrc = gameState.leftTeam.logo || leftTeamLogoAsset;
   const rightLogoSrc = gameState.rightTeam.logo || rightTeamLogoAsset;
   const mainLogoSrc = gameState.mainLogo || mainLogoAsset;
@@ -485,9 +499,6 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
   const rightLt = gameState.broadcastGraphics?.rightLowerThird;
   const isLeftOpen = Boolean(leftLt?.visible);
   const isRightOpen = Boolean(rightLt?.visible);
-
-  const leftArrowColor = pickTickerArrowColor(gameState.leftTeam);
-  const rightArrowColor = pickTickerArrowColor(gameState.rightTeam);
 
   const isHydration = isHydrationSnapshot(gameState);
   const leftThreePt = useThreePointEffect(gameState.leftTeam.score, isHydration);
@@ -527,12 +538,64 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
     [rightMain, rightSecondary, rightTertiary, rightQuaternary],
   );
 
-  const standaloneLt = gameState.broadcastGraphics?.standaloneLowerThird;
-  const isScorebugToggledOn = gameState.broadcastGraphics?.scorebugVisible !== false;
+  const slotView = getOverlaySlotView(gameState.broadcastGraphics, outputSlot);
+  const standaloneLt = slotView.standaloneLowerThird;
+  const isScorebugToggledOn = slotView.scorebugVisible;
   const isStandaloneVisible = Boolean(standaloneLt?.visible);
   const isSupersededByStandalone =
     isStandaloneVisible && standaloneLt?.replaceScorebug !== false;
   const isScorebugEffectivelyVisible = isScorebugToggledOn && !isSupersededByStandalone;
+
+  const centerTicker = gameState.broadcastGraphics?.centerTicker;
+  const isCenterTickerActive = Boolean(centerTicker?.active);
+  const isCenterTickerSweep = centerTicker?.gradientSweep !== false;
+  const centerTickerTheme = centerTicker?.theme || 'away';
+  const centerTickerLabel = (centerTicker?.label || '').trim();
+  const centerTickerText = (centerTicker?.text || '').trim() || gameState.banner || '';
+  const centerTickerPulseKey = centerTicker?.pulseKey ?? 0;
+
+  const tickerPalette = useMemo(
+    () =>
+      isCenterTickerActive
+        ? getTickerThemePalette(
+            centerTickerTheme,
+            { colorMain: leftMain, colorSecondary: leftSecondary },
+            { colorMain: rightMain, colorSecondary: rightSecondary },
+          )
+        : null,
+    [isCenterTickerActive, centerTickerTheme, leftMain, leftSecondary, rightMain, rightSecondary],
+  );
+
+  const tickerSurfaceBg = isCenterTickerActive && tickerPalette ? tickerPalette.edgeBg : '#2e2f33';
+  const tickerArrowFallback = isCenterTickerActive && tickerPalette ? tickerPalette.badgeBg : null;
+  const leftArrowColor = pickTickerArrowColor(
+    gameState.leftTeam,
+    tickerSurfaceBg,
+    tickerArrowFallback,
+  );
+  const rightArrowColor = pickTickerArrowColor(
+    gameState.rightTeam,
+    tickerSurfaceBg,
+    tickerArrowFallback,
+  );
+
+  const tickerStyle = useMemo(() => {
+    if (!isCenterTickerActive || !tickerPalette) return undefined;
+    return {
+      '--ticker-edge': tickerPalette.edgeBg,
+      '--ticker-center': tickerPalette.centerBg,
+      '--ticker-sweep': tickerPalette.sweepColor,
+      '--ticker-ambient': tickerPalette.ambientSheen,
+      '--ticker-ink': tickerPalette.textColor,
+      '--ticker-muted-ink': tickerPalette.mutedTextColor,
+      '--ticker-badge-bg': tickerPalette.badgeBg,
+      '--ticker-badge-ink': tickerPalette.badgeText,
+      '--ticker-accent-edge': tickerPalette.accentEdge,
+    };
+  }, [isCenterTickerActive, tickerPalette]);
+
+  const tickerSlotColor =
+    isCenterTickerActive && tickerPalette ? tickerPalette.mutedTextColor : '#efefefb6';
 
   // Track false -> true visibility transitions so pre-armed open wings wait for the
   // compact scorebug build-up during Scorebug IN, while live wing toggles stay 0ms instant.
@@ -818,9 +881,18 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
             </div>
           </div>
 
-          {/* Bottom Ticker Elements (Z-Index: 10 — Clipped at y=2013px behind Scorebug Bottom Edge) */}
+          {/* Bottom Ticker Elements (Z-Index: 10 — Clipped at y=2011px behind Scorebug Bottom Edge) */}
           <div className="bug-clip-ticker">
-            <div className="group-ticker">
+            <div
+              className={[
+                'group-ticker',
+                isCenterTickerActive ? 'is-center-ticker-active' : '',
+                isCenterTickerActive && isCenterTickerSweep ? 'is-center-ticker-sweep' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              style={tickerStyle}
+            >
               {/* Extending Left Ticker Wing */}
               <div className="lt-ticker-mask lt-ticker-mask-left" aria-hidden={!isLeftOpen}>
                 <div className="lt-ticker-wing lt-ticker-wing-left">
@@ -845,19 +917,31 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
                 </div>
               </div>
 
-              <div className="ticker-box" />
+              <div className="ticker-box">
+                <div className="ticker-active-fill" />
+                {isCenterTickerActive && isCenterTickerSweep && (
+                  <>
+                    <div
+                      key={`sweep-${centerTickerPulseKey}-${centerTickerTheme}`}
+                      className="ticker-sweep-flash"
+                    />
+                    <div className="ticker-ambient-sheen" />
+                  </>
+                )}
+                <div className="ticker-accent-hairline" />
+              </div>
 
               <TimeoutsIndicator
                 timeouts={gameState.leftTeam.timeouts}
                 maxTimeouts={maxTimeouts}
                 className="TIMEOUTS-LEFT"
-                color="#efefefb6"
+                color={tickerSlotColor}
               />
               <TimeoutsIndicator
                 timeouts={gameState.rightTeam.timeouts}
                 maxTimeouts={maxTimeouts}
                 className="TIMEOUTS-RIGHT"
-                color="#efefefb6"
+                color={tickerSlotColor}
               />
 
               <FoulIndicator
@@ -873,8 +957,22 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
                 className="FOULS-RIGHT"
               />
 
-              <div className="TICKER-TEXT">
+              <div className="TICKER-TEXT" aria-hidden={isCenterTickerActive}>
                 <p className="banner-text">{gameState.banner}</p>
+              </div>
+
+              <div className="ticker-stat-stage" aria-hidden={!isCenterTickerActive}>
+                {isCenterTickerActive && (
+                  <div
+                    key={`stat-${centerTickerPulseKey}-${centerTickerTheme}-${centerTickerLabel}-${centerTickerText}`}
+                    className="ticker-stat-track"
+                  >
+                    {centerTickerLabel ? (
+                      <span className="ticker-stat-badge">{centerTickerLabel}</span>
+                    ) : null}
+                    <span className="ticker-stat-text">{centerTickerText}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
