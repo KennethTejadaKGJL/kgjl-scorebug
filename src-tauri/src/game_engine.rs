@@ -848,6 +848,7 @@ pub struct PatchResult {
     pub changed: bool,
     pub broadcast_patch: Option<Value>,
     pub force_save: bool,
+    pub is_graphics_only: bool,
     pub logged_events: Vec<String>,
 }
 
@@ -898,7 +899,17 @@ impl GameEngine {
 
     pub fn start_game(&mut self, client_state: Option<&Value>, now_ms: f64) -> Vec<String> {
         if let Some(v) = client_state {
-            self.apply_patch(v, now_ms, true);
+            // Preserve live broadcastGraphics so starting a game from a non-graphics
+            // client (e.g. Control Panel) never clobbers active lower-thirds or overlays.
+            if let Some(obj) = v.as_object() {
+                if obj.contains_key("broadcastGraphics") {
+                    let mut filtered = obj.clone();
+                    filtered.remove("broadcastGraphics");
+                    self.apply_patch(&Value::Object(filtered), now_ms, true);
+                } else {
+                    self.apply_patch(v, now_ms, true);
+                }
+            }
         }
         self.state.is_game_active = true;
         let mut events = Vec::new();
@@ -957,6 +968,7 @@ impl GameEngine {
                 changed: false,
                 broadcast_patch: None,
                 force_save: false,
+                is_graphics_only: false,
                 logged_events: Vec::new(),
             };
         };
@@ -1709,6 +1721,9 @@ impl GameEngine {
             }
         }
 
+        let is_graphics_only =
+            changed && broadcast.len() == 1 && broadcast.contains_key("broadcastGraphics");
+
         PatchResult {
             changed,
             broadcast_patch: if changed {
@@ -1717,6 +1732,7 @@ impl GameEngine {
                 None
             },
             force_save,
+            is_graphics_only,
             logged_events,
         }
     }
@@ -2349,5 +2365,74 @@ mod tests {
         assert!(!loaded.broadcast_graphics.overlay2.standalone_lower_third.visible);
         assert!(loaded.broadcast_graphics.overlay3.scorebug_visible);
         assert!(!loaded.broadcast_graphics.overlay3.standalone_lower_third.visible);
+    }
+
+    #[test]
+    fn test_broadcast_graphics_isolation_from_clocks_and_scores() {
+        let mut engine = GameEngine::new(None);
+
+        // Start live clocks and set scores
+        let start = engine.apply_patch(
+            &json!({
+                "leftTeam": { "score": 42 },
+                "rightTeam": { "score": 39 },
+                "clockRunning": true,
+                "shotClockRunning": true
+            }),
+            1_000.0,
+            false,
+        );
+        assert!(start.changed);
+        assert!(!start.is_graphics_only);
+
+        let before_game_ms = engine.state.game_time_ms;
+        let before_shot_ms = engine.state.shot_clock_ms;
+
+        // Hammer graphics-only patches (wings, standalone L3, center ticker, O2/O3)
+        let gfx = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "scorebugVisible": false,
+                    "leftLowerThird": { "visible": true, "format": "player_splits", "playerName": "SANTOS" },
+                    "rightLowerThird": { "visible": true, "format": "scoring_run" },
+                    "standaloneLowerThird": { "visible": true, "format": "head_to_head", "replaceScorebug": true },
+                    "centerTicker": { "active": true, "theme": "away", "label": "RUN", "text": "14-2 RUN", "pulseKey": 7 },
+                    "overlay2": { "scorebugVisible": true }
+                }
+            }),
+            1_050.0,
+            false,
+        );
+        assert!(gfx.changed);
+        assert!(gfx.is_graphics_only);
+        assert!(!gfx.force_save);
+        assert_eq!(engine.state.game_time_ms, before_game_ms);
+        assert_eq!(engine.state.shot_clock_ms, before_shot_ms);
+        assert!(engine.state.clock_running);
+        assert!(engine.state.shot_clock_running);
+        assert_eq!(engine.state.left_team.score, 42);
+        assert_eq!(engine.state.right_team.score, 39);
+
+        // Next monotonic tick advances clocks by exact elapsed wall delta (1000ms -> 1500ms = 500ms)
+        let tick = engine.tick(1_500.0);
+        assert!(tick.changed);
+        assert_eq!(engine.state.game_time_ms, before_game_ms - 500.0);
+        assert_eq!(engine.state.shot_clock_ms, before_shot_ms - 500.0);
+
+        // Starting a game from a Control Panel snapshot must NEVER clobber live broadcastGraphics
+        engine.start_game(
+            Some(&json!({
+                "leftTeam": { "score": 45 },
+                "broadcastGraphics": {
+                    "scorebugVisible": true,
+                    "centerTicker": { "active": false }
+                }
+            })),
+            1_550.0,
+        );
+        assert_eq!(engine.state.left_team.score, 45);
+        assert!(!engine.state.broadcast_graphics.scorebug_visible);
+        assert!(engine.state.broadcast_graphics.center_ticker.active);
+        assert!(engine.state.broadcast_graphics.overlay2.scorebug_visible);
     }
 }

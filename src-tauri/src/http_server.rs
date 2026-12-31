@@ -125,9 +125,20 @@ pub trait ServerCallbacks: Send + Sync + 'static {
     fn on_close_projector(&self) {}
 }
 
+fn client_wants_graphics(role: &str) -> bool {
+    let normalized = role.trim().to_ascii_lowercase();
+    !matches!(
+        normalized.as_str(),
+        "control panel" | "tv scoreboard" | "stats panel"
+    )
+}
+
 struct SharedState {
     engine: Mutex<GameEngine>,
-    broadcast_tx: broadcast::Sender<(Option<u64>, Arc<str>)>,
+    /// High-priority lane for clocks, scores, fouls, timeouts, period & game lifecycle.
+    core_tx: broadcast::Sender<(Option<u64>, Arc<str>)>,
+    /// Isolated lane for broadcastGraphics-only updates (lower-thirds, wings, ticker, O1-O3 routing).
+    graphics_tx: broadcast::Sender<(Option<u64>, Arc<str>)>,
     tick_wake: Notify,
     persist_tx: watch::Sender<Option<Arc<GameState>>>,
     local_ip: String,
@@ -203,6 +214,21 @@ impl SharedState {
         let _ = self.persist_tx.send(Some(Arc::new(state)));
     }
 
+    fn dispatch_patch(&self, origin: Option<u64>, patch_val: &Value, is_graphics_only: bool) {
+        // Desktop Launcher preview is scorebugOnly, so skip IPC wakeups for pure graphics patches.
+        if !is_graphics_only {
+            self.callbacks.on_state_patch(patch_val);
+        }
+        if let Ok(payload) = serde_json::to_string(patch_val) {
+            let shared_text: Arc<str> = Arc::from(payload);
+            if is_graphics_only {
+                let _ = self.graphics_tx.send((origin, shared_text));
+            } else {
+                let _ = self.core_tx.send((origin, shared_text));
+            }
+        }
+    }
+
     async fn write_session_log(&self, log_text: String) {
         if let Err(e) = tokio::fs::create_dir_all(&self.logs_dir).await {
             self.callbacks
@@ -257,11 +283,17 @@ impl RunningServer {
 
     pub async fn apply_patch(&self, data: Value) -> bool {
         let now_ms = self.shared.now_ms();
-        let save_due = self.shared.is_save_due(2_000);
+        let core_save_due = self.shared.is_save_due(2_000);
+        let gfx_save_due = self.shared.is_save_due(10_000);
         let (result, persist_snap, any_running) = {
             let mut engine = self.shared.engine.lock().await;
             let res = engine.apply_patch(&data, now_ms, false);
             let any = engine.is_any_clock_running();
+            let save_due = if res.is_graphics_only {
+                gfx_save_due
+            } else {
+                core_save_due
+            };
             let snap = if res.changed
                 && engine.state.is_game_active
                 && (res.force_save || save_due)
@@ -290,11 +322,8 @@ impl RunningServer {
         }
 
         if let Some(patch_val) = result.broadcast_patch {
-            self.shared.callbacks.on_state_patch(&patch_val);
-            if let Ok(payload) = serde_json::to_string(&patch_val) {
-                let shared_text: Arc<str> = Arc::from(payload);
-                let _ = self.shared.broadcast_tx.send((None, shared_text));
-            }
+            self.shared
+                .dispatch_patch(None, &patch_val, result.is_graphics_only);
         }
         true
     }
@@ -424,12 +453,14 @@ pub async fn start_http_server(
     let engine = GameEngine::new(initial);
     let initial_active = engine.state.is_game_active;
     let initial_snapshot = engine.state.clone();
-    let (broadcast_tx, _) = broadcast::channel::<(Option<u64>, Arc<str>)>(256);
+    let (core_tx, _) = broadcast::channel::<(Option<u64>, Arc<str>)>(512);
+    let (graphics_tx, _) = broadcast::channel::<(Option<u64>, Arc<str>)>(256);
     let (persist_tx, mut persist_rx) = watch::channel::<Option<Arc<GameState>>>(None);
 
     let shared = Arc::new(SharedState {
         engine: Mutex::new(engine),
-        broadcast_tx,
+        core_tx,
+        graphics_tx,
         tick_wake: Notify::new(),
         persist_tx,
         local_ip: local_ip.clone(),
@@ -539,11 +570,7 @@ pub async fn start_http_server(
 
                             if result.should_broadcast {
                                 if let Some(payload) = result.sync_payload {
-                                    tick_shared.callbacks.on_state_patch(&payload);
-                                    if let Ok(text) = serde_json::to_string(&payload) {
-                                        let shared_text: Arc<str> = Arc::from(text);
-                                        let _ = tick_shared.broadcast_tx.send((None, shared_text));
-                                    }
+                                    tick_shared.dispatch_patch(None, &payload, false);
                                 }
                             }
                         }
@@ -784,18 +811,57 @@ async fn handle_socket(
     );
 
     let (mut sender, mut receiver) = socket.split();
-    let mut rx = state.broadcast_tx.subscribe();
+    let wants_graphics = client_wants_graphics(&role);
+    let mut core_rx = state.core_tx.subscribe();
+    let mut graphics_rx = if wants_graphics {
+        Some(state.graphics_tx.subscribe())
+    } else {
+        None
+    };
     let (direct_tx, mut direct_rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    let resync_state = state.clone();
 
     let write_task = tokio::spawn(async move {
         loop {
             tokio::select! {
+                biased;
+
                 Some(direct_msg) = direct_rx.recv() => {
                     if sender.send(Message::Text(direct_msg.into())).await.is_err() {
                         break;
                     }
                 }
-                result = rx.recv() => {
+                result = core_rx.recv() => {
+                    match result {
+                        Ok((origin_id, msg)) => {
+                            if origin_id == Some(client_id) {
+                                continue;
+                            }
+                            if sender.send(Message::Text(msg.as_ref().into())).await.is_err() {
+                                break;
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Lagged(_)) => {
+                            // Never silently drop a clock/score transition on congestion — resync immediately.
+                            let payload = {
+                                let engine = resync_state.engine.lock().await;
+                                engine.state.to_wire_envelope("LOAD_STATE")
+                            };
+                            if let Ok(text) = payload {
+                                if sender.send(Message::Text(text.into())).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                        Err(broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+                result = async {
+                    match graphics_rx.as_mut() {
+                        Some(rx) => rx.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
                     match result {
                         Ok((origin_id, msg)) => {
                             if origin_id == Some(client_id) {
@@ -806,7 +872,9 @@ async fn handle_socket(
                             }
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                        Err(broadcast::error::RecvError::Closed) => break,
+                        Err(broadcast::error::RecvError::Closed) => {
+                            graphics_rx = None;
+                        }
                     }
                 }
             }
@@ -879,7 +947,7 @@ async fn handle_socket(
                 .on_log("INFO", "Game started and state saved.");
             if let Ok(payload) = wire_payload {
                 let shared_text: Arc<str> = Arc::from(payload);
-                let _ = state.broadcast_tx.send((None, shared_text));
+                let _ = state.core_tx.send((None, shared_text));
             }
             continue;
         }
@@ -910,7 +978,7 @@ async fn handle_socket(
                 .on_log("INFO", "Game ended and scoreboard reset.");
             if let Ok(payload) = wire_payload {
                 let shared_text: Arc<str> = Arc::from(payload);
-                let _ = state.broadcast_tx.send((None, shared_text));
+                let _ = state.core_tx.send((None, shared_text));
             }
             continue;
         }
@@ -937,13 +1005,20 @@ async fn handle_socket(
             continue;
         }
 
-        // Partial state patch — check 2s persist throttle BEFORE cloning full GameState
+        // Partial state patch — use relaxed 10s throttle for graphics-only edits so
+        // rapid Broadcast Panel changes never clone full state repeatedly under the engine lock.
         let now_ms = state.now_ms();
-        let save_due = state.is_save_due(2_000);
+        let core_save_due = state.is_save_due(2_000);
+        let gfx_save_due = state.is_save_due(10_000);
         let (result, persist_snap, any_running) = {
             let mut engine = state.engine.lock().await;
             let res = engine.apply_patch(&data, now_ms, false);
             let any = engine.is_any_clock_running();
+            let save_due = if res.is_graphics_only {
+                gfx_save_due
+            } else {
+                core_save_due
+            };
             let snap = if res.changed
                 && engine.state.is_game_active
                 && (res.force_save || save_due)
@@ -972,11 +1047,7 @@ async fn handle_socket(
         }
 
         if let Some(patch_val) = result.broadcast_patch {
-            state.callbacks.on_state_patch(&patch_val);
-            if let Ok(payload) = serde_json::to_string(&patch_val) {
-                let shared_text: Arc<str> = Arc::from(payload);
-                let _ = state.broadcast_tx.send((Some(client_id), shared_text));
-            }
+            state.dispatch_patch(Some(client_id), &patch_val, result.is_graphics_only);
         }
     }
 
@@ -994,4 +1065,23 @@ async fn handle_socket(
         "INFO",
         &format!("Client disconnected: {role} ({ip}) — active: {remaining}"),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::client_wants_graphics;
+
+    #[test]
+    fn test_client_wants_graphics_filters_non_graphics_clients() {
+        assert!(!client_wants_graphics("Control Panel"));
+        assert!(!client_wants_graphics("  control panel  "));
+        assert!(!client_wants_graphics("TV Scoreboard"));
+        assert!(!client_wants_graphics("Stats Panel"));
+
+        assert!(client_wants_graphics("Overlay"));
+        assert!(client_wants_graphics("Overlay 2"));
+        assert!(client_wants_graphics("Overlay 3"));
+        assert!(client_wants_graphics("Broadcast Panel"));
+        assert!(client_wants_graphics("Client"));
+    }
 }

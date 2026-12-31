@@ -173,3 +173,56 @@ export function areScoreboardDisplayEqual(prev, next) {
       formatShotClock(b.shotClockMs, b.shotClockTenthsMode)
   );
 }
+
+/**
+ * Commit filter for Control Panel (`useScorebugSync`): returns `false` for
+ * `broadcastGraphics`-only updates (lower-thirds, wings, center ticker, O1-O3
+ * routing) so graphics traffic can never force Control Panel re-renders or
+ * add latency to live scoring and clock controls.
+ */
+export function hasControlPanelStateChange(prev, next) {
+  if (prev === next) return false;
+  if (!prev || !next) return true;
+  if (
+    prev.gameTimeMs !== next.gameTimeMs ||
+    prev.shotClockMs !== next.shotClockMs ||
+    prev.timeoutClockMs !== next.timeoutClockMs ||
+    prev.clock !== next.clock ||
+    prev.shotClock !== next.shotClock ||
+    prev.timeoutClock !== next.timeoutClock ||
+    prev.clockRunning !== next.clockRunning ||
+    prev.shotClockRunning !== next.shotClockRunning ||
+    prev.timeoutClockRunning !== next.timeoutClockRunning ||
+    prev.period !== next.period ||
+    prev.periodFormat !== next.periodFormat ||
+    prev.defaultPeriodTimeMs !== next.defaultPeriodTimeMs ||
+    prev.isEndOfPeriod !== next.isEndOfPeriod ||
+    prev.isFinal !== next.isFinal ||
+    prev.isGameActive !== next.isGameActive ||
+    prev.gameTitle !== next.gameTitle ||
+    prev.banner !== next.banner ||
+    prev.mainLogo !== next.mainLogo ||
+    prev.uiTheme !== next.uiTheme ||
+    prev.uiStyle !== next.uiStyle ||
+    prev.shotClockTenthsMode !== next.shotClockTenthsMode ||
+    prev.fullShotClockMs !== next.fullShotClockMs ||
+    prev.shortShotClockMs !== next.shortShotClockMs ||
+    prev.teamTimeoutDurationMs !== next.teamTimeoutDurationMs ||
+    prev.officialTimeoutDurationMs !== next.officialTimeoutDurationMs ||
+    prev.broadcastTimeoutDurationMs !== next.broadcastTimeoutDurationMs ||
+    prev.timeoutsFirstHalf !== next.timeoutsFirstHalf ||
+    prev.timeoutsSecondHalf !== next.timeoutsSecondHalf ||
+    prev.timeoutsOT !== next.timeoutsOT ||
+    prev.lastTwoMinTimeoutCap !== next.lastTwoMinTimeoutCap ||
+    prev.bonusFoulThreshold !== next.bonusFoulThreshold ||
+    prev.showPossessionArrows !== next.showPossessionArrows ||
+    prev.showTvSponsors !== next.showTvSponsors ||
+    prev.tvSponsorLeft !== next.tvSponsorLeft ||
+    prev.tvSponsorRight !== next.tvSponsorRight ||
+    !areTeamsDisplayEqual(prev.leftTeam, next.leftTeam) ||
+    !areTeamsDisplayEqual(prev.rightTeam, next.rightTeam)
+  ) {
+    return true;
+  }
+  return false;
+}

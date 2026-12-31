@@ -509,17 +509,54 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
   const rightThreePt = useThreePointEffect(gameState.rightTeam.score, isHydration);
 
   const {
+    name: leftName,
+    logo: leftLogo,
     colorMain: leftMain,
     colorSecondary: leftSecondary,
     colorTertiary: leftTertiary,
     colorQuaternary: leftQuaternary,
   } = gameState.leftTeam;
   const {
+    name: rightName,
+    logo: rightLogo,
     colorMain: rightMain,
     colorSecondary: rightSecondary,
     colorTertiary: rightTertiary,
     colorQuaternary: rightQuaternary,
   } = gameState.rightTeam;
+
+  // Narrow identity/theme objects decoupled from clocks, scores, fouls, and timeouts
+  // so lower-thirds and wings never re-render during live clock ticks or score updates.
+  const leftTeamTheme = useMemo(
+    () => ({
+      name: leftName,
+      logo: leftLogo,
+      colorMain: leftMain,
+      colorSecondary: leftSecondary,
+      colorTertiary: leftTertiary,
+      colorQuaternary: leftQuaternary,
+    }),
+    [leftName, leftLogo, leftMain, leftSecondary, leftTertiary, leftQuaternary],
+  );
+  const rightTeamTheme = useMemo(
+    () => ({
+      name: rightName,
+      logo: rightLogo,
+      colorMain: rightMain,
+      colorSecondary: rightSecondary,
+      colorTertiary: rightTertiary,
+      colorQuaternary: rightQuaternary,
+    }),
+    [rightName, rightLogo, rightMain, rightSecondary, rightTertiary, rightQuaternary],
+  );
+  const standaloneThemeState = useMemo(
+    () => ({
+      mainLogo: gameState.mainLogo,
+      leftTeam: leftTeamTheme,
+      rightTeam: rightTeamTheme,
+    }),
+    [gameState.mainLogo, leftTeamTheme, rightTeamTheme],
+  );
 
   const leftThreePtPalette = useMemo(
     () =>
@@ -740,7 +777,9 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
               {/* Clipped Left Extension Mask (0..1920px) for GPU-composited slide-out */}
               <div className="left-wing-mask">
                 {/* Top Header Tab rising seamlessly from left-box-main (all 6 formats) */}
-                <WingHeaderTab side="left" lt={leftLt} team={gameState.leftTeam} />
+                {!scorebugOnly && (
+                  <WingHeaderTab side="left" lt={leftLt} team={leftTeamTheme} />
+                )}
 
                 <div
                   className="left-box-main"
@@ -760,17 +799,19 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
               </div>
 
               {/* Left Integrated Wing Content (clipped cleanly behind left-LG-slot) */}
-              <div className="lt-stats-mask lt-stats-mask-left" aria-hidden={!isLeftOpen}>
-                <div className="lt-stats-slider lt-stats-slider-left">
-                  <WingLowerThirdContent
-                    side="left"
-                    lt={leftLt}
-                    team={gameState.leftTeam}
-                    leftTeam={gameState.leftTeam}
-                    rightTeam={gameState.rightTeam}
-                  />
+              {!scorebugOnly && (
+                <div className="lt-stats-mask lt-stats-mask-left" aria-hidden={!isLeftOpen}>
+                  <div className="lt-stats-slider lt-stats-slider-left">
+                    <WingLowerThirdContent
+                      side="left"
+                      lt={leftLt}
+                      team={leftTeamTheme}
+                      leftTeam={leftTeamTheme}
+                      rightTeam={rightTeamTheme}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Fixed Left Core (Logo, Possession Arrow, Divider, Score) */}
               <div
@@ -817,7 +858,9 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
               {/* Clipped Right Extension Mask (1920..3840px) for GPU-composited slide-out */}
               <div className="right-wing-mask">
                 {/* Top Header Tab rising seamlessly from right-box-main (all 6 formats) */}
-                <WingHeaderTab side="right" lt={rightLt} team={gameState.rightTeam} />
+                {!scorebugOnly && (
+                  <WingHeaderTab side="right" lt={rightLt} team={rightTeamTheme} />
+                )}
 
                 <div
                   className="right-box-main"
@@ -837,17 +880,19 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
               </div>
 
               {/* Right Integrated Wing Content (clipped cleanly behind right-LG-slot) */}
-              <div className="lt-stats-mask lt-stats-mask-right" aria-hidden={!isRightOpen}>
-                <div className="lt-stats-slider lt-stats-slider-right">
-                  <WingLowerThirdContent
-                    side="right"
-                    lt={rightLt}
-                    team={gameState.rightTeam}
-                    leftTeam={gameState.leftTeam}
-                    rightTeam={gameState.rightTeam}
-                  />
+              {!scorebugOnly && (
+                <div className="lt-stats-mask lt-stats-mask-right" aria-hidden={!isRightOpen}>
+                  <div className="lt-stats-slider lt-stats-slider-right">
+                    <WingLowerThirdContent
+                      side="right"
+                      lt={rightLt}
+                      team={rightTeamTheme}
+                      leftTeam={leftTeamTheme}
+                      rightTeam={rightTeamTheme}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Fixed Right Core (Score, Divider, Possession Arrow, Logo) */}
               <div
@@ -900,29 +945,32 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                 .join(' ')}
               style={tickerStyle}
             >
-              {/* Extending Left Ticker Wing */}
-              <div className="lt-ticker-mask lt-ticker-mask-left" aria-hidden={!isLeftOpen}>
-                <div className="lt-ticker-wing lt-ticker-wing-left">
-                  {leftTickerNote && (
-                    <div className="lt-ticker-note">
-                      <TickerArrowSvg color={leftArrowColor} />
-                      <span className="lt-ticker-note-text">{leftTickerNote}</span>
+              {/* Extending Left & Right Ticker Wings */}
+              {!scorebugOnly && (
+                <>
+                  <div className="lt-ticker-mask lt-ticker-mask-left" aria-hidden={!isLeftOpen}>
+                    <div className="lt-ticker-wing lt-ticker-wing-left">
+                      {leftTickerNote && (
+                        <div className="lt-ticker-note">
+                          <TickerArrowSvg color={leftArrowColor} />
+                          <span className="lt-ticker-note-text">{leftTickerNote}</span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
+                  </div>
 
-              {/* Extending Right Ticker Wing */}
-              <div className="lt-ticker-mask lt-ticker-mask-right" aria-hidden={!isRightOpen}>
-                <div className="lt-ticker-wing lt-ticker-wing-right">
-                  {rightTickerNote && (
-                    <div className="lt-ticker-note">
-                      <TickerArrowSvg color={rightArrowColor} />
-                      <span className="lt-ticker-note-text">{rightTickerNote}</span>
+                  <div className="lt-ticker-mask lt-ticker-mask-right" aria-hidden={!isRightOpen}>
+                    <div className="lt-ticker-wing lt-ticker-wing-right">
+                      {rightTickerNote && (
+                        <div className="lt-ticker-note">
+                          <TickerArrowSvg color={rightArrowColor} />
+                          <span className="lt-ticker-note-text">{rightTickerNote}</span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                </>
+              )}
 
               <div className="ticker-box">
                 <div className="ticker-active-fill" />
@@ -1004,7 +1052,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
         {/* Standalone Broadcast Lower-Thirds (All 6 Formats · Away / Home / Neutral) */}
         {!scorebugOnly && (
           <StandaloneLowerThirdLayer
-            gameState={gameState}
+            gameState={standaloneThemeState}
             config={standaloneLt}
             scorebugShownUnderneath={isScorebugEffectivelyVisible}
           />

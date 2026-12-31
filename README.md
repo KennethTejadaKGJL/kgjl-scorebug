@@ -14,6 +14,7 @@
 - **Team-Colored Sweeping Center Bottom Ticker & Seamless Wings**: Moved Bottom Banner Text from the Control Panel into `/BroadcastPanel`'s new **Bottom Ticker** tab with live team-colored stat/alert morphing, directional luminous gradient sweeps, live preview, presets, auto-hide, and zero-seam wing/ticker convergence.
 - **Multi-Stage Scorebug In/Out Choreography & CSS 3D 3-Point Foam Glove**: Upgraded scorebug In/Out into staggered component choreography (wings → ticker → team boxes → center crest) and gave the **3-Point Foam Glove** and floating `+3` stickers true CSS 3D extruded foam slab depth, studio pillow shading, and specular light sweep.
 - **OBS-Style Resizable Broadcast Panel & Core-Only Operator Previews**: Added draggable, persisted panel splitters across `/BroadcastPanel` and locked Control Panel, Settings, and Launcher live previews to always display the clean core scorebug as-is even when hidden or superseded on-air.
+- **Strict Clock & Score Isolation**: Split WebSocket fanout into prioritized `core` (clocks/scores) and `graphics` lanes (skipping graphics traffic on Control Panel, TV Scoreboard, Stats Panel, and Launcher), decoupled lower-third/wing renders from clock ticks, and added CSS layout/paint containment so graphics and animations never affect clock accuracy, scoring latency, or performance.
 
 ---
 

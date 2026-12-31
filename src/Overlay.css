@@ -105,6 +105,7 @@
   position: absolute;
   inset: 0;
   z-index: 40;
+  contain: layout style;
 }
 
 .KGJLScoreBug .middle-elements {
@@ -417,6 +418,7 @@
   transform: rotate(90deg);
   width: 128px;
   z-index: 6;
+  contain: layout style;
 }
 
 .KGJLScoreBug .score-left {
@@ -571,6 +573,7 @@
   transform: rotate(90deg);
   width: 128px;
   z-index: 6;
+  contain: layout style;
 }
 
 .KGJLScoreBug .score-right {
@@ -986,6 +989,7 @@
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.26s ease;
+  contain: layout style paint;
 }
 
 .KGJLScoreBug .group-ticker.is-center-ticker-active .ticker-stat-stage {
@@ -1263,6 +1267,7 @@
   overflow: hidden;
   pointer-events: none;
   z-index: 55;
+  contain: layout style paint;
 }
 
 .KGJLScoreBug .three-pt-stage-left {
@@ -1587,6 +1592,7 @@
   overflow: hidden;
   z-index: 0;
   pointer-events: none;
+  contain: layout style paint;
 }
 
 .KGJLScoreBug .lt-tab-mask-left {
@@ -1707,6 +1713,7 @@
   overflow: hidden;
   z-index: 4;
   pointer-events: none;
+  contain: layout style paint;
 }
 
 .KGJLScoreBug .lt-stats-mask-left {
@@ -2352,6 +2359,7 @@
   overflow: hidden;
   z-index: 8;
   pointer-events: none;
+  contain: layout style paint;
 }
 
 .KGJLScoreBug .lt-ticker-mask-left {

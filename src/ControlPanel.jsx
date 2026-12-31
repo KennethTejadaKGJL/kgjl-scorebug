@@ -13,6 +13,7 @@ import {
 import { compressLogoFile } from './utils/image';
 import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
 import { useScorebugSync } from './hooks/useScorebugSync';
+import { hasControlPanelStateChange } from './utils/displayCompare';
 import ModernColorPicker from './components/ColorPicker';
 import ScoreboardPreview from './components/ScoreboardPreview';
 import SettingsModal from './components/SettingsModal';
@@ -239,7 +240,10 @@ export default function ControlPanel({
     sendLogEvent,
     startGame,
     resetGame,
-  } = useScorebugSync({ role: 'Control Panel' });
+  } = useScorebugSync({
+    role: 'Control Panel',
+    shouldCommitState: hasControlPanelStateChange,
+  });
 
   useEffect(() => {
     syncUiPreferencesFromServer(gameState.uiTheme, gameState.uiStyle);

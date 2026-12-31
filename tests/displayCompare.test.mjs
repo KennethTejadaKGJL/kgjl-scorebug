@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultGameState } from '../src/constants/defaultState.js';
-import { areScoreboardDisplayEqual } from '../src/utils/displayCompare.js';
+import {
+  areScoreboardDisplayEqual,
+  hasControlPanelStateChange,
+} from '../src/utils/displayCompare.js';
 import {
   buildWingPatchFromFormat,
   extractWingFormatPayload,
@@ -344,5 +347,39 @@ test('areScoreboardDisplayEqual in scorebugOnly mode ignores broadcast graphics 
       { gameState: withScoreChange, scorebugOnly: true },
     ),
     false,
+  );
+});
+
+test('hasControlPanelStateChange ignores all broadcastGraphics updates while detecting clock and score changes', () => {
+  const base = createDefaultGameState();
+  const withHeavyGraphics = {
+    ...base,
+    broadcastGraphics: {
+      ...base.broadcastGraphics,
+      scorebugVisible: false,
+      leftLowerThird: { ...base.broadcastGraphics.leftLowerThird, visible: true, headshot: 'data:image/webp;base64,AAAA' },
+      rightLowerThird: { ...base.broadcastGraphics.rightLowerThird, visible: true },
+      standaloneLowerThird: { ...base.broadcastGraphics.standaloneLowerThird, visible: true },
+      centerTicker: { ...base.broadcastGraphics.centerTicker, active: true, pulseKey: 9 },
+      overlay2: { ...base.broadcastGraphics.overlay2, scorebugVisible: true },
+    },
+  };
+
+  assert.equal(hasControlPanelStateChange(base, withHeavyGraphics), false);
+
+  // Clock ticks and score updates always commit immediately
+  assert.equal(
+    hasControlPanelStateChange(withHeavyGraphics, {
+      ...withHeavyGraphics,
+      gameTimeMs: withHeavyGraphics.gameTimeMs - 100,
+    }),
+    true,
+  );
+  assert.equal(
+    hasControlPanelStateChange(withHeavyGraphics, {
+      ...withHeavyGraphics,
+      rightTeam: { ...withHeavyGraphics.rightTeam, score: 3 },
+    }),
+    true,
   );
 });
