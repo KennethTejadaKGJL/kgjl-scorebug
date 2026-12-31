@@ -8,6 +8,7 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2026-12-31 `7d20678` — perf(isolation): strictly isolate clocks & scores from broadcast graphics, lower-thirds, and animations
 - 2026-12-31 `d90992b` — feat(preview): keep Control Panel, Settings, and Launcher previews locked to core scorebug only
 - 2026-12-31 `18f3766` — feat(overlay): upgrade 3-point foam glove and +3 badges to CSS 3D extruded slab
 - 2026-12-31 `30e0938` — feat(broadcast): team-colored sweep bottom ticker, seamless wing convergence, and unified O1-O3 overlay routing
