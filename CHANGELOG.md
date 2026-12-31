@@ -8,6 +8,12 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2026-12-31 `d90992b` — feat(preview): keep Control Panel, Settings, and Launcher previews locked to core scorebug only
+- 2026-12-31 `18f3766` — feat(overlay): upgrade 3-point foam glove and +3 badges to CSS 3D extruded slab
+- 2026-12-31 `30e0938` — feat(broadcast): team-colored sweep bottom ticker, seamless wing convergence, and unified O1-O3 overlay routing
+- 2026-12-31 `8278d8b` — feat(overlay): choreograph multi-stage component scorebug In/Out animations
+- 2026-12-30 `54d98dc` — feat(broadcast): add OBS-style resizable panels to /BroadcastPanel
+- 2026-12-30 `4459f94` — wip: v0.6.1 preview — 6-format integrated wing lower-thirds & multi-destination playout desk
 <!-- AUTO-COMMIT-LOG-END -->
 
 ---
