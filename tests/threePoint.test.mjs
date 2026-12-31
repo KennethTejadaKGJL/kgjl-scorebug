@@ -21,6 +21,12 @@ test('getThreePointPalette adapts dark-pill team colors (light glove, team ink, 
   assert.equal(palette.badgeFill, '#73110a');
   assert.equal(palette.badgeOutline, '#efefef');
   assert.equal(palette.scoreFlashColor, '#c9a24b');
+  assert.match(palette.gloveEdgeLight, /^#[0-9a-f]{6}$/i);
+  assert.match(palette.gloveEdgeMid, /^#[0-9a-f]{6}$/i);
+  assert.match(palette.gloveEdgeDark, /^#[0-9a-f]{6}$/i);
+  assert.notEqual(palette.gloveEdgeLight, palette.gloveEdgeDark);
+  assert.match(palette.badgeEdgeLight, /^#[0-9a-f]{6}$/i);
+  assert.match(palette.badgeEdgeDark, /^#[0-9a-f]{6}$/i);
 });
 
 test('getThreePointPalette adapts light-pill team colors (dark accent glove, light ink, accent flash)', () => {
@@ -36,6 +42,8 @@ test('getThreePointPalette adapts light-pill team colors (dark accent glove, lig
   assert.equal(palette.badgeFill, '#efefef');
   assert.equal(palette.badgeOutline, '#1d4ed8');
   assert.equal(palette.scoreFlashColor, '#1d4ed8');
+  assert.notEqual(palette.gloveHighlight, palette.gloveShade);
+  assert.notEqual(palette.gloveEdgeLight, palette.gloveEdgeDark);
 });
 
 test('getThreePointPalette guarantees readable contrast when main and secondary colors match', () => {
@@ -56,6 +64,9 @@ test('getThreePointPalette guarantees readable contrast when main and secondary 
   });
   assert.equal(lightMono.gloveFill, '#111827');
   assert.equal(lightMono.gloveStroke, '#f5f5f5');
+  // Ultra-dark foam lifts its near edge slightly so 3D extrusion stays legible
+  assert.notEqual(lightMono.gloveEdgeLight, '#111827');
+  assert.notEqual(lightMono.gloveEdgeLight, lightMono.gloveEdgeDark);
 });
 
 test('hydration snapshot tag is non-enumerable and cleared automatically on live patches', () => {

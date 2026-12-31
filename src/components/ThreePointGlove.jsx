@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 // Vector paths for the 3-Point Foam Glove celebration graphic (220x270 viewBox)
 const GLOVE_OUTER_PATH =
@@ -42,15 +42,39 @@ const PLUS_THREE_PATH =
   'L 68 47 L 68 35 L 75 35 C 82 35 86 33 86 28 C 86 24 82 22 77 22 ' +
   'C 71 22 68 24 68 28 Z';
 
-const GloveSvg = React.memo(function GloveSvg({ fill, stroke }) {
+// 12 sub-pixel-dense Z slices (1.6px step -> 19.2px solid foam slab depth at 4K)
+const GLOVE_EXTRUDE_SLICES = [
+  { z: -19.2, tone: 'dark' },
+  { z: -17.6, tone: 'dark' },
+  { z: -16.0, tone: 'dark' },
+  { z: -14.4, tone: 'dark' },
+  { z: -12.8, tone: 'mid' },
+  { z: -11.2, tone: 'mid' },
+  { z: -9.6, tone: 'mid' },
+  { z: -8.0, tone: 'mid' },
+  { z: -6.4, tone: 'light' },
+  { z: -4.8, tone: 'light' },
+  { z: -3.2, tone: 'light' },
+  { z: -1.6, tone: 'light' },
+];
+
+// 5 Z slices (1.6px step -> 8px solid die-cut foam depth for floating "+3" stickers)
+const BADGE_EXTRUDE_SLICES = [
+  { z: -8.0, tone: 'dark' },
+  { z: -6.4, tone: 'dark' },
+  { z: -4.8, tone: 'light' },
+  { z: -3.2, tone: 'light' },
+  { z: -1.6, tone: 'light' },
+];
+
+const GloveSilhouetteSvg = React.memo(function GloveSilhouetteSvg({ fill, className }) {
   return (
     <svg
-      className="three-pt-glove-svg"
+      className={className}
       viewBox="-14 -12 248 294"
       fill="none"
       aria-hidden="true"
     >
-      {/* Outer die-cut foam sticker rim (expands exterior contour without shrinking OK-hole) */}
       <path
         d={GLOVE_OUTER_PATH}
         fill="none"
@@ -59,9 +83,105 @@ const GloveSvg = React.memo(function GloveSvg({ fill, stroke }) {
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-
-      {/* Foam glove body with real transparent OK-ring cutout */}
       <path d={GLOVE_COMPOUND_PATH} fill={fill} fillRule="evenodd" />
+    </svg>
+  );
+});
+
+const GloveFrontSvg = React.memo(function GloveFrontSvg({ palette, uid }) {
+  const faceGradId = `tp-face-${uid}`;
+  const rimGradId = `tp-rim-${uid}`;
+  const sheenGradId = `tp-sheen-${uid}`;
+  const clipId = `tp-clip-${uid}`;
+
+  const fill = palette.gloveFill;
+  const stroke = palette.gloveStroke;
+  const highlight = palette.gloveHighlight || fill;
+  const shade = palette.gloveShade || fill;
+  const rimHighlight = palette.gloveRimHighlight || 'rgba(255, 255, 255, 0.5)';
+  const sheenColor = palette.gloveSheen || 'rgba(255, 255, 255, 0.48)';
+
+  return (
+    <svg
+      className="three-pt-glove-svg"
+      viewBox="-14 -12 248 294"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        {/* Soft studio top-left-to-bottom-right pillow lighting across the front foam face */}
+        <linearGradient id={faceGradId} x1="12%" y1="8%" x2="88%" y2="94%">
+          <stop offset="0%" stopColor={highlight} />
+          <stop offset="48%" stopColor={fill} />
+          <stop offset="100%" stopColor={shade} />
+        </linearGradient>
+
+        {/* Subtle front die-cut bevel highlight catching key light on upper-left edge */}
+        <linearGradient id={rimGradId} x1="10%" y1="4%" x2="90%" y2="96%">
+          <stop offset="0%" stopColor={rimHighlight} />
+          <stop offset="45%" stopColor="rgba(255, 255, 255, 0)" />
+          <stop offset="100%" stopColor="rgba(0, 0, 0, 0.14)" />
+        </linearGradient>
+
+        {/* Dynamic studio specular sweep clipped cleanly inside the glove silhouette */}
+        <linearGradient id={sheenGradId} x1="0%" y1="0%" x2="100%" y2="28%">
+          <stop offset="0%" stopColor={sheenColor} stopOpacity="0" />
+          <stop offset="38%" stopColor={sheenColor} stopOpacity="0.32" />
+          <stop offset="52%" stopColor={sheenColor} stopOpacity="0.72" />
+          <stop offset="68%" stopColor={sheenColor} stopOpacity="0.18" />
+          <stop offset="100%" stopColor={sheenColor} stopOpacity="0" />
+        </linearGradient>
+
+        <clipPath id={clipId}>
+          <path d={GLOVE_COMPOUND_PATH} clipRule="evenodd" />
+        </clipPath>
+      </defs>
+
+      {/* Outer die-cut foam sticker rim (expands exterior contour without shrinking OK-hole) */}
+      <path
+        d={GLOVE_OUTER_PATH}
+        fill="none"
+        stroke={`url(#${faceGradId})`}
+        strokeWidth="12"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {/* Beveled outer foam lip highlight */}
+      <path
+        d={GLOVE_OUTER_PATH}
+        fill="none"
+        stroke={`url(#${rimGradId})`}
+        strokeWidth="11.2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+
+      {/* Shaded foam glove body with real transparent OK-ring cutout */}
+      <path d={GLOVE_COMPOUND_PATH} fill={`url(#${faceGradId})`} fillRule="evenodd" />
+
+      {/* Moving key-light specular reflection synced to the glove's 3D rotation */}
+      <g clipPath={`url(#${clipId})`}>
+        <rect
+          className="three-pt-glove-sheen-bar"
+          x="-110"
+          y="-30"
+          width="115"
+          height="330"
+          fill={`url(#${sheenGradId})`}
+        />
+      </g>
+
+      {/* Subtle inner bevel highlight along upper-left contour for tactile foam volume */}
+      <path
+        d={GLOVE_OUTER_PATH}
+        fill="none"
+        stroke={rimHighlight}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        opacity="0.55"
+        transform="translate(-1.2, -1.2)"
+      />
 
       {/* Main drawn hand contour & OK-ring outline */}
       <path
@@ -127,7 +247,10 @@ const GloveSvg = React.memo(function GloveSvg({ fill, stroke }) {
         strokeLinecap="round"
       />
 
-      {/* Bold center palm "+3" stamp */}
+      {/* Bold center palm "+3" stamp with subtle pressed foam emboss */}
+      <g transform="translate(57.2, 147.6) scale(0.97)" opacity="0.22">
+        <path d={PLUS_THREE_PATH} fill="#000000" />
+      </g>
       <g transform="translate(56, 146) scale(0.97)">
         <path d={PLUS_THREE_PATH} fill={stroke} />
       </g>
@@ -135,7 +258,43 @@ const GloveSvg = React.memo(function GloveSvg({ fill, stroke }) {
   );
 });
 
-const PlusThreeStickerSvg = React.memo(function PlusThreeStickerSvg({ fill, outline }) {
+const Glove3DAssembly = React.memo(function Glove3DAssembly({ palette, uid }) {
+  const edgeColors = {
+    light: palette.gloveEdgeLight || palette.gloveFill,
+    mid: palette.gloveEdgeMid || palette.gloveEdgeLight || palette.gloveFill,
+    dark: palette.gloveEdgeDark || palette.gloveEdgeMid || palette.gloveFill,
+  };
+
+  return (
+    <div className="three-pt-glove-3d">
+      {/* Parallax 3D rear cast shadow leaf (keeps preserve-3d intact on parent!) */}
+      <div className="three-pt-glove-layer three-pt-glove-shadow">
+        <GloveSilhouetteSvg fill="rgba(5, 10, 18, 0.42)" className="three-pt-glove-svg" />
+      </div>
+
+      {/* Stacked Z-extrusion foam slab slices (back-to-front painter order) */}
+      {GLOVE_EXTRUDE_SLICES.map((slice) => (
+        <div
+          key={slice.z}
+          className="three-pt-glove-layer three-pt-glove-slice"
+          style={{ transform: `translateZ(${slice.z}px)` }}
+        >
+          <GloveSilhouetteSvg
+            fill={edgeColors[slice.tone]}
+            className="three-pt-glove-svg"
+          />
+        </div>
+      ))}
+
+      {/* Crisp illustrated front face */}
+      <div className="three-pt-glove-layer three-pt-glove-front">
+        <GloveFrontSvg palette={palette} uid={uid} />
+      </div>
+    </div>
+  );
+});
+
+const PlusThreeSilhouetteSvg = React.memo(function PlusThreeSilhouetteSvg({ fill }) {
   return (
     <svg
       className="three-pt-badge-svg"
@@ -146,7 +305,7 @@ const PlusThreeStickerSvg = React.memo(function PlusThreeStickerSvg({ fill, outl
       <path
         d={PLUS_THREE_PATH}
         fill={fill}
-        stroke={outline}
+        stroke={fill}
         strokeWidth="15"
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -156,23 +315,96 @@ const PlusThreeStickerSvg = React.memo(function PlusThreeStickerSvg({ fill, outl
   );
 });
 
+const PlusThreeFrontSvg = React.memo(function PlusThreeFrontSvg({ palette, uid }) {
+  const fillGradId = `tp-bfill-${uid}`;
+  const fill = palette.badgeFill;
+  const fillHi = palette.badgeFillHighlight || fill;
+  const fillSh = palette.badgeFillShade || fill;
+
+  return (
+    <svg
+      className="three-pt-badge-svg"
+      viewBox="0 0 116 84"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={fillGradId} x1="15%" y1="6%" x2="85%" y2="94%">
+          <stop offset="0%" stopColor={fillHi} />
+          <stop offset="50%" stopColor={fill} />
+          <stop offset="100%" stopColor={fillSh} />
+        </linearGradient>
+      </defs>
+      <path
+        d={PLUS_THREE_PATH}
+        fill={`url(#${fillGradId})`}
+        stroke={palette.badgeOutline}
+        strokeWidth="15"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        paintOrder="stroke fill"
+      />
+    </svg>
+  );
+});
+
+const PlusThreeBadge3D = React.memo(function PlusThreeBadge3D({
+  className,
+  palette,
+  uid,
+}) {
+  const edgeLight = palette.badgeEdgeLight || palette.badgeOutline;
+  const edgeDark = palette.badgeEdgeDark || edgeLight;
+
+  return (
+    <div className={`three-pt-badge ${className}`}>
+      <div className="three-pt-badge-3d">
+        <div className="three-pt-badge-layer three-pt-badge-shadow">
+          <PlusThreeSilhouetteSvg fill="rgba(5, 10, 18, 0.42)" />
+        </div>
+        {BADGE_EXTRUDE_SLICES.map((slice) => (
+          <div
+            key={slice.z}
+            className="three-pt-badge-layer three-pt-badge-slice"
+            style={{ transform: `translateZ(${slice.z}px)` }}
+          >
+            <PlusThreeSilhouetteSvg
+              fill={slice.tone === 'dark' ? edgeDark : edgeLight}
+            />
+          </div>
+        ))}
+        <div className="three-pt-badge-layer three-pt-badge-front">
+          <PlusThreeFrontSvg palette={palette} uid={uid} />
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export const ThreePointGloveBurst = React.memo(function ThreePointGloveBurst({
   side,
   animKey,
   palette,
 }) {
+  const rawId = useId();
+  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+
   return (
     <div className={`three-pt-stage three-pt-stage-${side}`} aria-hidden="true">
       <div className="three-pt-burst" key={animKey}>
         <div className="three-pt-glove-actor">
-          <GloveSvg fill={palette.gloveFill} stroke={palette.gloveStroke} />
+          <Glove3DAssembly palette={palette} uid={`${uid}-g`} />
         </div>
-        <div className="three-pt-badge three-pt-badge-left">
-          <PlusThreeStickerSvg fill={palette.badgeFill} outline={palette.badgeOutline} />
-        </div>
-        <div className="three-pt-badge three-pt-badge-right">
-          <PlusThreeStickerSvg fill={palette.badgeFill} outline={palette.badgeOutline} />
-        </div>
+        <PlusThreeBadge3D
+          className="three-pt-badge-left"
+          palette={palette}
+          uid={`${uid}-bl`}
+        />
+        <PlusThreeBadge3D
+          className="three-pt-badge-right"
+          palette={palette}
+          uid={`${uid}-br`}
+        />
       </div>
     </div>
   );

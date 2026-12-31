@@ -86,7 +86,7 @@ flowchart LR
 ## ✨ Features
 
 - **3840×2160 (4K) Unified Broadcast Overlays (`/MainOverlay`, `/Overlay2`, `/Overlay3`)**: Native 4K 16:9 transparent OBS/vMix Browser Sources (auto-fits smaller viewports cleanly) capable of displaying the Scorebug and/or any of the 6 Lower-Third formats independently on every output (`O2`/`O3` start in clean transparent standby):
-  - Choreographed multi-stage Scorebug In/Out animations across compact and expanded states, smooth score flip animations, dynamic team-colored **3-Point Foam Glove** `+3` celebration, dynamic team-name fitting, and customizable 4-slot team colors
+  - Choreographed multi-stage Scorebug In/Out animations across compact and expanded states, smooth score flip animations, dynamic team-colored **CSS 3D Extruded 3-Point Foam Glove** `+3` celebration, dynamic team-name fitting, and customizable 4-slot team colors
   - **Team-Colored Center Bottom Ticker & Seamless Wings**: Broadcast live stats/alerts through the center bottom ticker with dynamic Away/Home/Neutral team-color morphing, a directional luminous gradient sweep, optional lead tag, auto-hide, and zero-seam wing convergence
   - **Integrated Dual-Wing & 6 Standalone Lower-Thirds**: All 6 formats (**Player Stat Card**, **Half / Quarter Splits**, **Player Fact / Bio**, **Head-to-Head Matchup**, **Scoring Run**, **Coach / Headline ID**) can deploy both as **Away/Home Wings** integrated seamlessly into the scorebug or as **Standalone Lower-Thirds** on `/MainOverlay`, `/Overlay2`, or `/Overlay3` with **Away / Home / Neutral** themes and **Left / Center / Right** positioning
   - **Team Fouls & Automatic `BONUS` Indicator** with configurable foul threshold (default `4` FIBA)

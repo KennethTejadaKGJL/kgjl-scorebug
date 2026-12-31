@@ -1279,7 +1279,7 @@
   height: 100%;
 }
 
-/* 3-Point Foam Glove Actor (positioned at peak anchor inside stage) */
+/* 3-Point Foam Glove Actor (opacity + perspective camera; never flattens inner 3D stack) */
 .KGJLScoreBug .three-pt-glove-actor {
   position: absolute;
   left: 50%;
@@ -1287,10 +1287,35 @@
   width: 268px;
   height: 318px;
   margin-left: -132px;
+  perspective: 960px;
+  perspective-origin: 50% 62%;
+  animation: threePtGloveOpacity 1.22s linear both;
+  will-change: opacity;
+}
+
+.KGJLScoreBug .three-pt-glove-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
   transform-origin: 50% 78%;
-  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.28));
   animation: threePtGloveMotion 1.22s linear both;
-  will-change: transform, opacity;
+  will-change: transform;
+}
+
+.KGJLScoreBug .three-pt-glove-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.KGJLScoreBug .three-pt-glove-front {
+  transform: translateZ(0px);
+}
+
+.KGJLScoreBug .three-pt-glove-shadow {
+  transform: translate3d(5px, 11px, -23px);
+  filter: blur(6px);
 }
 
 .KGJLScoreBug .three-pt-glove-svg {
@@ -1300,62 +1325,119 @@
   overflow: visible;
 }
 
-/* Glove rise -> peak float -> clockwise wave -> plunge */
-@keyframes threePtGloveMotion {
+/* Moving key-light specular reflection synced to the glove's 3D twist */
+.KGJLScoreBug .three-pt-glove-sheen-bar {
+  animation: threePtGloveSheen 1.22s linear both;
+  will-change: transform, opacity;
+}
+
+@keyframes threePtGloveOpacity {
   0%,
   15.5% {
-    transform: translate3d(0, 350px, 0) rotate(-13deg) scale(0.95);
     opacity: 0;
   }
-  16.5% {
-    transform: translate3d(0, 320px, 0) rotate(-13deg) scale(0.96);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  23% {
-    transform: translate3d(-4px, 66px, 0) rotate(-8deg) scale(1);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.22, 0.85, 0.36, 1);
-  }
-  31% {
-    transform: translate3d(-2px, 12px, 0) rotate(-2deg) scale(1);
-    opacity: 1;
-    animation-timing-function: ease-in-out;
-  }
-  38.5% {
-    transform: translate3d(2px, -2px, 0) rotate(2deg) scale(1.01);
-    opacity: 1;
-    animation-timing-function: ease-in-out;
-  }
-  49% {
-    transform: translate3d(8px, 24px, 0) rotate(13deg) scale(1);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.42, 0, 0.78, 0.52);
-  }
-  57.5% {
-    transform: translate3d(14px, 84px, 0) rotate(21deg) scale(0.98);
-    opacity: 1;
-    animation-timing-function: cubic-bezier(0.55, 0.06, 0.88, 0.38);
-  }
+  16.5%,
   67.5% {
-    transform: translate3d(22px, 345px, 0) rotate(27deg) scale(0.96);
     opacity: 1;
   }
   69%,
   100% {
-    transform: translate3d(24px, 365px, 0) rotate(28deg) scale(0.95);
     opacity: 0;
   }
 }
 
-/* Floating Satellite "+3" Die-Cut Stickers */
+/* 3D Glove rise -> peak float -> clockwise 3D twist/wave showing right foam slab wall -> plunge */
+@keyframes threePtGloveMotion {
+  0%,
+  15.5% {
+    transform: translate3d(0, 350px, -18px) rotateZ(-14deg) rotateY(18deg) rotateX(-8deg) scale(0.94);
+  }
+  16.5% {
+    transform: translate3d(0, 316px, -10px) rotateZ(-13deg) rotateY(16deg) rotateX(-6deg) scale(0.96);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  23% {
+    transform: translate3d(-4px, 64px, 12px) rotateZ(-8deg) rotateY(10deg) rotateX(-2deg) scale(1);
+    animation-timing-function: cubic-bezier(0.22, 0.85, 0.36, 1);
+  }
+  31% {
+    transform: translate3d(-2px, 10px, 22px) rotateZ(-2deg) rotateY(-8deg) rotateX(4deg) scale(1.01);
+    animation-timing-function: ease-in-out;
+  }
+  38.5% {
+    transform: translate3d(2px, -3px, 26px) rotateZ(3deg) rotateY(-16deg) rotateX(7deg) scale(1.02);
+    animation-timing-function: ease-in-out;
+  }
+  49% {
+    transform: translate3d(9px, 22px, 16px) rotateZ(14deg) rotateY(-26deg) rotateX(10deg) scale(1.01);
+    animation-timing-function: cubic-bezier(0.42, 0, 0.78, 0.52);
+  }
+  57.5% {
+    transform: translate3d(15px, 84px, 4px) rotateZ(22deg) rotateY(-32deg) rotateX(12deg) scale(0.98);
+    animation-timing-function: cubic-bezier(0.55, 0.06, 0.88, 0.38);
+  }
+  67.5% {
+    transform: translate3d(23px, 345px, -16px) rotateZ(28deg) rotateY(-36deg) rotateX(14deg) scale(0.95);
+  }
+  69%,
+  100% {
+    transform: translate3d(25px, 365px, -20px) rotateZ(29deg) rotateY(-36deg) rotateX(14deg) scale(0.94);
+  }
+}
+
+@keyframes threePtGloveSheen {
+  0%,
+  20% {
+    transform: translate3d(-80px, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  26% {
+    transform: translate3d(10px, 0, 0) skewX(-18deg);
+    opacity: 0.72;
+  }
+  46% {
+    transform: translate3d(175px, 0, 0) skewX(-18deg);
+    opacity: 0.9;
+  }
+  62%,
+  100% {
+    transform: translate3d(340px, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+/* Floating 3D Satellite "+3" Die-Cut Foam Stickers */
 .KGJLScoreBug .three-pt-badge {
   position: absolute;
   left: 50%;
   top: 446px;
+  perspective: 720px;
+  perspective-origin: 50% 50%;
+  will-change: opacity;
+}
+
+.KGJLScoreBug .three-pt-badge-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
   transform-origin: center center;
-  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.32));
-  will-change: transform, opacity;
+  will-change: transform;
+}
+
+.KGJLScoreBug .three-pt-badge-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.KGJLScoreBug .three-pt-badge-front {
+  transform: translateZ(0px);
+}
+
+.KGJLScoreBug .three-pt-badge-shadow {
+  transform: translate3d(3px, 7px, -11px);
+  filter: blur(4px);
 }
 
 .KGJLScoreBug .three-pt-badge-svg {
@@ -1369,6 +1451,10 @@
   width: 140px;
   height: 102px;
   margin-left: -70px;
+  animation: threePtBadgeLeftOpacity 1.22s linear both;
+}
+
+.KGJLScoreBug .three-pt-badge-left .three-pt-badge-3d {
   animation: threePtBadgeLeft 1.22s linear both;
 }
 
@@ -1376,46 +1462,82 @@
   width: 130px;
   height: 94px;
   margin-left: -65px;
+  animation: threePtBadgeRightOpacity 1.22s linear both;
+}
+
+.KGJLScoreBug .three-pt-badge-right .three-pt-badge-3d {
   animation: threePtBadgeRight 1.22s linear both;
+}
+
+@keyframes threePtBadgeLeftOpacity {
+  0%,
+  16.5% {
+    opacity: 0;
+  }
+  18%,
+  51% {
+    opacity: 1;
+  }
+  63% {
+    opacity: 0.42;
+    animation-timing-function: ease-out;
+  }
+  75%,
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes threePtBadgeLeft {
   0%,
   16.5% {
-    transform: translate3d(-74px, 185px, 0) rotate(-16deg) scale(0.76);
-    opacity: 0;
+    transform: translate3d(-74px, 185px, -14px) rotateZ(-16deg) rotateY(-24deg) rotateX(12deg) scale(0.76);
   }
   18% {
-    transform: translate3d(-88px, 128px, 0) rotate(-15deg) scale(0.86);
-    opacity: 1;
+    transform: translate3d(-88px, 128px, -4px) rotateZ(-15deg) rotateY(-20deg) rotateX(10deg) scale(0.86);
     animation-timing-function: cubic-bezier(0.18, 0.9, 0.32, 1);
   }
   24% {
-    transform: translate3d(-118px, 42px, 0) rotate(-10deg) scale(0.98);
-    opacity: 1;
+    transform: translate3d(-118px, 42px, 10px) rotateZ(-10deg) rotateY(-12deg) rotateX(5deg) scale(0.98);
     animation-timing-function: cubic-bezier(0.25, 0.75, 0.45, 1);
   }
   38.5% {
-    transform: translate3d(-148px, -14px, 0) rotate(-2deg) scale(1);
-    opacity: 1;
+    transform: translate3d(-148px, -14px, 16px) rotateZ(-2deg) rotateY(-4deg) rotateX(2deg) scale(1);
     animation-timing-function: linear;
   }
   51% {
-    transform: translate3d(-162px, -60px, 0) rotate(2deg) scale(0.95);
-    opacity: 1;
+    transform: translate3d(-162px, -60px, 10px) rotateZ(2deg) rotateY(10deg) rotateX(-4deg) scale(0.95);
     animation-timing-function: ease-out;
   }
   63% {
-    transform: translate3d(-172px, -104px, 0) rotate(4deg) scale(0.9);
-    opacity: 0.42;
+    transform: translate3d(-172px, -104px, 2px) rotateZ(4deg) rotateY(16deg) rotateX(-8deg) scale(0.9);
     animation-timing-function: ease-out;
   }
-  75% {
-    transform: translate3d(-180px, -138px, 0) rotate(5deg) scale(0.84);
+  75%,
+  100% {
+    transform: translate3d(-180px, -138px, -6px) rotateZ(5deg) rotateY(20deg) rotateX(-10deg) scale(0.84);
+  }
+}
+
+@keyframes threePtBadgeRightOpacity {
+  0%,
+  16.5% {
     opacity: 0;
   }
+  18%,
+  38.5% {
+    opacity: 1;
+  }
+  49% {
+    opacity: 0.85;
+    animation-timing-function: ease-out;
+  }
+  61% {
+    opacity: 0.25;
+    animation-timing-function: ease-out;
+  }
+  70%,
   100% {
-    transform: translate3d(-180px, -138px, 0) rotate(5deg) scale(0.84);
     opacity: 0;
   }
 }
@@ -1423,41 +1545,31 @@
 @keyframes threePtBadgeRight {
   0%,
   16.5% {
-    transform: translate3d(74px, 185px, 0) rotate(28deg) scale(0.74);
-    opacity: 0;
+    transform: translate3d(74px, 185px, -14px) rotateZ(28deg) rotateY(22deg) rotateX(10deg) scale(0.74);
   }
   18% {
-    transform: translate3d(90px, 122px, 0) rotate(31deg) scale(0.85);
-    opacity: 1;
+    transform: translate3d(90px, 122px, -4px) rotateZ(31deg) rotateY(18deg) rotateX(8deg) scale(0.85);
     animation-timing-function: cubic-bezier(0.18, 0.9, 0.32, 1);
   }
   24% {
-    transform: translate3d(120px, 28px, 0) rotate(34deg) scale(0.98);
-    opacity: 1;
+    transform: translate3d(120px, 28px, 10px) rotateZ(34deg) rotateY(12deg) rotateX(4deg) scale(0.98);
     animation-timing-function: cubic-bezier(0.25, 0.75, 0.45, 1);
   }
   38.5% {
-    transform: translate3d(150px, -48px, 0) rotate(38deg) scale(0.98);
-    opacity: 1;
+    transform: translate3d(150px, -48px, 16px) rotateZ(38deg) rotateY(-4deg) rotateX(-2deg) scale(0.98);
     animation-timing-function: linear;
   }
   49% {
-    transform: translate3d(164px, -94px, 0) rotate(40deg) scale(0.92);
-    opacity: 0.85;
+    transform: translate3d(164px, -94px, 8px) rotateZ(40deg) rotateY(-14deg) rotateX(-6deg) scale(0.92);
     animation-timing-function: ease-out;
   }
   61% {
-    transform: translate3d(174px, -136px, 0) rotate(42deg) scale(0.85);
-    opacity: 0.25;
+    transform: translate3d(174px, -136px, 0px) rotateZ(42deg) rotateY(-20deg) rotateX(-10deg) scale(0.85);
     animation-timing-function: ease-out;
   }
-  70% {
-    transform: translate3d(180px, -162px, 0) rotate(43deg) scale(0.8);
-    opacity: 0;
-  }
+  70%,
   100% {
-    transform: translate3d(180px, -162px, 0) rotate(43deg) scale(0.8);
-    opacity: 0;
+    transform: translate3d(180px, -162px, -8px) rotateZ(43deg) rotateY(-24deg) rotateX(-12deg) scale(0.8);
   }
 }
 
@@ -2865,5 +2977,16 @@
 
   .KGJLScoreBug .ticker-stat-track {
     animation: none !important;
+  }
+
+  .KGJLScoreBug .three-pt-stage,
+  .KGJLScoreBug .score-3pt-old {
+    display: none !important;
+  }
+
+  .KGJLScoreBug .score-3pt-new {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
 }
