@@ -37,38 +37,64 @@
 }
 
 /* ==========================================================================
-   Scorebug Master In/Out Animation Rig (Works across compact, single-wing,
-   and dual-wing lower-third states; pure compositor transform + opacity)
+   Scorebug Master In/Out Choreography Rig (Component-Driven, GPU Composited)
+   Works across compact, single-wing, dual-wing, and standalone-superseded states.
    ========================================================================== */
+.KGJLScoreBug {
+  --bug-wing-out-delay: 0s;
+  --bug-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --bug-ease-in: cubic-bezier(0.55, 0, 0.85, 0.36);
+  --bug-ease-spring: cubic-bezier(0.22, 1.22, 0.36, 1);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  .KGJLScoreBug {
+    --bug-ease-spring: linear(
+      0, 0.012 1.8%, 0.05 3.8%, 0.19 8.2%, 0.56 17%, 0.84 26%,
+      0.99 35%, 1.055 44%, 1.06 50%, 1.032 62%, 1.006 76%, 0.998 88%, 1
+    );
+  }
+}
+
+.KGJLScoreBug.is-left-lt-open,
+.KGJLScoreBug.is-right-lt-open {
+  --bug-wing-out-delay: 0.16s;
+}
+
 .KGJLScoreBug .scorebug-master-rig {
   position: absolute;
   inset: 0;
-  transform-origin: 50% 92%;
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  transition:
-    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
-    opacity 0.38s ease 0.1s;
-  will-change: transform, opacity;
 }
 
-/* Manual Scorebug OFF AIR: energetic full drop-out below frame */
-.KGJLScoreBug .scorebug-master-rig.is-scorebug-off {
-  opacity: 0;
-  transform: translate3d(0, 270px, 0) scale(0.985);
-  transition:
-    transform 0.46s cubic-bezier(0.4, 0, 0.2, 1) 0s,
-    opacity 0.32s ease 0s;
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off,
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded {
   pointer-events: none;
 }
 
-/* Superseded by Center / Standalone Lower-Third: smooth broadcast cross-fade recede */
-.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded {
-  opacity: 0;
-  transform: translate3d(0, 56px, 0) scale(0.975);
-  transition:
-    transform 0.36s cubic-bezier(0.4, 0, 0.2, 1) 0s,
-    opacity 0.28s ease 0s;
+/* Zero-offset clip masks keep all child 4K coordinates identical while cleanly
+   hiding Away/Home boxes behind Center Box (x=1920) & Ticker behind y=2013px. */
+.KGJLScoreBug .bug-clip-left {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  clip-path: inset(0 1920px 0 0);
+  pointer-events: none;
+}
+
+.KGJLScoreBug .bug-clip-right {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  clip-path: inset(0 0 0 1920px);
+  pointer-events: none;
+}
+
+.KGJLScoreBug .bug-clip-ticker {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  clip-path: inset(2013px 0 0 0);
   pointer-events: none;
 }
 
@@ -2065,4 +2091,527 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Component-Driven Scorebug In / Out Animation Choreography
+   --------------------------------------------------------------------------
+   OUT sequence (outside-in, crisp physical slides):
+     0. Open side wings (if any) zip back into compact team boxes
+     1. Bottom ticker (timeouts, fouls, banner) slides UP behind y=2013px edge
+     2. Away & Home boxes + logos + dividers + scores + names stay crisp as
+        they slide symmetrically BEHIND Center Box (clipped at x=1920px)
+     3. League Logo tucks into center crest & Center Box drops off bottom frame
+   IN sequence (center-outward reverse):
+     1. Center Box rises from bottom frame + League Logo springs onto crest
+     2. Away & Home boxes glide symmetrically OUT from behind Center Box
+        (logos micro-pop, dividers draw open, scores & names arrive crisp)
+     3. Bottom ticker drops smoothly DOWN from behind y=2013px edge
+     4. Pre-armed open wings (if any) unfold cleanly after compact build-up
+   ========================================================================== */
+
+/* --- Settled ON AIR & IN Entrance Transitions --- */
+.KGJLScoreBug .scorebug-master-rig .middle-elements {
+  transform-origin: 50% 62%;
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  transition:
+    transform 0.36s var(--bug-ease-out) 0.04s,
+    opacity 0.1s ease 0.04s;
+  will-change: transform, opacity;
+}
+
+.KGJLScoreBug .scorebug-master-rig .logo {
+  transform-origin: 50% 78%;
+  translate: 0 0;
+  scale: 1;
+  opacity: 1;
+  transition:
+    translate 0.38s var(--bug-ease-spring) 0.14s,
+    scale 0.38s var(--bug-ease-spring) 0.14s,
+    opacity 0.14s ease 0.12s;
+  will-change: translate, scale, opacity;
+}
+
+.KGJLScoreBug .scorebug-master-rig .game-clock-text,
+.KGJLScoreBug .scorebug-master-rig .quarter-text {
+  scale: 1;
+  opacity: 1;
+  transition:
+    scale 0.26s var(--bug-ease-out) 0.14s,
+    opacity 0.18s ease 0.12s;
+}
+
+.KGJLScoreBug .scorebug-master-rig .shot-clock-text {
+  scale: 1;
+  opacity: 1;
+  transition:
+    color 0.15s ease,
+    scale 0.26s var(--bug-ease-out) 0.14s,
+    opacity 0.18s ease 0.12s;
+}
+
+.KGJLScoreBug .scorebug-master-rig .group-left,
+.KGJLScoreBug .scorebug-master-rig .group-right {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform 0.44s var(--bug-ease-out) 0.24s,
+    opacity 0.04s linear 0.23s;
+  will-change: transform, opacity;
+}
+
+.KGJLScoreBug .scorebug-master-rig .left-LG-slot,
+.KGJLScoreBug .scorebug-master-rig .right-LG-slot {
+  transform-origin: center center;
+  translate: 0 0;
+  scale: 1;
+  transition:
+    translate 0.36s var(--bug-ease-out) 0.3s,
+    scale 0.36s var(--bug-ease-spring) 0.32s;
+  will-change: translate, scale;
+}
+
+.KGJLScoreBug .scorebug-master-rig .left-line,
+.KGJLScoreBug .scorebug-master-rig .right-line {
+  transform-origin: center center;
+  scale: 1 1;
+  transition: scale 0.28s var(--bug-ease-out) 0.36s;
+}
+
+.KGJLScoreBug .scorebug-master-rig .possession-arrow-left,
+.KGJLScoreBug .scorebug-master-rig .possession-arrow-right {
+  scale: 1;
+  transition:
+    opacity 0.35s ease,
+    scale 0.26s var(--bug-ease-out) 0.36s;
+}
+
+.KGJLScoreBug .scorebug-master-rig .SCORE-LEFT,
+.KGJLScoreBug .scorebug-master-rig .SCORE-RIGHT {
+  translate: 0 0;
+  scale: 1;
+  transition:
+    translate 0.32s var(--bug-ease-out) 0.32s,
+    scale 0.3s var(--bug-ease-out) 0.32s;
+}
+
+.KGJLScoreBug .scorebug-master-rig .group-ticker {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform 0.34s var(--bug-ease-out) 0.52s,
+    opacity 0.05s linear 0.51s;
+  will-change: transform, opacity;
+}
+
+.KGJLScoreBug .scorebug-master-rig .three-pt-stage {
+  opacity: 1;
+  transition: opacity 0.18s ease;
+}
+
+/* --- Scorebug IN with Pre-Armed Open Wings: delay wing unfold until compact build finishes --- */
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .left-box-main,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .left-box-sub,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .right-box-main,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .right-box-sub {
+  transition:
+    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.6s,
+    border-radius 0.36s ease 0.6s;
+}
+
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .TEAM-LEFT,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .lt-stats-slider-left,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-entering .lt-ticker-wing-left,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .TEAM-RIGHT,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .lt-stats-slider-right,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-entering .lt-ticker-wing-right {
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.6s;
+}
+
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-entering
+  .lt-tab-mask-left:not(.is-tab-hidden)
+  .lt-header-tab-left,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-entering
+  .lt-tab-mask-right:not(.is-tab-hidden)
+  .lt-header-tab-right,
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-entering
+  .lt-stats-slider-left
+  .lt-splits-col-bar,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-entering
+  .lt-stats-slider-right
+  .lt-splits-col-bar {
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.82s;
+}
+
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-entering
+  .lt-stats-slider-left
+  .lt-portrait-slot,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-entering
+  .lt-stats-slider-right
+  .lt-portrait-slot {
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.82s,
+    opacity 0.22s ease 0.82s;
+}
+
+/* --- Beat 0 on OUT / Superseded: Retract any open side wings cleanly before box tuck --- */
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-off .left-box-main,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-superseded .left-box-main {
+  transform: translate3d(0, 0, 0);
+  border-radius: 20px 0px 0px 0px;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    border-radius 0.18s ease 0s;
+}
+
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-off .left-box-sub,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-superseded .left-box-sub {
+  transform: translate3d(0, 0, 0);
+  border-radius: 80px 0px 0px 80px;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    border-radius 0.18s ease 0s;
+}
+
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-off .TEAM-LEFT,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-superseded .TEAM-LEFT {
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-off .lt-stats-slider-left,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-superseded .lt-stats-slider-left {
+  transform: translate3d(1148px, 0, 0);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-off .lt-ticker-wing-left,
+.KGJLScoreBug.is-left-lt-open .scorebug-master-rig.is-scorebug-superseded .lt-ticker-wing-left {
+  transform: translate3d(1138px, 0, 0);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-off .right-box-main,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-superseded .right-box-main {
+  transform: translate3d(0, 0, 0);
+  border-radius: 0px 20px 0px 0px;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    border-radius 0.18s ease 0s;
+}
+
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-off .right-box-sub,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-superseded .right-box-sub {
+  transform: translate3d(0, 0, 0);
+  border-radius: 0px 80px 80px 0px;
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    border-radius 0.18s ease 0s;
+}
+
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-off .TEAM-RIGHT,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-superseded .TEAM-RIGHT {
+  transform: translate3d(0, 0, 0) rotate(180deg);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-off .lt-stats-slider-right,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-superseded .lt-stats-slider-right {
+  transform: translate3d(-1148px, 0, 0);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-off .lt-ticker-wing-right,
+.KGJLScoreBug.is-right-lt-open .scorebug-master-rig.is-scorebug-superseded .lt-ticker-wing-right {
+  transform: translate3d(-1138px, 0, 0);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-off
+  .lt-tab-mask-left:not(.is-tab-hidden)
+  .lt-header-tab-left,
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-superseded
+  .lt-tab-mask-left:not(.is-tab-hidden)
+  .lt-header-tab-left,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-off
+  .lt-tab-mask-right:not(.is-tab-hidden)
+  .lt-header-tab-right,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-superseded
+  .lt-tab-mask-right:not(.is-tab-hidden)
+  .lt-header-tab-right,
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-off
+  .lt-stats-slider-left
+  .lt-splits-col-bar,
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-superseded
+  .lt-stats-slider-left
+  .lt-splits-col-bar,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-off
+  .lt-stats-slider-right
+  .lt-splits-col-bar,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-superseded
+  .lt-stats-slider-right
+  .lt-splits-col-bar {
+  transform: translate3d(0, 76px, 0);
+  transition: transform 0.14s cubic-bezier(0.4, 0, 0.2, 1) 0s;
+}
+
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-off
+  .lt-stats-slider-left
+  .lt-portrait-slot,
+.KGJLScoreBug.is-left-lt-open
+  .scorebug-master-rig.is-scorebug-superseded
+  .lt-stats-slider-left
+  .lt-portrait-slot,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-off
+  .lt-stats-slider-right
+  .lt-portrait-slot,
+.KGJLScoreBug.is-right-lt-open
+  .scorebug-master-rig.is-scorebug-superseded
+  .lt-stats-slider-right
+  .lt-portrait-slot {
+  transform: translate3d(0, 84px, 0);
+  opacity: 0;
+  transition:
+    transform 0.14s cubic-bezier(0.4, 0, 0.2, 1) 0s,
+    opacity 0.1s ease 0s;
+}
+
+/* --- Manual Scorebug OFF AIR (is-scorebug-off): Full Physical Choreographed Collapse --- */
+/* Beat 1: Bottom Ticker (solid & crisp) slides UP cleanly behind y=2013px scorebug edge */
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .group-ticker {
+  transform: translate3d(0, -88px, 0);
+  opacity: 0;
+  transition:
+    transform 0.24s var(--bug-ease-in) calc(var(--bug-wing-out-delay) * 0.25),
+    opacity 0.04s linear calc(0.22s + var(--bug-wing-out-delay) * 0.25);
+}
+
+/* Beat 2: Both Team Boxes & Assets stay crisp as they slide symmetrically BEHIND Center Box */
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .group-left {
+  transform: translate3d(668px, 0, 0);
+  opacity: 0;
+  transition:
+    transform 0.38s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay)),
+    opacity 0.04s linear calc(0.51s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .group-right {
+  transform: translate3d(-668px, 0, 0);
+  opacity: 0;
+  transition:
+    transform 0.38s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay)),
+    opacity 0.04s linear calc(0.51s + var(--bug-wing-out-delay));
+}
+
+/* Subtle inward parallax lead on team logos, dividers & scores as boxes tuck behind center */
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .left-LG-slot {
+  translate: 28px 0;
+  scale: 0.84;
+  transition:
+    translate 0.32s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay)),
+    scale 0.32s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .right-LG-slot {
+  translate: -28px 0;
+  scale: 0.84;
+  transition:
+    translate 0.32s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay)),
+    scale 0.32s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .left-line,
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .right-line {
+  scale: 1 0.32;
+  transition: scale 0.28s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .possession-arrow-left,
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .possession-arrow-right {
+  scale: 0.6;
+  transition:
+    opacity 0.35s ease,
+    scale 0.26s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .SCORE-LEFT {
+  translate: 20px 0;
+  scale: 0.92;
+  transition:
+    translate 0.28s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay)),
+    scale 0.28s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .SCORE-RIGHT {
+  translate: -20px 0;
+  scale: 0.92;
+  transition:
+    translate 0.28s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay)),
+    scale 0.28s var(--bug-ease-in) calc(0.16s + var(--bug-wing-out-delay));
+}
+
+/* Beat 3: League Logo dips into center crest & solid Center Box shoots cleanly off bottom frame */
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .logo {
+  translate: 0 36px;
+  scale: 0.8;
+  opacity: 0;
+  transition:
+    translate 0.24s var(--bug-ease-in) calc(0.46s + var(--bug-wing-out-delay)),
+    scale 0.24s var(--bug-ease-in) calc(0.46s + var(--bug-wing-out-delay)),
+    opacity 0.14s ease calc(0.68s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .game-clock-text,
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .quarter-text {
+  scale: 0.92;
+  opacity: 0;
+  transition:
+    scale 0.22s ease calc(0.5s + var(--bug-wing-out-delay)),
+    opacity 0.14s ease calc(0.68s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .shot-clock-text {
+  scale: 0.92;
+  opacity: 0;
+  transition:
+    color 0.15s ease,
+    scale 0.22s ease calc(0.5s + var(--bug-wing-out-delay)),
+    opacity 0.14s ease calc(0.68s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .middle-elements {
+  transform: translate3d(0, 420px, 0) scale(0.92);
+  opacity: 0;
+  transition:
+    transform 0.34s var(--bug-ease-in) calc(0.5s + var(--bug-wing-out-delay)),
+    opacity 0.1s ease calc(0.75s + var(--bug-wing-out-delay));
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-off .three-pt-stage,
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .three-pt-stage {
+  opacity: 0;
+  transition: opacity 0.16s ease 0s;
+}
+
+/* --- Superseded by Standalone Lower-Third: Snappy Choreographed Handoff (~0.50s) --- */
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .group-ticker {
+  transform: translate3d(0, -88px, 0);
+  opacity: 0;
+  transition:
+    transform 0.16s var(--bug-ease-in) 0s,
+    opacity 0.04s linear 0.14s;
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .group-left {
+  transform: translate3d(668px, 0, 0);
+  opacity: 0;
+  transition:
+    transform 0.26s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6),
+    opacity 0.04s linear calc(0.31s + var(--bug-wing-out-delay) * 0.6);
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .group-right {
+  transform: translate3d(-668px, 0, 0);
+  opacity: 0;
+  transition:
+    transform 0.26s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6),
+    opacity 0.04s linear calc(0.31s + var(--bug-wing-out-delay) * 0.6);
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .left-LG-slot {
+  translate: 24px 0;
+  scale: 0.86;
+  transition:
+    translate 0.22s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6),
+    scale 0.22s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6);
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .right-LG-slot {
+  translate: -24px 0;
+  scale: 0.86;
+  transition:
+    translate 0.22s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6),
+    scale 0.22s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6);
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .left-line,
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .right-line {
+  scale: 1 0.32;
+  transition: scale 0.2s var(--bug-ease-in) calc(0.08s + var(--bug-wing-out-delay) * 0.6);
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .logo {
+  translate: 0 32px;
+  scale: 0.82;
+  opacity: 0;
+  transition:
+    translate 0.18s var(--bug-ease-in) calc(0.24s + var(--bug-wing-out-delay) * 0.6),
+    scale 0.18s var(--bug-ease-in) calc(0.24s + var(--bug-wing-out-delay) * 0.6),
+    opacity 0.12s ease calc(0.36s + var(--bug-wing-out-delay) * 0.6);
+}
+
+.KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded .middle-elements {
+  transform: translate3d(0, 260px, 0) scale(0.92);
+  opacity: 0;
+  transition:
+    transform 0.24s var(--bug-ease-in) calc(0.26s + var(--bug-wing-out-delay) * 0.6),
+    opacity 0.12s ease calc(0.38s + var(--bug-wing-out-delay) * 0.6);
+}
+
+/* --- Reduced Motion: Gentle Opacity Cross-Fade (Preserves Final Visibility States) --- */
+@media (prefers-reduced-motion: reduce) {
+  .KGJLScoreBug .scorebug-master-rig {
+    transition: opacity 0.24s ease;
+  }
+
+  .KGJLScoreBug .scorebug-master-rig.is-scorebug-off,
+  .KGJLScoreBug .scorebug-master-rig.is-scorebug-superseded {
+    opacity: 0;
+  }
+
+  .KGJLScoreBug .scorebug-master-rig .middle-elements,
+  .KGJLScoreBug .scorebug-master-rig .group-left,
+  .KGJLScoreBug .scorebug-master-rig .group-right,
+  .KGJLScoreBug .scorebug-master-rig .group-ticker {
+    transform: translate3d(0, 0, 0) !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+
+  .KGJLScoreBug .scorebug-master-rig .logo,
+  .KGJLScoreBug .scorebug-master-rig .left-LG-slot,
+  .KGJLScoreBug .scorebug-master-rig .right-LG-slot,
+  .KGJLScoreBug .scorebug-master-rig .left-line,
+  .KGJLScoreBug .scorebug-master-rig .right-line,
+  .KGJLScoreBug .scorebug-master-rig .SCORE-LEFT,
+  .KGJLScoreBug .scorebug-master-rig .SCORE-RIGHT,
+  .KGJLScoreBug .scorebug-master-rig .game-clock-text,
+  .KGJLScoreBug .scorebug-master-rig .quarter-text,
+  .KGJLScoreBug .scorebug-master-rig .shot-clock-text {
+    translate: 0 0 !important;
+    scale: 1 !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
 }

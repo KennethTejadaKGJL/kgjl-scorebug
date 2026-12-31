@@ -44,8 +44,14 @@
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   transition:
-    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.14s,
-    opacity 0.36s ease 0.14s;
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.22s,
+    opacity 0.36s ease 0.22s;
+}
+
+.slt-overlay-stage.is-stacked-above.is-visible .slt-overlay-motion {
+  transition:
+    transform 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s,
+    opacity 0.36s ease 0.06s;
 }
 
 /* Shared Standalone Lower-Third Unit Base */

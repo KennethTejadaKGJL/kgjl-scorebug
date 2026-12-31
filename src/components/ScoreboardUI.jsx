@@ -534,6 +534,39 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
     isStandaloneVisible && standaloneLt?.replaceScorebug !== false;
   const isScorebugEffectivelyVisible = isScorebugToggledOn && !isSupersededByStandalone;
 
+  // Track false -> true visibility transitions so pre-armed open wings wait for the
+  // compact scorebug build-up during Scorebug IN, while live wing toggles stay 0ms instant.
+  const [rigEntry, setRigEntry] = useState({
+    prevVisible: isScorebugEffectivelyVisible,
+    entering: false,
+    entryKey: 0,
+  });
+
+  if (isScorebugEffectivelyVisible !== rigEntry.prevVisible) {
+    if (isScorebugEffectivelyVisible && !isHydration) {
+      setRigEntry({
+        prevVisible: true,
+        entering: true,
+        entryKey: rigEntry.entryKey + 1,
+      });
+    } else {
+      setRigEntry({
+        prevVisible: isScorebugEffectivelyVisible,
+        entering: false,
+        entryKey: rigEntry.entryKey,
+      });
+    }
+  }
+
+  useEffect(() => {
+    if (!rigEntry.entering) return undefined;
+    const durationMs = isLeftOpen || isRightOpen ? 1240 : 920;
+    const timer = setTimeout(() => {
+      setRigEntry((prev) => (prev.entering ? { ...prev, entering: false } : prev));
+    }, durationMs);
+    return () => clearTimeout(timer);
+  }, [rigEntry.entering, rigEntry.entryKey, isLeftOpen, isRightOpen]);
+
   const leftWingMeta = getWingHeaderMeta(leftLt, gameState.leftTeam);
   const rightWingMeta = getWingHeaderMeta(rightLt, gameState.rightTeam);
   const leftTickerNote = (leftLt?.tickerNote || leftLt?.payload?.tickerNote || '').trim();
@@ -556,290 +589,311 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({ gameState }) {
       : isSupersededByStandalone
         ? 'is-scorebug-superseded'
         : 'is-scorebug-on',
-  ].join(' ');
+    rigEntry.entering ? 'is-scorebug-entering' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="overlay-viewport">
       <div className={bugClass}>
         <div className={masterRigClass} aria-hidden={!isScorebugEffectivelyVisible}>
-        {/* Middle Elements (Z-Index: 40) */}
-        <div className="group-middle" style={{ position: 'absolute', inset: 0, zIndex: 40 }}>
-          <div className="middle-elements">
-            <div className="main-box" />
+          {/* Middle Elements (Z-Index: 40 — Front Anchor Crest & Clock Box) */}
+          <div className="group-middle">
+            <div className="middle-elements">
+              <div className="main-box" />
 
-            <img className="logo" alt="League Logo" src={mainLogoSrc} />
+              <img className="logo" alt="League Logo" src={mainLogoSrc} />
 
-            <div
-              className="GAME-CLOCK"
-              style={{
-                transform:
-                  gameState.isEndOfPeriod || gameState.isFinal
-                    ? 'rotate(90deg) translateX(10px)'
-                    : 'rotate(90deg)',
-                transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-              }}
-            >
-              {gameState.isFinal ? (
-                <div
-                  className="game-clock-text"
-                  style={{ fontSize: '46px', fontStretch: '80%', letterSpacing: '0px' }}
-                >
-                  {finalStr}
+              <div
+                className="GAME-CLOCK"
+                style={{
+                  transform:
+                    gameState.isEndOfPeriod || gameState.isFinal
+                      ? 'rotate(90deg) translateX(10px)'
+                      : 'rotate(90deg)',
+                  transition: 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                }}
+              >
+                {gameState.isFinal ? (
+                  <div
+                    className="game-clock-text"
+                    style={{ fontSize: '46px', fontStretch: '80%', letterSpacing: '0px' }}
+                  >
+                    {finalStr}
+                  </div>
+                ) : gameState.isEndOfPeriod ? (
+                  <div
+                    className="game-clock-text"
+                    style={{ fontSize: '46px', fontStretch: '80%', letterSpacing: '0px' }}
+                  >
+                    {endOfPeriodStr}
+                  </div>
+                ) : (
+                  <div className="game-clock-text">{formatGameClock(gameState.gameTimeMs)}</div>
+                )}
+              </div>
+
+              <div
+                className="QUARTER-TEXT"
+                style={{
+                  opacity: gameState.isEndOfPeriod || gameState.isFinal || hidePeriod ? 0 : 1,
+                  left: isShotClockOff ? '126px' : '67px',
+                  transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease',
+                }}
+              >
+                <div className="quarter-text">
+                  <FormattedPeriod period={gameState.period} />
                 </div>
-              ) : gameState.isEndOfPeriod ? (
-                <div
-                  className="game-clock-text"
-                  style={{ fontSize: '46px', fontStretch: '80%', letterSpacing: '0px' }}
-                >
-                  {endOfPeriodStr}
-                </div>
-              ) : (
-                <div className="game-clock-text">{formatGameClock(gameState.gameTimeMs)}</div>
-              )}
-            </div>
+              </div>
 
-            <div
-              className="QUARTER-TEXT"
-              style={{
-                opacity: gameState.isEndOfPeriod || gameState.isFinal || hidePeriod ? 0 : 1,
-                left: isShotClockOff ? '126px' : '67px',
-                transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease',
-              }}
-            >
-              <div className="quarter-text">
-                <FormattedPeriod period={gameState.period} />
+              <div
+                className="SHOTCLOCK"
+                style={{
+                  opacity: isShotClockOff || gameState.isEndOfPeriod || gameState.isFinal ? 0 : 1,
+                  pointerEvents:
+                    isShotClockOff || gameState.isEndOfPeriod || gameState.isFinal ? 'none' : 'auto',
+                  left: hidePeriod ? '126px' : '185px',
+                  transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease',
+                }}
+              >
+                <div className={shotClockClass}>
+                  {formatShotClock(gameState.shotClockMs, gameState.shotClockTenthsMode)}
+                </div>
               </div>
             </div>
+          </div>
 
-            <div
-              className="SHOTCLOCK"
-              style={{
-                opacity: isShotClockOff || gameState.isEndOfPeriod || gameState.isFinal ? 0 : 1,
-                pointerEvents:
-                  isShotClockOff || gameState.isEndOfPeriod || gameState.isFinal ? 'none' : 'auto',
-                left: hidePeriod ? '126px' : '185px',
-                transition: 'left 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease',
-              }}
-            >
-              <div className={shotClockClass}>
-                {formatShotClock(gameState.shotClockMs, gameState.shotClockTenthsMode)}
+          {/* Left Team Elements (Z-Index: 30 — Clipped at Center Axis x=1920px behind Center Box) */}
+          <div className="bug-clip-left">
+            <div className="group-left">
+              {/* Clipped Left Extension Mask (0..1920px) for GPU-composited slide-out */}
+              <div className="left-wing-mask">
+                {/* Top Header Tab rising seamlessly from left-box-main (all 6 formats) */}
+                <WingHeaderTab side="left" lt={leftLt} team={gameState.leftTeam} />
+
+                <div
+                  className="left-box-main"
+                  style={{ backgroundColor: gameState.leftTeam.colorSecondary }}
+                />
+                <div
+                  className="left-box-sub"
+                  style={{ backgroundColor: gameState.leftTeam.colorMain }}
+                />
+                <div className="TEAM-LEFT">
+                  <FittedTeamName
+                    name={gameState.leftTeam.name}
+                    className="team-name-left"
+                    color={gameState.leftTeam.colorMain}
+                  />
+                </div>
+              </div>
+
+              {/* Left Integrated Wing Content (clipped cleanly behind left-LG-slot) */}
+              <div className="lt-stats-mask lt-stats-mask-left" aria-hidden={!isLeftOpen}>
+                <div className="lt-stats-slider lt-stats-slider-left">
+                  <WingLowerThirdContent
+                    side="left"
+                    lt={leftLt}
+                    team={gameState.leftTeam}
+                    leftTeam={gameState.leftTeam}
+                    rightTeam={gameState.rightTeam}
+                  />
+                </div>
+              </div>
+
+              {/* Fixed Left Core (Logo, Possession Arrow, Divider, Score) */}
+              <div
+                className="left-LG-slot"
+                style={{ backgroundColor: gameState.leftTeam.colorTertiary }}
+              >
+                {leftLogoSrc ? (
+                  <img className="left-team-logo" src={leftLogoSrc} alt="Away Team Logo" />
+                ) : (
+                  <div className="left-team-logo placeholder" />
+                )}
+              </div>
+              <div
+                className="left-line"
+                style={{ backgroundColor: gameState.leftTeam.colorQuaternary }}
+              />
+
+              <div
+                className="possession-arrow-left"
+                style={{ opacity: gameState.leftTeam.possession && showPossession ? 1 : 0 }}
+              >
+                <PossessionArrow
+                  direction="left"
+                  color={gameState.leftTeam.colorQuaternary || '#efefef'}
+                />
+              </div>
+
+              <div className="SCORE-LEFT">
+                <AnimatedScore
+                  score={gameState.leftTeam.score}
+                  className="score-left"
+                  color={gameState.leftTeam.colorQuaternary}
+                  isHydration={isHydration}
+                  threePt={leftThreePt}
+                  threePtFlashColor={leftThreePtPalette.scoreFlashColor}
+                />
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Left Team Elements (Z-Index: 30) */}
-        <div className="group-left" style={{ position: 'absolute', inset: 0, zIndex: 30 }}>
-          {/* Clipped Left Extension Mask (0..1920px) for GPU-composited slide-out */}
-          <div className="left-wing-mask">
-            {/* Top Header Tab rising seamlessly from left-box-main (all 6 formats) */}
-            <WingHeaderTab side="left" lt={leftLt} team={gameState.leftTeam} />
+          {/* Right Team Elements (Z-Index: 20 — Clipped at Center Axis x=1920px behind Center Box) */}
+          <div className="bug-clip-right">
+            <div className="group-right">
+              {/* Clipped Right Extension Mask (1920..3840px) for GPU-composited slide-out */}
+              <div className="right-wing-mask">
+                {/* Top Header Tab rising seamlessly from right-box-main (all 6 formats) */}
+                <WingHeaderTab side="right" lt={rightLt} team={gameState.rightTeam} />
 
-            <div
-              className="left-box-main"
-              style={{ backgroundColor: gameState.leftTeam.colorSecondary }}
-            />
-            <div
-              className="left-box-sub"
-              style={{ backgroundColor: gameState.leftTeam.colorMain }}
-            />
-            <div className="TEAM-LEFT">
-              <FittedTeamName
-                name={gameState.leftTeam.name}
-                className="team-name-left"
-                color={gameState.leftTeam.colorMain}
-              />
-            </div>
-          </div>
-
-          {/* Left Integrated Wing Content (clipped cleanly behind left-LG-slot) */}
-          <div className="lt-stats-mask lt-stats-mask-left" aria-hidden={!isLeftOpen}>
-            <div className="lt-stats-slider lt-stats-slider-left">
-              <WingLowerThirdContent
-                side="left"
-                lt={leftLt}
-                team={gameState.leftTeam}
-                leftTeam={gameState.leftTeam}
-                rightTeam={gameState.rightTeam}
-              />
-            </div>
-          </div>
-
-          {/* Fixed Left Core (Logo, Possession Arrow, Divider, Score) */}
-          <div className="left-LG-slot" style={{ backgroundColor: gameState.leftTeam.colorTertiary }}>
-            {leftLogoSrc ? (
-              <img className="left-team-logo" src={leftLogoSrc} alt="Away Team Logo" />
-            ) : (
-              <div className="left-team-logo placeholder" />
-            )}
-          </div>
-          <div className="left-line" style={{ backgroundColor: gameState.leftTeam.colorQuaternary }} />
-
-          <div
-            className="possession-arrow-left"
-            style={{ opacity: gameState.leftTeam.possession && showPossession ? 1 : 0 }}
-          >
-            <PossessionArrow
-              direction="left"
-              color={gameState.leftTeam.colorQuaternary || '#efefef'}
-            />
-          </div>
-
-          <div className="SCORE-LEFT">
-            <AnimatedScore
-              score={gameState.leftTeam.score}
-              className="score-left"
-              color={gameState.leftTeam.colorQuaternary}
-              isHydration={isHydration}
-              threePt={leftThreePt}
-              threePtFlashColor={leftThreePtPalette.scoreFlashColor}
-            />
-          </div>
-        </div>
-
-        {/* Right Team Elements (Z-Index: 20) */}
-        <div className="group-right" style={{ position: 'absolute', inset: 0, zIndex: 20 }}>
-          {/* Clipped Right Extension Mask (1920..3840px) for GPU-composited slide-out */}
-          <div className="right-wing-mask">
-            {/* Top Header Tab rising seamlessly from right-box-main (all 6 formats) */}
-            <WingHeaderTab side="right" lt={rightLt} team={gameState.rightTeam} />
-
-            <div
-              className="right-box-main"
-              style={{ backgroundColor: gameState.rightTeam.colorSecondary }}
-            />
-            <div
-              className="right-box-sub"
-              style={{ backgroundColor: gameState.rightTeam.colorMain }}
-            />
-            <div className="TEAM-RIGHT">
-              <FittedTeamName
-                name={gameState.rightTeam.name}
-                className="team-name-right"
-                color={gameState.rightTeam.colorMain}
-              />
-            </div>
-          </div>
-
-          {/* Right Integrated Wing Content (clipped cleanly behind right-LG-slot) */}
-          <div className="lt-stats-mask lt-stats-mask-right" aria-hidden={!isRightOpen}>
-            <div className="lt-stats-slider lt-stats-slider-right">
-              <WingLowerThirdContent
-                side="right"
-                lt={rightLt}
-                team={gameState.rightTeam}
-                leftTeam={gameState.leftTeam}
-                rightTeam={gameState.rightTeam}
-              />
-            </div>
-          </div>
-
-          {/* Fixed Right Core (Score, Divider, Possession Arrow, Logo) */}
-          <div className="right-LG-slot" style={{ backgroundColor: gameState.rightTeam.colorTertiary }}>
-            {rightLogoSrc ? (
-              <img className="right-team-logo" src={rightLogoSrc} alt="Home Team Logo" />
-            ) : (
-              <div className="right-team-logo placeholder" />
-            )}
-          </div>
-          <div className="right-line" style={{ backgroundColor: gameState.rightTeam.colorQuaternary }} />
-
-          <div
-            className="possession-arrow-right"
-            style={{ opacity: gameState.rightTeam.possession && showPossession ? 1 : 0 }}
-          >
-            <PossessionArrow
-              direction="right"
-              color={gameState.rightTeam.colorQuaternary || '#0a285b'}
-            />
-          </div>
-
-          <div className="SCORE-RIGHT">
-            <AnimatedScore
-              score={gameState.rightTeam.score}
-              className="score-right"
-              color={gameState.rightTeam.colorQuaternary}
-              isHydration={isHydration}
-              threePt={rightThreePt}
-              threePtFlashColor={rightThreePtPalette.scoreFlashColor}
-            />
-          </div>
-        </div>
-
-        {/* Bottom Ticker Elements (Z-Index: 10) */}
-        <div className="group-ticker" style={{ position: 'absolute', inset: 0, zIndex: 10 }}>
-          {/* Extending Left Ticker Wing */}
-          <div className="lt-ticker-mask lt-ticker-mask-left" aria-hidden={!isLeftOpen}>
-            <div className="lt-ticker-wing lt-ticker-wing-left">
-              {leftTickerNote && (
-                <div className="lt-ticker-note">
-                  <TickerArrowSvg color={leftArrowColor} />
-                  <span className="lt-ticker-note-text">{leftTickerNote}</span>
+                <div
+                  className="right-box-main"
+                  style={{ backgroundColor: gameState.rightTeam.colorSecondary }}
+                />
+                <div
+                  className="right-box-sub"
+                  style={{ backgroundColor: gameState.rightTeam.colorMain }}
+                />
+                <div className="TEAM-RIGHT">
+                  <FittedTeamName
+                    name={gameState.rightTeam.name}
+                    className="team-name-right"
+                    color={gameState.rightTeam.colorMain}
+                  />
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {/* Extending Right Ticker Wing */}
-          <div className="lt-ticker-mask lt-ticker-mask-right" aria-hidden={!isRightOpen}>
-            <div className="lt-ticker-wing lt-ticker-wing-right">
-              {rightTickerNote && (
-                <div className="lt-ticker-note">
-                  <TickerArrowSvg color={rightArrowColor} />
-                  <span className="lt-ticker-note-text">{rightTickerNote}</span>
+              {/* Right Integrated Wing Content (clipped cleanly behind right-LG-slot) */}
+              <div className="lt-stats-mask lt-stats-mask-right" aria-hidden={!isRightOpen}>
+                <div className="lt-stats-slider lt-stats-slider-right">
+                  <WingLowerThirdContent
+                    side="right"
+                    lt={rightLt}
+                    team={gameState.rightTeam}
+                    leftTeam={gameState.leftTeam}
+                    rightTeam={gameState.rightTeam}
+                  />
                 </div>
-              )}
+              </div>
+
+              {/* Fixed Right Core (Score, Divider, Possession Arrow, Logo) */}
+              <div
+                className="right-LG-slot"
+                style={{ backgroundColor: gameState.rightTeam.colorTertiary }}
+              >
+                {rightLogoSrc ? (
+                  <img className="right-team-logo" src={rightLogoSrc} alt="Home Team Logo" />
+                ) : (
+                  <div className="right-team-logo placeholder" />
+                )}
+              </div>
+              <div
+                className="right-line"
+                style={{ backgroundColor: gameState.rightTeam.colorQuaternary }}
+              />
+
+              <div
+                className="possession-arrow-right"
+                style={{ opacity: gameState.rightTeam.possession && showPossession ? 1 : 0 }}
+              >
+                <PossessionArrow
+                  direction="right"
+                  color={gameState.rightTeam.colorQuaternary || '#0a285b'}
+                />
+              </div>
+
+              <div className="SCORE-RIGHT">
+                <AnimatedScore
+                  score={gameState.rightTeam.score}
+                  className="score-right"
+                  color={gameState.rightTeam.colorQuaternary}
+                  isHydration={isHydration}
+                  threePt={rightThreePt}
+                  threePtFlashColor={rightThreePtPalette.scoreFlashColor}
+                />
+              </div>
             </div>
           </div>
 
-          <div className="ticker-box" />
+          {/* Bottom Ticker Elements (Z-Index: 10 — Clipped at y=2013px behind Scorebug Bottom Edge) */}
+          <div className="bug-clip-ticker">
+            <div className="group-ticker">
+              {/* Extending Left Ticker Wing */}
+              <div className="lt-ticker-mask lt-ticker-mask-left" aria-hidden={!isLeftOpen}>
+                <div className="lt-ticker-wing lt-ticker-wing-left">
+                  {leftTickerNote && (
+                    <div className="lt-ticker-note">
+                      <TickerArrowSvg color={leftArrowColor} />
+                      <span className="lt-ticker-note-text">{leftTickerNote}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
 
-          <TimeoutsIndicator
-            timeouts={gameState.leftTeam.timeouts}
-            maxTimeouts={maxTimeouts}
-            className="TIMEOUTS-LEFT"
-            color="#efefefb6"
-          />
-          <TimeoutsIndicator
-            timeouts={gameState.rightTeam.timeouts}
-            maxTimeouts={maxTimeouts}
-            className="TIMEOUTS-RIGHT"
-            color="#efefefb6"
-          />
+              {/* Extending Right Ticker Wing */}
+              <div className="lt-ticker-mask lt-ticker-mask-right" aria-hidden={!isRightOpen}>
+                <div className="lt-ticker-wing lt-ticker-wing-right">
+                  {rightTickerNote && (
+                    <div className="lt-ticker-note">
+                      <TickerArrowSvg color={rightArrowColor} />
+                      <span className="lt-ticker-note-text">{rightTickerNote}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
 
-          <FoulIndicator
-            ownFouls={gameState.leftTeam.fouls}
-            opponentFouls={gameState.rightTeam.fouls}
-            bonusThreshold={bonusThreshold}
-            className="FOULS-LEFT"
-          />
-          <FoulIndicator
-            ownFouls={gameState.rightTeam.fouls}
-            opponentFouls={gameState.leftTeam.fouls}
-            bonusThreshold={bonusThreshold}
-            className="FOULS-RIGHT"
-          />
+              <div className="ticker-box" />
 
-          <div className="TICKER-TEXT">
-            <p className="banner-text">{gameState.banner}</p>
+              <TimeoutsIndicator
+                timeouts={gameState.leftTeam.timeouts}
+                maxTimeouts={maxTimeouts}
+                className="TIMEOUTS-LEFT"
+                color="#efefefb6"
+              />
+              <TimeoutsIndicator
+                timeouts={gameState.rightTeam.timeouts}
+                maxTimeouts={maxTimeouts}
+                className="TIMEOUTS-RIGHT"
+                color="#efefefb6"
+              />
+
+              <FoulIndicator
+                ownFouls={gameState.leftTeam.fouls}
+                opponentFouls={gameState.rightTeam.fouls}
+                bonusThreshold={bonusThreshold}
+                className="FOULS-LEFT"
+              />
+              <FoulIndicator
+                ownFouls={gameState.rightTeam.fouls}
+                opponentFouls={gameState.leftTeam.fouls}
+                bonusThreshold={bonusThreshold}
+                className="FOULS-RIGHT"
+              />
+
+              <div className="TICKER-TEXT">
+                <p className="banner-text">{gameState.banner}</p>
+              </div>
+            </div>
           </div>
-        </div>
 
-        {/* 3-Point Foam Glove Celebration Layers (Z-Index: 55, bottom-clipped at pill edge) */}
-        {leftThreePt.active && (
-          <ThreePointGloveBurst
-            side="left"
-            animKey={leftThreePt.animKey}
-            palette={leftThreePtPalette}
-          />
-        )}
-        {rightThreePt.active && (
-          <ThreePointGloveBurst
-            side="right"
-            animKey={rightThreePt.animKey}
-            palette={rightThreePtPalette}
-          />
-        )}
+          {/* 3-Point Foam Glove Celebration Layers (Z-Index: 55, bottom-clipped at pill edge) */}
+          {leftThreePt.active && (
+            <ThreePointGloveBurst
+              side="left"
+              animKey={leftThreePt.animKey}
+              palette={leftThreePtPalette}
+            />
+          )}
+          {rightThreePt.active && (
+            <ThreePointGloveBurst
+              side="right"
+              animKey={rightThreePt.animKey}
+              palette={rightThreePtPalette}
+            />
+          )}
         </div>
 
         {/* Standalone Broadcast Lower-Thirds (All 6 Formats · Away / Home / Neutral) */}
