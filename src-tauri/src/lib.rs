@@ -94,7 +94,7 @@ impl AppManager {
             running: Mutex::new(None),
             port: AtomicU16::new(DEFAULT_PORT),
             client_count: AtomicUsize::new(0),
-            minimize_to_tray: AtomicBool::new(true),
+            minimize_to_tray: AtomicBool::new(false),
             window_visible: AtomicBool::new(true),
             last_error: std::sync::Mutex::new(None),
             logs: std::sync::Mutex::new(VecDeque::with_capacity(MAX_LOG_BUFFER)),
@@ -412,6 +412,184 @@ fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| format!("Failed to open URL: {e}"))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct AppWindowSpec {
+    label: &'static str,
+    path: &'static str,
+    title: &'static str,
+    width: f64,
+    height: f64,
+    min_width: f64,
+    min_height: f64,
+}
+
+const APP_WINDOW_SPECS: &[(&str, AppWindowSpec)] = &[
+    (
+        "control",
+        AppWindowSpec {
+            label: "app-control-panel",
+            path: "/",
+            title: "KGJL Scorebug — Control Panel",
+            width: 1380.0,
+            height: 860.0,
+            min_width: 420.0,
+            min_height: 620.0,
+        },
+    ),
+    (
+        "broadcast",
+        AppWindowSpec {
+            label: "app-broadcast-panel",
+            path: "/BroadcastPanel",
+            title: "KGJL Scorebug — Broadcast Panel",
+            width: 1520.0,
+            height: 920.0,
+            min_width: 1024.0,
+            min_height: 680.0,
+        },
+    ),
+    (
+        "stats",
+        AppWindowSpec {
+            label: "app-stats-panel",
+            path: "/StatsPanel",
+            title: "KGJL Scorebug — Stats Panel (Beta)",
+            width: 1260.0,
+            height: 820.0,
+            min_width: 720.0,
+            min_height: 580.0,
+        },
+    ),
+    (
+        "scoreboard",
+        AppWindowSpec {
+            label: "app-tv-scoreboard",
+            path: "/TVScoreboard",
+            title: "KGJL Scorebug — TV Scoreboard",
+            width: 1280.0,
+            height: 720.0,
+            min_width: 640.0,
+            min_height: 360.0,
+        },
+    ),
+    (
+        "main-overlay",
+        AppWindowSpec {
+            label: "app-main-overlay",
+            path: "/MainOverlay",
+            title: "KGJL Scorebug — Main Overlay",
+            width: 1280.0,
+            height: 720.0,
+            min_width: 640.0,
+            min_height: 360.0,
+        },
+    ),
+    (
+        "overlay2",
+        AppWindowSpec {
+            label: "app-overlay-2",
+            path: "/Overlay2",
+            title: "KGJL Scorebug — Overlay 2",
+            width: 1280.0,
+            height: 720.0,
+            min_width: 640.0,
+            min_height: 360.0,
+        },
+    ),
+    (
+        "overlay3",
+        AppWindowSpec {
+            label: "app-overlay-3",
+            path: "/Overlay3",
+            title: "KGJL Scorebug — Overlay 3",
+            width: 1280.0,
+            height: 720.0,
+            min_width: 640.0,
+            min_height: 360.0,
+        },
+    ),
+];
+
+fn resolve_app_window_spec(view: &str) -> Option<AppWindowSpec> {
+    let key = view.trim().to_ascii_lowercase();
+    APP_WINDOW_SPECS
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, spec)| *spec)
+}
+
+fn open_or_focus_app_window(
+    app: &AppHandle,
+    manager: &AppManager,
+    port: u16,
+    view: &str,
+) -> Result<(), String> {
+    let spec = resolve_app_window_spec(view)
+        .ok_or_else(|| format!("Unknown desktop window view: '{view}'"))?;
+
+    if let Some(existing) = app.get_webview_window(spec.label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let url = tauri::Url::parse(&format!("http://127.0.0.1:{port}{}", spec.path))
+        .map_err(|e| format!("Invalid window URL: {e}"))?;
+
+    let mut builder = WebviewWindowBuilder::new(app, spec.label, WebviewUrl::External(url))
+        .title(spec.title)
+        .inner_size(spec.width, spec.height)
+        .min_inner_size(spec.min_width, spec.min_height)
+        .resizable(true)
+        .center();
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder
+            .icon(icon.clone())
+            .map_err(|e| format!("Failed to attach window icon: {e}"))?;
+    }
+
+    let win = builder
+        .build()
+        .map_err(|e| format!("Failed to open {} window: {e}", spec.title))?;
+    let _ = win.show();
+    let _ = win.set_focus();
+
+    manager.push_log("INFO", &format!("Opened native window: {}", spec.title));
+    Ok(())
+}
+
+fn close_all_child_windows(app: &AppHandle) {
+    if let Some(proj) = app.get_webview_window(PROJECTOR_WINDOW_LABEL) {
+        let _ = proj.set_always_on_top(false);
+        let _ = proj.set_fullscreen(false);
+        let _ = proj.hide();
+        let _ = proj.close();
+    }
+    for (_, spec) in APP_WINDOW_SPECS {
+        if let Some(win) = app.get_webview_window(spec.label) {
+            let _ = win.close();
+        }
+    }
+}
+
+#[tauri::command]
+async fn open_app_window(
+    app: AppHandle,
+    manager: State<'_, Arc<AppManager>>,
+    view: String,
+) -> Result<(), String> {
+    let port = {
+        let guard = manager.running.lock().await;
+        match guard.as_ref() {
+            Some(srv) => srv.port,
+            None => return Err("Start the server before opening this window.".to_string()),
+        }
+    };
+    open_or_focus_app_window(&app, manager.inner(), port, &view)
+}
+
 #[tauri::command]
 fn open_data_dir(app: AppHandle, manager: State<'_, Arc<AppManager>>) -> Result<(), String> {
     std::fs::create_dir_all(&manager.data_dir)
@@ -673,13 +851,21 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "show", "Show Launcher", true, None::<&str>)?;
             let open_cp_item =
                 MenuItem::with_id(app, "open_cp", "Open Control Panel", true, None::<&str>)?;
+            let open_bp_item =
+                MenuItem::with_id(app, "open_bp", "Open Broadcast Panel", true, None::<&str>)?;
             let restart_item =
                 MenuItem::with_id(app, "restart", "Restart Server", true, None::<&str>)?;
             let quit_item =
                 MenuItem::with_id(app, "quit", "Quit KGJL Scorebug", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
-                &[&show_item, &open_cp_item, &restart_item, &quit_item],
+                &[
+                    &show_item,
+                    &open_cp_item,
+                    &open_bp_item,
+                    &restart_item,
+                    &quit_item,
+                ],
             )?;
 
             let mut tray_builder = TrayIconBuilder::new()
@@ -701,9 +887,14 @@ pub fn run() {
                     match event.id.as_ref() {
                         "show" => show_main_window(app_handle),
                         "open_cp" => {
+                            let app_clone = app_handle.clone();
                             let port = mgr.port.load(Ordering::Relaxed);
-                            let url = format!("http://localhost:{port}/");
-                            let _ = app_handle.opener().open_url(url, None::<&str>);
+                            let _ = open_or_focus_app_window(&app_clone, &mgr, port, "control");
+                        }
+                        "open_bp" => {
+                            let app_clone = app_handle.clone();
+                            let port = mgr.port.load(Ordering::Relaxed);
+                            let _ = open_or_focus_app_window(&app_clone, &mgr, port, "broadcast");
                         }
                         "restart" => {
                             tauri::async_runtime::spawn(async move {
@@ -713,10 +904,7 @@ pub fn run() {
                         "quit" => {
                             let app_clone = app_handle.clone();
                             tauri::async_runtime::spawn(async move {
-                                if let Some(proj) = app_clone.get_webview_window(PROJECTOR_WINDOW_LABEL) {
-                                    let _ = proj.set_fullscreen(false);
-                                    let _ = proj.close();
-                                }
+                                close_all_child_windows(&app_clone);
                                 mgr.stop().await;
                                 app_clone.exit(0);
                             });
@@ -777,10 +965,7 @@ pub fn run() {
                                 "Launcher minimized to system tray. Server is still running.",
                             );
                         } else {
-                            if let Some(proj) = app_handle.get_webview_window(PROJECTOR_WINDOW_LABEL) {
-                                let _ = proj.set_fullscreen(false);
-                                let _ = proj.close();
-                            }
+                            close_all_child_windows(&app_handle);
                             mgr.stop().await;
                             app_handle.exit(0);
                         }
@@ -799,6 +984,7 @@ pub fn run() {
             restart_server,
             set_minimize_to_tray,
             open_external_url,
+            open_app_window,
             open_data_dir,
             open_logs_dir,
             list_monitors,
@@ -813,4 +999,27 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running KGJL Scorebug desktop app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_app_window_spec;
+
+    #[test]
+    fn test_resolve_app_window_spec_all_views() {
+        for (key, expected_path) in [
+            ("control", "/"),
+            ("broadcast", "/BroadcastPanel"),
+            ("stats", "/StatsPanel"),
+            ("scoreboard", "/TVScoreboard"),
+            ("main-overlay", "/MainOverlay"),
+            ("overlay2", "/Overlay2"),
+            ("overlay3", "/Overlay3"),
+        ] {
+            let spec = resolve_app_window_spec(key).expect("expected valid window spec");
+            assert_eq!(spec.path, expected_path);
+            assert!(spec.title.starts_with("KGJL Scorebug"));
+        }
+        assert!(resolve_app_window_spec("unknown").is_none());
+    }
 }

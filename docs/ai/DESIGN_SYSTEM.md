@@ -30,6 +30,9 @@ All operator surfaces mount `useOperatorSurface()`, which sets `data-ui-surface=
 - **Mobile (`<= 640px`)**:
   - Solid opaque sticky Header + Live Scorebug Preview dock (`ResizeObserver` `--cp-header-h`) with zero translucent bleed-through and zero title/status overlap.
   - Compact side-by-side Away/Home cards (showing short `TO` label), horizontal Possession/Swap strip, and above-the-fold Game Clock & Shot Clock accessible without scrolling.
+- **Desktop Launcher (`Launcher.jsx/.css`, `1080×820` default, `minWidth: 760px`)**:
+  - Single unified sticky topbar combining brand/version, 3-page `<nav aria-label="Launcher Pages">` (`Dashboard` / `Clients` / `Logs` using `aria-current="page"` + `::after` shape-based underline, never `role="tablist"`), live server status pill, and `Settings`.
+  - Tight 2-column Dashboard (`minmax(0, 1.38fr) minmax(0, 1fr)`): Live Monitor + Server Engine on Row 1; Operator Workspaces & Broadcast Outputs (each offering native `▣ Window`, `↗ Browser`, and `⎘ Copy` actions) paired with HDMI Projector & horizontal Mobile LAN QR card on Row 2; compact bottom Latest Activity strip linking to the full-height `Logs` page.
 
 ## 3. Integrated Scrollbars & Modern Web Guidance Standards
 - **Integrated Scrollbars**: Scoped strictly to `html[data-ui-surface="operator"]` and internal scrollers (`.cp-modal-body`, `.ln-log-stream`, `.sp-history-list`):

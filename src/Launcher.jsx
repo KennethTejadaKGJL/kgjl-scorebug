@@ -65,7 +65,7 @@ export default function Launcher() {
     error: null,
     dataDir: '',
     logsDir: '',
-    minimizeToTray: true,
+    minimizeToTray: false,
     version: '0.6.1',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
@@ -81,7 +81,7 @@ export default function Launcher() {
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedTarget, setCopiedTarget] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activePage, setActivePage] = useState('overview');
+  const [activePage, setActivePage] = useState('dashboard');
   const [clients, setClients] = useState([]);
   const [blockedIps, setBlockedIps] = useState([]);
   const [clientActionError, setClientActionError] = useState(null);
@@ -89,13 +89,14 @@ export default function Launcher() {
   const [selectedMonitor, setSelectedMonitor] = useState(0);
   const [projector, setProjector] = useState({ open: false, monitorIndex: null, monitorName: null });
   const [projectorError, setProjectorError] = useState(null);
+  const [windowError, setWindowError] = useState(null);
 
   useEffect(() => {
     syncUiPreferencesFromServer(gameState.uiTheme, gameState.uiStyle);
   }, [gameState.uiTheme, gameState.uiStyle]);
 
   const previewRef = useRef(null);
-  const [previewScale, setPreviewScale] = useState(0.5);
+  const [previewScale, setPreviewScale] = useState(0.42);
   const logEndRef = useRef(null);
 
   useEffect(() => {
@@ -122,7 +123,7 @@ export default function Launcher() {
     return () => observer.disconnect();
   }, [activePage]);
 
-  // Connect to Tauri backend events & commands (or browser preview fallback when ?launcher=true)
+  // Connect to Tauri backend events & commands (or browser preview fallback when /Launcher)
   useEffect(() => {
     let cancelled = false;
     const unlisteners = [];
@@ -258,7 +259,7 @@ export default function Launcher() {
       };
     }
 
-    // Browser preview fallback (?launcher=true)
+    // Browser preview fallback (/Launcher)
     fetch('/api/ip')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -343,12 +344,12 @@ export default function Launcher() {
     };
   }, [lanUrl]);
 
-  // Auto-scroll live logs
+  // Auto-scroll live logs when viewing the Logs page
   useEffect(() => {
-    if (autoScroll && logEndRef.current) {
+    if (activePage === 'logs' && autoScroll && logEndRef.current) {
       logEndRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [logs, autoScroll]);
+  }, [logs, autoScroll, activePage]);
 
   const parsedPort = Number(portInput);
   const isPortValid = Number.isInteger(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535;
@@ -356,6 +357,7 @@ export default function Launcher() {
 
   const handleStart = async () => {
     if (!isTauri || !isPortValid) return;
+    setWindowError(null);
     setBusyAction('start');
     try {
       const next = await invoke('start_server', { port: parsedPort });
@@ -369,6 +371,7 @@ export default function Launcher() {
 
   const handleStop = async () => {
     if (!isTauri) return;
+    setWindowError(null);
     setBusyAction('stop');
     try {
       const next = await invoke('stop_server');
@@ -380,6 +383,7 @@ export default function Launcher() {
 
   const handleRestart = async () => {
     if (!isTauri || !isPortValid) return;
+    setWindowError(null);
     setBusyAction('restart');
     try {
       const next = await invoke('restart_server', { port: parsedPort });
@@ -399,13 +403,37 @@ export default function Launcher() {
     }
   };
 
-  const openUrl = async (url) => {
-    if (isTauri) {
-      await invoke('open_external_url', { url });
-    } else {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
-  };
+  const openAppWindow = useCallback(
+    async (view, fallbackUrl) => {
+      setWindowError(null);
+      if (isTauri) {
+        try {
+          await invoke('open_app_window', { view });
+        } catch (err) {
+          setWindowError(String(err));
+        }
+      } else {
+        window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+      }
+    },
+    [isTauri],
+  );
+
+  const openExternalUrl = useCallback(
+    async (url) => {
+      setWindowError(null);
+      if (isTauri) {
+        try {
+          await invoke('open_external_url', { url });
+        } catch (err) {
+          setWindowError(String(err));
+        }
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    },
+    [isTauri],
+  );
 
   const copyText = async (key, text) => {
     try {
@@ -482,6 +510,13 @@ export default function Launcher() {
     });
   }, [logs, logFilter, logSearch]);
 
+  const errorLogCount = useMemo(
+    () => logs.filter((entry) => entry.level === 'ERROR' || entry.level === 'WARN').length,
+    [logs],
+  );
+
+  const latestLog = logs.length > 0 ? logs[logs.length - 1] : null;
+
   const handleCopyLogs = () => {
     const text = filteredLogs
       .map((l) => `[${l.timestamp}] [${l.level}] ${l.message}`)
@@ -502,7 +537,7 @@ export default function Launcher() {
         wsRef.current.send(JSON.stringify(patch));
       }
     },
-    [isTauri]
+    [isTauri],
   );
 
   const handleFieldChange = useCallback(
@@ -515,7 +550,7 @@ export default function Launcher() {
         sendPatch({ [name]: value });
       }
     },
-    [sendPatch]
+    [sendPatch],
   );
 
   const handleSwapTeams = useCallback(() => {
@@ -534,7 +569,7 @@ export default function Launcher() {
         shotClock: formatShotClock(cur.shotClockMs, mode),
       });
     },
-    [sendPatch]
+    [sendPatch],
   );
 
   const handleLogoUpload = useCallback(
@@ -547,7 +582,7 @@ export default function Launcher() {
         })
         .catch(() => {});
     },
-    [sendPatch]
+    [sendPatch],
   );
 
   const handleLogoReset = useCallback(
@@ -555,7 +590,7 @@ export default function Launcher() {
       if (target === 'mainLogo') sendPatch({ mainLogo: null });
       else sendPatch({ [target]: { logo: null } });
     },
-    [sendPatch]
+    [sendPatch],
   );
 
   const handleRefreshClients = async () => {
@@ -613,83 +648,161 @@ export default function Launcher() {
   const statusBadgeLabel = status.error
     ? 'Port Error'
     : status.running
-      ? 'Running'
+      ? `Running :${status.port}`
       : 'Stopped';
+
+  const workspaceItems = [
+    {
+      id: 'control',
+      title: 'Control Panel',
+      route: '/',
+      hint: 'Scores, clocks, timeouts & fouls',
+      url: localUrl,
+      copyKey: 'control',
+      windowVariant: 'ln-btn-primary',
+      badge: 'Core',
+    },
+    {
+      id: 'broadcast',
+      title: 'Broadcast Panel',
+      route: '/BroadcastPanel',
+      hint: 'Lower-thirds, graphics & multi-overlay playout',
+      url: broadcastUrl,
+      copyKey: 'broadcast',
+      windowVariant: 'ln-btn-accent',
+      badge: 'Playout',
+    },
+    {
+      id: 'stats',
+      title: 'Stats Panel',
+      route: '/StatsPanel',
+      hint: 'FIBA shot chart & player tracking',
+      url: statsUrl,
+      copyKey: 'stats',
+      windowVariant: '',
+      badge: 'Beta',
+    },
+  ];
+
+  const outputItems = [
+    {
+      id: 'main-overlay',
+      title: 'Main Overlay',
+      route: '/MainOverlay',
+      spec: '4K OBS',
+      url: overlayUrl,
+      copyKey: 'obs',
+      primaryCopy: true,
+    },
+    {
+      id: 'overlay2',
+      title: 'Overlay 2',
+      route: '/Overlay2',
+      spec: '4K OBS',
+      url: overlay2Url,
+      copyKey: 'ov2',
+      primaryCopy: false,
+    },
+    {
+      id: 'overlay3',
+      title: 'Overlay 3',
+      route: '/Overlay3',
+      spec: '4K OBS',
+      url: overlay3Url,
+      copyKey: 'ov3',
+      primaryCopy: false,
+    },
+    {
+      id: 'scoreboard',
+      title: 'TV Scoreboard',
+      route: '/TVScoreboard',
+      spec: '1080p',
+      url: scoreboardUrl,
+      copyKey: 'tv',
+      primaryCopy: false,
+    },
+  ];
 
   return (
     <div className="ln">
-      {/* Header */}
-      <header className="ln-header">
+      {/* Unified Studio Command Topbar */}
+      <header className="ln-topbar">
         <div className="ln-brand">
           <img src={mainLogoAsset} alt="KGJL Logo" className="ln-logo" />
-          <div>
+          <div className="ln-brand-text">
             <div className="ln-title-row">
               <h1 className="ln-title">KGJL Scorebug</h1>
               <span className="ln-version">v{status.version}</span>
             </div>
-            <p className="ln-subtitle">Desktop Broadcast Server &amp; Live Monitor · by Kenneth Tejada</p>
+            <p className="ln-subtitle">Broadcast Server · by Kenneth Tejada</p>
           </div>
         </div>
 
-        <div className="ln-header-badges">
+        <nav className="ln-nav" aria-label="Launcher Pages">
           <button
             type="button"
-            className="ln-pref-btn"
+            className={`ln-nav-tab ${activePage === 'dashboard' ? 'is-active' : ''}`}
+            aria-current={activePage === 'dashboard' ? 'page' : undefined}
+            onClick={() => setActivePage('dashboard')}
+          >
+            Dashboard
+          </button>
+          <button
+            type="button"
+            className={`ln-nav-tab ${activePage === 'clients' ? 'is-active' : ''}`}
+            aria-current={activePage === 'clients' ? 'page' : undefined}
+            onClick={() => {
+              setActivePage('clients');
+              handleRefreshClients();
+            }}
+          >
+            Clients
+            <span className="ln-nav-count">{clients.length || status.clientCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`ln-nav-tab ${activePage === 'logs' ? 'is-active' : ''}`}
+            aria-current={activePage === 'logs' ? 'page' : undefined}
+            onClick={() => setActivePage('logs')}
+          >
+            Logs
+            <span className={`ln-nav-count ${errorLogCount > 0 ? 'is-warn' : ''}`}>
+              {logs.length}
+            </span>
+          </button>
+        </nav>
+
+        <div className="ln-topbar-right">
+          <span className={`ln-pill ${statusBadgeClass}`} title={status.running ? localUrl : 'Server stopped'}>
+            <span className="ln-dot" aria-hidden="true" />
+            {statusBadgeLabel}
+          </span>
+          <button
+            type="button"
+            className="ln-btn ln-btn-sm"
             title="Open Broadcast & Appearance Settings"
             onClick={() => setSettingsOpen(true)}
             disabled={!status.running}
           >
             ⚙ Settings
           </button>
-          <span className={`ln-pill ${statusBadgeClass}`}>
-            <span className="ln-dot" aria-hidden="true" />
-            {statusBadgeLabel}
-          </span>
-          <button
-            type="button"
-            className="ln-pill ln-pill-muted ln-pill-btn"
-            onClick={() => setActivePage('clients')}
-            title="Manage Connected Clients"
-          >
-            {status.clientCount} {status.clientCount === 1 ? 'client' : 'clients'}
-          </button>
         </div>
       </header>
 
-      {/* Page Navigation */}
-      <nav className="ln-nav-bar" aria-label="Launcher Pages">
-        <button
-          type="button"
-          className={`ln-nav-tab ${activePage === 'overview' ? 'is-active' : ''}`}
-          aria-current={activePage === 'overview' ? 'page' : undefined}
-          onClick={() => setActivePage('overview')}
-        >
-          Overview
-        </button>
-        <button
-          type="button"
-          className={`ln-nav-tab ${activePage === 'clients' ? 'is-active' : ''}`}
-          aria-current={activePage === 'clients' ? 'page' : undefined}
-          onClick={() => {
-            setActivePage('clients');
-            handleRefreshClients();
-          }}
-        >
-          Clients
-          <span className="ln-nav-count">{clients.length || status.clientCount}</span>
-        </button>
-      </nav>
-
       <main className="ln-body">
-        {/* Startup / Port Error Alert */}
         {status.error && (
           <div className="ln-alert" role="alert">
             <strong>Server Error:</strong> {status.error}
           </div>
         )}
+        {windowError && (
+          <div className="ln-alert" role="alert">
+            <strong>Window Error:</strong> {windowError}
+          </div>
+        )}
 
         {activePage === 'clients' ? (
-          <>
+          <div className="ln-page-stack">
             <section className="ln-card">
               <div className="ln-card-header">
                 <div className="ln-card-title-group">
@@ -709,7 +822,7 @@ export default function Launcher() {
               </div>
 
               {clientActionError && (
-                <div className="ln-projector-error" role="alert" style={{ marginBottom: 10 }}>
+                <div className="ln-inline-error" role="alert">
                   {clientActionError}
                 </div>
               )}
@@ -720,7 +833,7 @@ export default function Launcher() {
                 </div>
               ) : clients.length === 0 ? (
                 <div className="ln-clients-empty">
-                  No clients currently connected. Open the Control Panel, OBS Overlay, TV Scoreboard, or scan the QR code from a phone/tablet to see them here.
+                  No clients currently connected. Open a workspace window, OBS Overlay, TV Scoreboard, or scan the QR code from a phone/tablet to see them here.
                 </div>
               ) : (
                 <div className="ln-clients-list">
@@ -730,9 +843,7 @@ export default function Launcher() {
                         <div className="ln-client-top">
                           <span className="ln-client-role">{client.role}</span>
                           <code className="ln-client-page">{client.page}</code>
-                          {client.isLocal && (
-                            <span className="ln-game-badge">Host PC</span>
-                          )}
+                          {client.isLocal && <span className="ln-game-badge">Host PC</span>}
                         </div>
                         <div className="ln-client-meta">
                           <span>🖥 {client.device}</span>
@@ -790,340 +901,493 @@ export default function Launcher() {
                 </div>
               </section>
             )}
-          </>
-        ) : (
-          <>
-
-        {/* Live Cropped Scorebug Preview */}
-        <section className="ln-card ln-preview-card">
-          <div className="ln-card-header">
-            <div className="ln-card-title-group">
-              <span className="ln-section-label">Live Scorebug Preview</span>
-              <span className={`ln-game-badge ${gameState.isGameActive ? 'is-active' : ''}`}>
-                {gameState.isGameActive
-                  ? `Active · ${gameState.period} · ${gameState.clock}`
-                  : 'Standby'}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="ln-text-btn"
-              onClick={() => openUrl(overlayUrl)}
-              disabled={!status.running}
-            >
-              ↗ Open 4K Overlay (3840×2160)
-            </button>
           </div>
-          <div ref={previewRef} className="ln-preview-shell">
-            <div
-              className="ln-preview-stage"
-              style={{ transform: `scale(${previewScale})` }}
-            >
-              <div className="ln-preview-canvas">
-                <ScoreboardUI gameState={gameState} scorebugOnly />
+        ) : activePage === 'logs' ? (
+          <section className="ln-card ln-logs-page-card">
+            <div className="ln-logs-toolbar">
+              <div className="ln-logs-left">
+                <span className="ln-section-label ln-no-margin">Live Server &amp; Game Logs</span>
+                <div className="ln-filter-pills">
+                  {LOG_FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`ln-filter-pill ${logFilter === f.id ? 'is-active' : ''}`}
+                      onClick={() => setLogFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Controls + Mobile LAN QR Grid */}
-        <div className="ln-grid">
-          {/* Server Controls & Quick Actions */}
-          <section className="ln-card ln-controls-card">
-            <div className="ln-section-label">Server Controls</div>
-
-            <div className="ln-btn-row">
-              <button
-                type="button"
-                className="ln-btn ln-btn-start"
-                onClick={handleStart}
-                disabled={!isTauri || status.running || busyAction !== null || !isPortValid}
-              >
-                {busyAction === 'start' ? 'Starting…' : '▶ Start'}
-              </button>
-              <button
-                type="button"
-                className="ln-btn ln-btn-stop"
-                onClick={handleStop}
-                disabled={!isTauri || !status.running || busyAction !== null}
-              >
-                {busyAction === 'stop' ? 'Stopping…' : '■ Stop'}
-              </button>
-              <button
-                type="button"
-                className="ln-btn ln-btn-accent"
-                onClick={handleRestart}
-                disabled={!isTauri || busyAction !== null || !isPortValid}
-              >
-                {busyAction === 'restart' ? 'Restarting…' : '↻ Restart'}
-              </button>
-            </div>
-
-            <div className="ln-port-row">
-              <label htmlFor="launcher-port" className="ln-port-label">
-                Port
-              </label>
-              <input
-                id="launcher-port"
-                type="number"
-                min="1024"
-                max="65535"
-                className={`ln-input ln-port-input ${!isPortValid ? 'is-invalid' : ''}`}
-                value={portInput}
-                onChange={(e) => setPortInput(e.target.value)}
-              />
-              {portChanged && status.running && (
-                <button
-                  type="button"
-                  className="ln-btn ln-btn-sm ln-btn-accent"
-                  onClick={handleRestart}
-                  disabled={!isTauri || busyAction !== null}
-                >
-                  Apply &amp; Restart
-                </button>
-              )}
-              <span className="ln-port-url">
-                {status.running ? localUrl : 'Server stopped'}
-              </span>
-            </div>
-
-            <div className="ln-divider" />
-
-            <div className="ln-section-label">Quick Actions</div>
-            <div className="ln-actions-grid">
-              <button
-                type="button"
-                className="ln-btn ln-btn-primary"
-                onClick={() => openUrl(localUrl)}
-                disabled={!status.running}
-              >
-                ↗ Open Control Panel
-              </button>
-              <button
-                type="button"
-                className="ln-btn ln-btn-accent"
-                onClick={() => openUrl(broadcastUrl)}
-                disabled={!status.running}
-              >
-                🎬 Broadcast Panel
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => copyText('obs', overlayUrl)}
-              >
-                {copiedTarget === 'obs' ? '✓ Copied /MainOverlay' : '⎘ Copy /MainOverlay'}
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => copyText('ov2', overlay2Url)}
-              >
-                {copiedTarget === 'ov2' ? '✓ Copied /Overlay2' : '⎘ Copy /Overlay2'}
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => copyText('ov3', overlay3Url)}
-              >
-                {copiedTarget === 'ov3' ? '✓ Copied /Overlay3' : '⎘ Copy /Overlay3'}
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => openUrl(scoreboardUrl)}
-                disabled={!status.running}
-              >
-                📺 Open TV Scoreboard
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => openUrl(statsUrl)}
-                disabled={!status.running}
-              >
-                📊 Open Stats Panel (Beta)
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => isTauri && invoke('open_logs_dir')}
-                disabled={!isTauri}
-              >
-                📂 Open Logs Folder
-              </button>
-              <button
-                type="button"
-                className="ln-btn"
-                onClick={() => isTauri && invoke('open_data_dir')}
-                disabled={!isTauri}
-              >
-                🗂 Open Data Folder
-              </button>
-            </div>
-
-            <div className="ln-divider" />
-
-            <div className="ln-projector-header">
-              <span className="ln-section-label ln-no-margin">HDMI TV / LED Wall Projector</span>
-              <span className={`ln-game-badge ${projector.open ? 'is-active' : ''}`}>
-                {projector.open
-                  ? `Live · ${projector.monitorName || 'Display'}`
-                  : isTauri
-                    ? 'Ready'
-                    : 'Desktop App Only'}
-              </span>
-            </div>
-            <div className="ln-projector-row">
-              <select
-                aria-label="Target HDMI display"
-                className="ln-projector-select"
-                value={selectedMonitor}
-                onChange={(e) => setSelectedMonitor(Number(e.target.value))}
-                disabled={!isTauri || monitors.length === 0}
-              >
-                {monitors.length === 0 ? (
-                  <option value={0}>
-                    {isTauri ? 'No displays detected' : 'Available in Desktop App'}
-                  </option>
-                ) : (
-                  monitors.map((m) => (
-                    <option key={m.index} value={m.index}>
-                      {m.name} · {m.width}×{m.height}
-                      {m.isPrimary ? ' (Primary)' : ''}
-                    </option>
-                  ))
-                )}
-              </select>
-              <button
-                type="button"
-                className="ln-btn ln-btn-sm"
-                title="Refresh connected displays"
-                onClick={handleRefreshMonitors}
-                disabled={!isTauri}
-              >
-                ↻
-              </button>
-              {projector.open && projector.monitorIndex === selectedMonitor ? (
-                <button
-                  type="button"
-                  className="ln-btn ln-btn-sm ln-btn-stop"
-                  onClick={handleCloseProjector}
-                  disabled={!isTauri || busyAction !== null}
-                >
-                  ■ Close Projector
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="ln-btn ln-btn-sm ln-btn-primary"
-                  onClick={handleOpenProjector}
-                  disabled={!isTauri || !status.running || monitors.length === 0 || busyAction !== null}
-                >
-                  {projector.open ? '↗ Move Projector' : '🖥 Project Fullscreen'}
-                </button>
-              )}
-              {projector.open && projector.monitorIndex !== selectedMonitor && (
-                <button
-                  type="button"
-                  className="ln-btn ln-btn-sm ln-btn-stop"
-                  onClick={handleCloseProjector}
-                  disabled={!isTauri || busyAction !== null}
-                >
-                  ■ Close
-                </button>
-              )}
-            </div>
-            {projectorError && (
-              <div className="ln-projector-error" role="alert">
-                {projectorError}
-              </div>
-            )}
-
-            <label className="ln-tray-toggle" htmlFor="tray-toggle">
-              <input
-                id="tray-toggle"
-                type="checkbox"
-                checked={status.minimizeToTray}
-                onChange={handleToggleMinimizeToTray}
-              />
-              <span>Minimize to system tray when closing window while server is running</span>
-            </label>
-          </section>
-
-          {/* Mobile / Tablet LAN QR Card */}
-          <section className="ln-card ln-qr-card">
-            <div className="ln-section-label">Mobile &amp; Tablet Control</div>
-            <div className="ln-qr-box">
-              {qrDataUrl ? (
-                <img src={qrDataUrl} alt={`QR code for ${lanUrl}`} className="ln-qr-img" />
-              ) : (
-                <div className="ln-qr-placeholder">Generating QR…</div>
-              )}
-            </div>
-            <div className="ln-qr-url-row">
-              <code className="ln-qr-url">{lanUrl}</code>
-              <button
-                type="button"
-                className="ln-btn ln-btn-sm"
-                onClick={() => copyText('lan', lanUrl)}
-              >
-                {copiedTarget === 'lan' ? '✓' : 'Copy'}
-              </button>
-            </div>
-            <p className="ln-qr-hint">
-              Scan with any phone or tablet on the same Wi-Fi network to control scores &amp; clocks.
-            </p>
-          </section>
-        </div>
-
-        {/* Live Logs Viewer */}
-        <section className="ln-card ln-logs-card">
-          <div className="ln-logs-toolbar">
-            <div className="ln-logs-left">
-              <span className="ln-section-label ln-no-margin">Live Logs</span>
-              <div className="ln-filter-pills">
-                {LOG_FILTERS.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className={`ln-filter-pill ${logFilter === f.id ? 'is-active' : ''}`}
-                    onClick={() => setLogFilter(f.id)}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="ln-logs-right">
-              <input
-                type="search"
-                aria-label="Search logs"
-                className="ln-input ln-log-search"
-                placeholder="Search logs…"
-                value={logSearch}
-                onChange={(e) => setLogSearch(e.target.value)}
-              />
-              <label className="ln-autoscroll">
+              <div className="ln-logs-right">
                 <input
-                  type="checkbox"
-                  checked={autoScroll}
-                  onChange={(e) => setAutoScroll(e.target.checked)}
+                  type="search"
+                  aria-label="Search logs"
+                  className="ln-input ln-log-search"
+                  placeholder="Search logs…"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
                 />
-                Auto
-              </label>
-              <button type="button" className="ln-btn ln-btn-sm" onClick={handleCopyLogs}>
-                {copiedTarget === 'logs' ? '✓ Copied' : 'Copy'}
-              </button>
-              <button type="button" className="ln-btn ln-btn-sm ln-btn-sub" onClick={handleClearLogs}>
-                Clear
-              </button>
+                <label className="ln-autoscroll">
+                  <input
+                    type="checkbox"
+                    checked={autoScroll}
+                    onChange={(e) => setAutoScroll(e.target.checked)}
+                  />
+                  Auto
+                </label>
+                <button type="button" className="ln-btn ln-btn-sm" onClick={handleCopyLogs}>
+                  {copiedTarget === 'logs' ? '✓ Copied' : 'Copy'}
+                </button>
+                <button type="button" className="ln-btn ln-btn-sm ln-btn-sub" onClick={handleClearLogs}>
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  className="ln-btn ln-btn-sm"
+                  onClick={() => isTauri && invoke('open_logs_dir')}
+                  disabled={!isTauri}
+                  title="Open Logs folder in file explorer"
+                >
+                  📂 Logs
+                </button>
+                <button
+                  type="button"
+                  className="ln-btn ln-btn-sm"
+                  onClick={() => isTauri && invoke('open_data_dir')}
+                  disabled={!isTauri}
+                  title="Open Data folder in file explorer"
+                >
+                  🗂 Data
+                </button>
+              </div>
             </div>
-          </div>
 
-          <LogStream filteredLogs={filteredLogs} logEndRef={logEndRef} />
-        </section>
-          </>
+            <LogStream filteredLogs={filteredLogs} logEndRef={logEndRef} />
+          </section>
+        ) : (
+          <div className="ln-dashboard">
+            {/* Row 1: Live Scorebug Monitor + Server Engine */}
+            <div className="ln-row-grid">
+              <section className="ln-card ln-monitor-card">
+                <div className="ln-card-header">
+                  <div className="ln-card-title-group">
+                    <span className="ln-section-label">Live Monitor</span>
+                    <span className={`ln-game-badge ${gameState.isGameActive ? 'is-active' : ''}`}>
+                      {gameState.isGameActive
+                        ? `Active · ${gameState.period} · ${gameState.clock}`
+                        : 'Standby'}
+                    </span>
+                  </div>
+                  <div className="ln-btn-group">
+                    <button
+                      type="button"
+                      className="ln-btn ln-btn-xs ln-btn-accent"
+                      onClick={() => openAppWindow('main-overlay', overlayUrl)}
+                      disabled={!status.running}
+                      title="Preview 4K Main Overlay in a native app window"
+                    >
+                      ▣ Window
+                    </button>
+                    <button
+                      type="button"
+                      className="ln-btn ln-btn-xs"
+                      onClick={() => openExternalUrl(overlayUrl)}
+                      disabled={!status.running}
+                      title="Open 4K Main Overlay in your default external browser"
+                    >
+                      ↗ Browser
+                    </button>
+                  </div>
+                </div>
+                <div ref={previewRef} className="ln-preview-shell">
+                  <div
+                    className="ln-preview-stage"
+                    style={{ transform: `scale(${previewScale})` }}
+                  >
+                    <div className="ln-preview-canvas">
+                      <ScoreboardUI gameState={gameState} scorebugOnly />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="ln-card ln-engine-card">
+                <div className="ln-card-header">
+                  <div className="ln-card-title-group">
+                    <span className="ln-section-label">Server Engine</span>
+                  </div>
+                  <div className="ln-btn-group">
+                    <button
+                      type="button"
+                      className="ln-btn ln-btn-xs"
+                      onClick={() => isTauri && invoke('open_logs_dir')}
+                      disabled={!isTauri}
+                      title="Open Logs folder"
+                    >
+                      📂 Logs
+                    </button>
+                    <button
+                      type="button"
+                      className="ln-btn ln-btn-xs"
+                      onClick={() => isTauri && invoke('open_data_dir')}
+                      disabled={!isTauri}
+                      title="Open Data folder"
+                    >
+                      🗂 Data
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ln-engine-controls">
+                  <button
+                    type="button"
+                    className="ln-btn ln-btn-start"
+                    onClick={handleStart}
+                    disabled={!isTauri || status.running || busyAction !== null || !isPortValid}
+                  >
+                    {busyAction === 'start' ? 'Starting…' : '▶ Start'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ln-btn ln-btn-stop"
+                    onClick={handleStop}
+                    disabled={!isTauri || !status.running || busyAction !== null}
+                  >
+                    {busyAction === 'stop' ? 'Stopping…' : '■ Stop'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ln-btn ln-btn-accent"
+                    onClick={handleRestart}
+                    disabled={!isTauri || busyAction !== null || !isPortValid}
+                  >
+                    {busyAction === 'restart' ? 'Restarting…' : '↻ Restart'}
+                  </button>
+                </div>
+
+                <div className="ln-port-row">
+                  <label htmlFor="launcher-port" className="ln-port-label">
+                    Port
+                  </label>
+                  <input
+                    id="launcher-port"
+                    type="number"
+                    min="1024"
+                    max="65535"
+                    className={`ln-input ln-port-input ${!isPortValid ? 'is-invalid' : ''}`}
+                    value={portInput}
+                    onChange={(e) => setPortInput(e.target.value)}
+                  />
+                  {portChanged && status.running && (
+                    <button
+                      type="button"
+                      className="ln-btn ln-btn-xs ln-btn-accent"
+                      onClick={handleRestart}
+                      disabled={!isTauri || busyAction !== null}
+                    >
+                      Apply
+                    </button>
+                  )}
+                  <code className="ln-port-url" title={status.running ? localUrl : 'Server stopped'}>
+                    {status.running ? `localhost:${status.port}` : 'Server stopped'}
+                  </code>
+                </div>
+
+                <label className="ln-tray-toggle" htmlFor="tray-toggle">
+                  <input
+                    id="tray-toggle"
+                    type="checkbox"
+                    checked={status.minimizeToTray}
+                    onChange={handleToggleMinimizeToTray}
+                  />
+                  <span className="ln-tray-copy">
+                    <span>Minimize to system tray on close</span>
+                    <span className="ln-tray-hint">
+                      Keep OFF so KGJL Scorebug stays visible in Task Manager Apps.
+                    </span>
+                  </span>
+                </label>
+              </section>
+            </div>
+
+            {/* Row 2: Workspaces + Broadcast Outputs (left) | HDMI Projector + Mobile LAN (right) */}
+            <div className="ln-row-grid ln-row-main">
+              <div className="ln-col-stack">
+                {/* Operator Workspaces */}
+                <section className="ln-card">
+                  <div className="ln-card-header">
+                    <div className="ln-card-title-group">
+                      <span className="ln-section-label">Operator Workspaces</span>
+                      <span className="ln-game-badge">App Window · Browser</span>
+                    </div>
+                  </div>
+                  <div className="ln-route-list">
+                    {workspaceItems.map((item) => (
+                      <div key={item.id} className="ln-route-row">
+                        <div className="ln-route-info">
+                          <div className="ln-route-title-row">
+                            <span className="ln-route-title">{item.title}</span>
+                            <code className="ln-route-path">{item.route}</code>
+                          </div>
+                          <span className="ln-route-hint">{item.hint}</span>
+                        </div>
+                        <div className="ln-route-actions">
+                          <button
+                            type="button"
+                            className={`ln-btn ln-btn-sm ${item.windowVariant}`}
+                            onClick={() => openAppWindow(item.id, item.url)}
+                            disabled={!status.running}
+                            title={`Open ${item.title} in a native KGJL Scorebug window`}
+                          >
+                            ▣ Window
+                          </button>
+                          <button
+                            type="button"
+                            className="ln-btn ln-btn-sm"
+                            onClick={() => openExternalUrl(item.url)}
+                            disabled={!status.running}
+                            title={`Open ${item.title} in external browser`}
+                            aria-label={`Open ${item.title} in external browser`}
+                          >
+                            ↗ Browser
+                          </button>
+                          <button
+                            type="button"
+                            className="ln-btn ln-btn-sm ln-btn-icon"
+                            onClick={() => copyText(item.copyKey, item.url)}
+                            title={`Copy ${item.url}`}
+                            aria-label={`Copy ${item.title} URL`}
+                          >
+                            {copiedTarget === item.copyKey ? '✓' : '⎘'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Broadcast Outputs & OBS Sources */}
+                <section className="ln-card">
+                  <div className="ln-card-header">
+                    <div className="ln-card-title-group">
+                      <span className="ln-section-label">Broadcast Outputs &amp; OBS Sources</span>
+                      <span className="ln-game-badge">4K / 1080p</span>
+                    </div>
+                  </div>
+                  <div className="ln-route-list">
+                    {outputItems.map((item) => (
+                      <div key={item.id} className="ln-route-row ln-route-row-compact">
+                        <div className="ln-route-info">
+                          <div className="ln-route-title-row">
+                            <span className="ln-route-title">{item.title}</span>
+                            <code className="ln-route-path">{item.route}</code>
+                            <span className="ln-spec-tag">{item.spec}</span>
+                          </div>
+                        </div>
+                        <div className="ln-route-actions">
+                          <button
+                            type="button"
+                            className={`ln-btn ln-btn-xs ${item.primaryCopy ? 'ln-btn-accent' : ''}`}
+                            onClick={() => copyText(item.copyKey, item.url)}
+                            title={`Copy ${item.url} for OBS Browser Source`}
+                          >
+                            {copiedTarget === item.copyKey ? '✓ Copied' : '⎘ Copy URL'}
+                          </button>
+                          <button
+                            type="button"
+                            className="ln-btn ln-btn-xs"
+                            onClick={() => openAppWindow(item.id, item.url)}
+                            disabled={!status.running}
+                            title={`Preview ${item.title} in a native KGJL Scorebug window`}
+                          >
+                            ▣ Window
+                          </button>
+                          <button
+                            type="button"
+                            className="ln-btn ln-btn-xs ln-btn-icon"
+                            onClick={() => openExternalUrl(item.url)}
+                            disabled={!status.running}
+                            title={`Open ${item.title} in external browser`}
+                            aria-label={`Open ${item.title} in external browser`}
+                          >
+                            ↗
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+
+              <div className="ln-col-stack">
+                {/* HDMI TV / LED Wall Fullscreen Projector */}
+                <section className="ln-card">
+                  <div className="ln-card-header">
+                    <div className="ln-card-title-group">
+                      <span className="ln-section-label">HDMI TV / LED Wall</span>
+                    </div>
+                    <span className={`ln-game-badge ${projector.open ? 'is-active' : ''}`}>
+                      {projector.open
+                        ? `Live · ${projector.monitorName || 'Display'}`
+                        : isTauri
+                          ? 'Ready'
+                          : 'Desktop App'}
+                    </span>
+                  </div>
+                  <div className="ln-projector-stack">
+                    <div className="ln-projector-row">
+                      <select
+                        aria-label="Target HDMI display"
+                        className="ln-projector-select"
+                        value={selectedMonitor}
+                        onChange={(e) => setSelectedMonitor(Number(e.target.value))}
+                        disabled={!isTauri || monitors.length === 0}
+                      >
+                        {monitors.length === 0 ? (
+                          <option value={0}>
+                            {isTauri ? 'No displays detected' : 'Available in Desktop App'}
+                          </option>
+                        ) : (
+                          monitors.map((m) => (
+                            <option key={m.index} value={m.index}>
+                              {m.name} · {m.width}×{m.height}
+                              {m.isPrimary ? ' (Primary)' : ''}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        className="ln-btn ln-btn-sm ln-btn-icon"
+                        title="Refresh connected displays"
+                        aria-label="Refresh connected displays"
+                        onClick={handleRefreshMonitors}
+                        disabled={!isTauri}
+                      >
+                        ↻
+                      </button>
+                    </div>
+                    <div className="ln-projector-actions">
+                      {projector.open && projector.monitorIndex === selectedMonitor ? (
+                        <button
+                          type="button"
+                          className="ln-btn ln-btn-sm ln-btn-stop ln-flex-1"
+                          onClick={handleCloseProjector}
+                          disabled={!isTauri || busyAction !== null}
+                        >
+                          ■ Close Projector
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ln-btn ln-btn-sm ln-btn-primary ln-flex-1"
+                          onClick={handleOpenProjector}
+                          disabled={
+                            !isTauri ||
+                            !status.running ||
+                            monitors.length === 0 ||
+                            busyAction !== null
+                          }
+                        >
+                          {projector.open ? '↗ Move Projector' : '🖥 Project Fullscreen'}
+                        </button>
+                      )}
+                      {projector.open && projector.monitorIndex !== selectedMonitor && (
+                        <button
+                          type="button"
+                          className="ln-btn ln-btn-sm ln-btn-stop"
+                          onClick={handleCloseProjector}
+                          disabled={!isTauri || busyAction !== null}
+                        >
+                          ■ Close
+                        </button>
+                      )}
+                    </div>
+                    <span className="ln-subtle-hint">
+                      Direct fullscreen TV Scoreboard output · Press Esc on projector to close.
+                    </span>
+                    {projectorError && (
+                      <div className="ln-inline-error" role="alert">
+                        {projectorError}
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* Mobile & Tablet LAN Control */}
+                <section className="ln-card ln-lan-card">
+                  <div className="ln-card-header">
+                    <div className="ln-card-title-group">
+                      <span className="ln-section-label">Mobile &amp; Tablet LAN</span>
+                    </div>
+                    <span className="ln-game-badge">Same Wi-Fi</span>
+                  </div>
+                  <div className="ln-lan-body">
+                    <div className="ln-qr-box">
+                      {qrDataUrl ? (
+                        <img src={qrDataUrl} alt={`QR code for ${lanUrl}`} className="ln-qr-img" />
+                      ) : (
+                        <div className="ln-qr-placeholder">QR…</div>
+                      )}
+                    </div>
+                    <div className="ln-lan-details">
+                      <p className="ln-qr-hint">
+                        Scan on any phone or tablet on the same network to control scores &amp; clocks remotely.
+                      </p>
+                      <code className="ln-qr-url" title={lanUrl}>
+                        {lanUrl}
+                      </code>
+                      <div className="ln-btn-group">
+                        <button
+                          type="button"
+                          className="ln-btn ln-btn-xs ln-flex-1"
+                          onClick={() => copyText('lan', lanUrl)}
+                        >
+                          {copiedTarget === 'lan' ? '✓ Copied' : '⎘ Copy LAN'}
+                        </button>
+                        <button
+                          type="button"
+                          className="ln-btn ln-btn-xs"
+                          onClick={() => openExternalUrl(lanUrl)}
+                          disabled={!status.running}
+                          title="Open LAN Control Panel URL in external browser"
+                        >
+                          ↗ Browser
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            {/* Bottom Compact Activity Strip */}
+            <section className="ln-activity-strip" aria-label="Latest server activity">
+              <div className="ln-activity-main">
+                <span className="ln-section-label ln-no-margin">Activity</span>
+                {latestLog ? (
+                  <>
+                    <span className="ln-log-time">{latestLog.timestamp}</span>
+                    <span className={`ln-log-level is-${latestLog.level.toLowerCase()}`}>
+                      {latestLog.level}
+                    </span>
+                    <span className="ln-activity-msg">{latestLog.message}</span>
+                  </>
+                ) : (
+                  <span className="ln-activity-msg is-empty">Waiting for server events…</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="ln-btn ln-btn-xs"
+                onClick={() => setActivePage('logs')}
+              >
+                Open Logs ({logs.length}) →
+              </button>
+            </section>
+          </div>
         )}
       </main>
 

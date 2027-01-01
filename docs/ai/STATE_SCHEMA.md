@@ -77,7 +77,7 @@
 - `GET /*` → Embedded `dist/` with host-only loopback guard on `/Launcher` (`403 Forbidden` for remote IPs), SHA-256 `ETag` + `If-None-Match` (`304 Not Modified`), and `Cache-Control` (`public, max-age=31536000, immutable` for `/assets/*`, `no-cache` for `index.html`).
 
 ## Tauri v2 IPC (`src-tauri/src/lib.rs` ↔ `src/Launcher.jsx`)
-- **Commands (`invoke`)**: `get_server_status`, `get_game_state` (wire JSON without `logEntries`), `patch_game_state(patch)`, `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `list_monitors`, `get_projector_status`, `open_tv_projector(monitorIndex)`, `close_tv_projector`, `get_clients`, `get_blocked_ips`, `kick_client(clientId)`, `block_client_ip(ip)`, `unblock_client_ip(ip)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
+- **Commands (`invoke`)**: `get_server_status`, `get_game_state` (wire JSON without `logEntries`), `patch_game_state(patch)`, `get_logs`, `clear_logs`, `start_server(port?)`, `stop_server`, `restart_server(port?)`, `set_minimize_to_tray(enabled)`, `list_monitors`, `get_projector_status`, `open_tv_projector(monitorIndex)`, `close_tv_projector`, `get_clients`, `get_blocked_ips`, `kick_client(clientId)`, `block_client_ip(ip)`, `unblock_client_ip(ip)`, `open_app_window(view)`, `open_external_url(url)`, `open_data_dir`, `open_logs_dir`.
 - **Events (`listen`)** *(paused while Launcher window is hidden in system tray; catch-up snapshot emitted on restore)*:
   - `server-status` (`ServerStatus`)
   - `server-log` (`{ id, timestamp, level, message }`)

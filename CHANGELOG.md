@@ -7,6 +7,10 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 
 ## Unreleased
 
+- **Desktop Launcher Redesign, Native App Windows & Clean Windows Task Manager Presence (`src/Launcher.jsx`, `src/Launcher.css`, `src-tauri/src/lib.rs`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`)**:
+  - **Windows Task Manager Visibility & Native Desktop Windows**: Updated Windows PE `FileDescription` (`Cargo.toml` `description = "KGJL Scorebug"`), defaulted `minimize_to_tray` to `false` (still toggleable ON) so the app stays visible under Windows Task Manager **Apps**, and added `open_app_window` (`src-tauri/src/lib.rs`) to open Control Panel, Broadcast Panel, Stats Panel, TV Scoreboard, and Overlays 1–3 as native Tauri desktop windows inside the `KGJL Scorebug` process (focusing existing windows if already open, closing child windows on exit, and exposing Control/Broadcast Panel launchers in the system tray menu).
+  - **Redesigned Studio Obsidian Broadcast Command Center**: Reworked `Launcher.jsx` / `Launcher.css` (`1080×820` default window) with a single unified sticky topbar (`Dashboard`, `Clients`, and dedicated `Logs` page), compact Live Monitor + Server Engine row, structured **Operator Workspaces** & **Broadcast Outputs / OBS Sources** cards where every view includes **Native Window (`▣`)**, **Open in External Browser (`↗`)**, and **Copy URL (`⎘`)** actions, side-by-side Mobile LAN QR card (also with External Browser option), HDMI Projector card, and a bottom Latest Activity strip.
+
 <!-- AUTO-COMMIT-LOG-START -->
 - 2026-12-31 `7d20678` — perf(isolation): strictly isolate clocks & scores from broadcast graphics, lower-thirds, and animations
 - 2026-12-31 `d90992b` — feat(preview): keep Control Panel, Settings, and Launcher previews locked to core scorebug only

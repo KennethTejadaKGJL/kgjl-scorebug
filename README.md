@@ -109,7 +109,7 @@ flowchart LR
   - **Guided Period Lifecycle** (`End of 1ST` / `Halftime` / `End of Reg` / `FINAL` → `Start Next Period`), plus an **Unlock Period Controls** option in Settings for manual period jumps and `Undo Final / Resume`
   - Confirmation dialog before **End Game**, one-click **Swap Teams**, and toggleable keyboard shortcuts
 - **Persistence & Game Logs**: Active game state is saved atomically to `gameState.json` and restored on restart; ending a game exports a timestamped play/event log to `Logs/`.
-- **Host-Only Desktop Launcher GUI (Tauri v2 + Rust)**: Native desktop app for **Windows (`x64`)** and **macOS (Apple Silicon)** with server Start/Stop/Restart, HDMI TV Projector display picker, **Clients** admin page (disconnect / block IP), built-in Settings modal, live preview, offline LAN QR code, live log viewer, quick-open/copy buttons for all broadcast views, and optional minimize-to-tray.
+- **Host-Only Desktop Launcher GUI (Tauri v2 + Rust)**: Native desktop Broadcast Command Center (`KGJL Scorebug` in Windows Task Manager Apps) for **Windows (`x64`)** and **macOS (Apple Silicon)** with unified `Dashboard` / `Clients` / `Logs` navigation, server Start/Stop/Restart, native app window + external browser (`↗`) launchers for all workspaces & overlays, HDMI TV Projector display picker, **Clients** admin page (disconnect / block IP), built-in Settings modal, live scorebug monitor, offline LAN QR code, full-page live log console, and opt-in minimize-to-tray.
 
 ---
 
