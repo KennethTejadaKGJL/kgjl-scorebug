@@ -12,6 +12,7 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
   - **Redesigned Studio Obsidian Broadcast Command Center**: Reworked `Launcher.jsx` / `Launcher.css` (`1080×820` default window) with a single unified sticky topbar (`Dashboard`, `Clients`, and dedicated `Logs` page), compact Live Monitor + Server Engine row, structured **Operator Workspaces** & **Broadcast Outputs / OBS Sources** cards where every view includes **Native Window (`▣`)**, **Open in External Browser (`↗`)**, and **Copy URL (`⎘`)** actions, side-by-side Mobile LAN QR card (also with External Browser option), HDMI Projector card, and a bottom Latest Activity strip.
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2027-01-01 `75aa648` — feat(launcher): redesign Desktop Launcher with native app windows, external browser options, and clean Task Manager presence
 - 2026-12-31 `7d20678` — perf(isolation): strictly isolate clocks & scores from broadcast graphics, lower-thirds, and animations
 - 2026-12-31 `d90992b` — feat(preview): keep Control Panel, Settings, and Launcher previews locked to core scorebug only
 - 2026-12-31 `18f3766` — feat(overlay): upgrade 3-point foam glove and +3 badges to CSS 3D extruded slab
