@@ -8,6 +8,7 @@ Commits pushed to `main` are automatically appended under **Unreleased** by `.gi
 ## Unreleased
 
 <!-- AUTO-COMMIT-LOG-START -->
+- 2027-01-02 `233da54` — release: v0.6.2 — Pro Playout Broadcast Panel, 16:9 Dynamic Program Multi-Viewer, 4K Side Slab & Team Records
 <!-- AUTO-COMMIT-LOG-END -->
 
 ---
