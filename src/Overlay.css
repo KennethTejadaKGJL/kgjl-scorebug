@@ -419,6 +419,11 @@
   width: 128px;
   z-index: 6;
   contain: layout style;
+  transition: top 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.KGJLScoreBug .SCORE-LEFT.has-team-record {
+  top: 1791px;
 }
 
 .KGJLScoreBug .score-left {
@@ -441,6 +446,37 @@
   white-space: nowrap;
   width: 215px;
   overflow: hidden;
+  transition: font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.KGJLScoreBug .SCORE-LEFT.has-team-record .score-left {
+  font-size: 122px;
+  height: 98px;
+}
+
+.KGJLScoreBug .TEAM-RECORD-LEFT {
+  position: absolute;
+  left: 1560px;
+  top: 1961px;
+  width: 212px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sports);
+  font-size: 25px;
+  font-weight: 760;
+  font-stretch: 106%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.88;
+  z-index: 6;
+  pointer-events: none;
 }
 
 .KGJLScoreBug .left-team-logo {
@@ -574,6 +610,11 @@
   width: 128px;
   z-index: 6;
   contain: layout style;
+  transition: top 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.KGJLScoreBug .SCORE-RIGHT.has-team-record {
+  top: 1791px;
 }
 
 .KGJLScoreBug .score-right {
@@ -596,6 +637,37 @@
   white-space: nowrap;
   width: 215px;
   overflow: hidden;
+  transition: font-size 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.KGJLScoreBug .SCORE-RIGHT.has-team-record .score-right {
+  font-size: 122px;
+  height: 98px;
+}
+
+.KGJLScoreBug .TEAM-RECORD-RIGHT {
+  position: absolute;
+  left: 2068px;
+  top: 1961px;
+  width: 212px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sports);
+  font-size: 25px;
+  font-weight: 760;
+  font-stretch: 106%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.88;
+  z-index: 6;
+  pointer-events: none;
 }
 
 .KGJLScoreBug .TEAM-RIGHT {
@@ -801,6 +873,7 @@
   top: 2030px;
   width: 274px;
   z-index: 35;
+  transition: opacity 0.24s ease, transform 0.24s ease;
 }
 
 .KGJLScoreBug .TIMEOUTS-RIGHT {
@@ -812,6 +885,7 @@
   top: 2030px;
   width: 274px;
   z-index: 25;
+  transition: opacity 0.24s ease, transform 0.24s ease;
 }
 
 .KGJLScoreBug .timeout-slot {
@@ -827,6 +901,7 @@
   width: 274px;
   text-align: center;
   z-index: 35;
+  transition: opacity 0.24s ease, transform 0.24s ease;
 }
 
 .KGJLScoreBug .FOULS-RIGHT {
@@ -836,6 +911,16 @@
   width: 274px;
   text-align: center;
   z-index: 25;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+
+.KGJLScoreBug .group-ticker.is-telemetry-hidden .TIMEOUTS-LEFT,
+.KGJLScoreBug .group-ticker.is-telemetry-hidden .TIMEOUTS-RIGHT,
+.KGJLScoreBug .group-ticker.is-telemetry-hidden .FOULS-LEFT,
+.KGJLScoreBug .group-ticker.is-telemetry-hidden .FOULS-RIGHT {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  pointer-events: none;
 }
 
 .KGJLScoreBug .foul-indicator-text {
@@ -947,6 +1032,12 @@
   transition: opacity 0.26s ease;
 }
 
+.KGJLScoreBug .group-ticker.is-telemetry-hidden .TICKER-TEXT .banner-text {
+  width: 1264px;
+  margin-left: -603px;
+  margin-right: -603px;
+}
+
 .KGJLScoreBug .group-ticker.is-center-ticker-active .TICKER-TEXT {
   opacity: 0;
   pointer-events: none;
@@ -973,17 +1064,19 @@
   width: 722px;
 }
 
+/* Full-width active Center Bottom Ticker: hides Timeouts & Fouls automatically
+   and uses the exact original condensed bottom ticker typography */
 .KGJLScoreBug .ticker-stat-stage {
   position: absolute;
-  left: 1564px;
-  top: 2013px;
-  width: 712px;
+  left: 1258px;
+  top: 2012px;
+  width: 1324px;
   height: 80px;
   z-index: 32;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 12px;
+  padding: 0 28px;
   box-sizing: border-box;
   overflow: hidden;
   pointer-events: none;
@@ -1000,7 +1093,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 18px;
   max-width: 100%;
   min-width: 0;
   animation: tickerStatEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -1011,15 +1104,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 12px;
-  border-radius: 7px;
+  padding: 6px 16px;
+  border-radius: 6px;
   background-color: var(--ticker-badge-bg, #f0cb69);
   color: var(--ticker-badge-ink, #111622);
   font-family: var(--font-sports);
-  font-size: 21px;
-  font-weight: 880;
-  font-stretch: 96%;
-  letter-spacing: 0.03em;
+  font-size: 38px;
+  font-weight: 560;
+  font-stretch: 32%;
+  letter-spacing: 0.6px;
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -1028,12 +1121,12 @@
 
 .KGJLScoreBug .ticker-stat-text {
   font-family: var(--font-sports);
-  font-size: 32px;
-  font-weight: 820;
-  font-stretch: 60%;
+  font-size: 60px;
+  font-weight: 430;
+  font-stretch: 25%;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
-  line-height: 1.05;
+  letter-spacing: 0.50px;
+  line-height: 1;
   color: var(--ticker-ink, #f9fafb);
   text-transform: uppercase;
   white-space: nowrap;

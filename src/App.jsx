@@ -28,10 +28,16 @@ function App() {
     if (pathname === '/broadcastpanel') return 'broadcast';
     if (pathname === '/tvscoreboard' || params.get('scoreboard') === 'true') return 'scoreboard';
     if (pathname === '/statspanel' || params.get('stats') === 'true') return 'stats';
+    if (pathname === '/controlpanel') return 'control-panel';
+    const isTauriAppOrigin =
+      '__TAURI_INTERNALS__' in window &&
+      (window.location.protocol === 'tauri:' ||
+        window.location.hostname === 'tauri.localhost' ||
+        window.location.port === '5173');
     if (
       pathname === '/launcher' ||
       params.get('launcher') === 'true' ||
-      '__TAURI_INTERNALS__' in window
+      isTauriAppOrigin
     ) {
       const host = window.location.hostname;
       const isLocal =

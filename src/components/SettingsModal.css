@@ -1,0 +1,598 @@
+/* ==========================================================================
+   KGJL Scorebug — Standalone Native Dialog & Settings Modal Styles
+   Self-contained so Launcher, Broadcast Panel, and Control Panel can mount
+   SettingsModal / ConfirmDialog without importing ControlPanel.css.
+   Powered strictly by tokens.css (Dark / Light / AMOLED + Obsidian / Console).
+   ========================================================================== */
+
+dialog.cp-modal-dialog {
+  margin: auto;
+  padding: 0;
+  color: var(--ui-text-primary);
+  background: var(--ui-bg-surface);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: calc(var(--ui-radius-card) + 4px);
+  width: 480px;
+  max-width: 94vw;
+  max-height: 90dvh;
+  box-shadow: var(--ui-modal-shadow);
+  overflow: hidden;
+  font-family: var(--font-sports);
+}
+
+dialog.cp-settings-dialog {
+  width: min(720px, 94vw);
+  height: min(740px, 88dvh);
+}
+
+dialog.cp-confirm-dialog {
+  width: min(420px, 94vw);
+}
+
+dialog.cp-modal-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: modalScaleIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Crisp translucent scrim without full-viewport backdrop-filter blur stall */
+dialog.cp-modal-dialog::backdrop {
+  background: var(--ui-bg-backdrop);
+}
+
+@keyframes modalScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes modalSlideUpMobile {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Scoped base form controls inside native modal dialogs */
+dialog.cp-modal-dialog .cp-card-label {
+  font-size: 10px;
+  font-weight: 800;
+  font-stretch: 85%;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--ui-text-muted);
+}
+
+dialog.cp-modal-dialog .cp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 7px 11px;
+  border-radius: var(--ui-radius-btn);
+  border: 1px solid var(--ui-border-interactive);
+  background: var(--ui-btn-bg);
+  color: var(--ui-text-primary);
+  font-family: var(--font-sports);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  box-shadow: var(--ui-btn-shadow);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+dialog.cp-modal-dialog .cp-btn:hover:not(:disabled) {
+  background: var(--ui-btn-bg-hover);
+  border-color: var(--ui-border-strong);
+}
+
+dialog.cp-modal-dialog .cp-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--ui-btn-shadow-active);
+}
+
+dialog.cp-modal-dialog .cp-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+dialog.cp-modal-dialog .cp-btn-accent {
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-accent-text);
+}
+
+dialog.cp-modal-dialog .cp-btn-accent:hover:not(:disabled) {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  color: var(--ui-text-inverse);
+}
+
+dialog.cp-modal-dialog .cp-btn-stop {
+  background: var(--ui-red-soft);
+  border-color: var(--ui-red-border);
+  color: var(--ui-red-text);
+}
+
+dialog.cp-modal-dialog .cp-btn-stop:hover:not(:disabled) {
+  background: var(--ui-red);
+  border-color: var(--ui-red);
+  color: var(--ui-text-inverse);
+}
+
+dialog.cp-modal-dialog .cp-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: var(--ui-radius-input);
+  border: 1px solid var(--ui-border-interactive);
+  background: var(--ui-bg-inset);
+  color: var(--ui-text-primary);
+  font-family: var(--font-sports);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+dialog.cp-modal-dialog .cp-input::placeholder {
+  color: var(--ui-text-muted);
+}
+
+dialog.cp-modal-dialog .cp-input:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+dialog.cp-modal-dialog .cp-select {
+  cursor: pointer;
+}
+
+/* Modal Header & Tabs */
+.cp-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  background: var(--ui-bg-header);
+  border-bottom: 1px solid var(--ui-border-subtle);
+  flex-shrink: 0;
+}
+
+.cp-modal-header-tabbed {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 14px 20px 0;
+}
+
+.cp-modal-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+}
+
+.cp-modal-header h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ui-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.cp-modal-close {
+  background: var(--ui-btn-bg);
+  border: 1px solid var(--ui-border-interactive);
+  color: var(--ui-text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--ui-radius-btn);
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-modal-close:hover {
+  color: var(--ui-text-inverse);
+  background: var(--ui-red);
+  border-color: var(--ui-red);
+}
+
+/* Modern Web Guidance Tabs: single-row scroll + shape underline on [aria-selected="true"] */
+.cp-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 0 -20px;
+  padding: 0 20px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.cp-tab-btn {
+  position: relative;
+  flex: none;
+  background: transparent;
+  border: none;
+  color: var(--ui-text-secondary);
+  padding: 10px 14px;
+  font-family: var(--font-sports);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+
+.cp-tab-btn:hover {
+  color: var(--ui-text-primary);
+}
+
+.cp-tab-btn[aria-selected="true"] {
+  color: var(--ui-accent-text);
+}
+
+.cp-tab-btn[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--ui-accent);
+}
+
+.cp-modal-body {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--ui-bg-canvas);
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.cp-settings-dialog .cp-modal-body {
+  scrollbar-gutter: stable;
+}
+
+.cp-settings-preview-wrap {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cp-settings-preview-placeholder {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  aspect-ratio: 1364 / 364;
+  border-radius: calc(var(--ui-radius-card) - 4px);
+  border: 1px solid var(--ui-border-subtle);
+  background:
+    radial-gradient(circle at 50% 60%, var(--ui-preview-glow), transparent 70%),
+    repeating-conic-gradient(var(--ui-preview-check) 0% 25%, transparent 0% 50%) 50% / 16px 16px,
+    var(--ui-preview-bg);
+}
+
+/* Segmented Theme & Style Controls */
+.cp-pref-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-accent-text);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.cp-segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: var(--ui-bg-inset);
+  border: 1px solid var(--ui-border-interactive);
+  border-radius: var(--ui-radius-btn);
+}
+
+.cp-seg-btn {
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: calc(var(--ui-radius-btn) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font-family: var(--font-sports);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cp-seg-btn:hover:not(.is-active) {
+  color: var(--ui-text-primary);
+  background: var(--ui-bg-elevated);
+}
+
+.cp-seg-btn.is-active {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent-border);
+  color: var(--ui-text-inverse);
+}
+
+.cp-settings-team-names {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.cp-settings-team-names .cp-setting-group {
+  flex: 1;
+}
+
+.cp-settings-swap-btn {
+  height: 32px;
+  white-space: nowrap;
+}
+
+.cp-settings-colors-grid,
+.cp-settings-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cp-settings-logos-grid,
+.cp-settings-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cp-setting-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cp-setting-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ui-text-muted);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+
+.cp-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  padding: 10px 12px;
+  border-radius: var(--ui-radius-btn);
+  background: var(--ui-bg-surface);
+  border: 1px solid var(--ui-border-subtle);
+}
+
+.cp-toggle-row input[type='checkbox'] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ui-accent);
+  flex-shrink: 0;
+}
+
+.cp-toggle-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cp-toggle-row strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ui-text-primary);
+}
+
+.cp-toggle-row small {
+  font-size: 11.5px;
+  color: var(--ui-text-secondary);
+  line-height: 1.4;
+}
+
+.cp-toggle-row code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border-subtle);
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--ui-accent-text);
+  font-size: 10.5px;
+}
+
+.cp-setting-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cp-setting-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-setting-group label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-accent-text);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.cp-link-btn {
+  background: transparent;
+  border: none;
+  color: var(--ui-red-text);
+  font-family: var(--font-sports);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.cp-link-btn:hover {
+  background: var(--ui-red-soft);
+}
+
+.cp-file-input {
+  font-size: 11.5px;
+  color: var(--ui-text-secondary);
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-file-input::file-selector-button {
+  background: var(--ui-btn-bg);
+  color: var(--ui-text-primary);
+  border: 1px solid var(--ui-border-interactive);
+  border-radius: var(--ui-radius-btn);
+  padding: 6px 10px;
+  margin-right: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.cp-logo-preview {
+  background: var(--ui-bg-surface);
+  border-radius: var(--ui-radius-btn);
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px dashed var(--ui-border-interactive);
+}
+
+.cp-logo-preview img {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--ui-border-subtle);
+}
+
+.cp-confirm-message {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ui-text-secondary);
+}
+
+.cp-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Mobile Full-Screen Settings Dialog */
+@media (max-width: 640px) {
+  dialog.cp-modal-dialog .cp-input:not(:disabled) {
+    font-size: max(1rem, 1em);
+  }
+
+  dialog.cp-settings-dialog {
+    width: 100vw;
+    width: 100dvw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  dialog.cp-settings-dialog[open] {
+    animation: modalSlideUpMobile 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .cp-settings-dialog .cp-modal-header-tabbed {
+    padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0
+      max(14px, env(safe-area-inset-left));
+  }
+
+  .cp-settings-dialog .cp-modal-header-row {
+    padding-bottom: 10px;
+  }
+
+  .cp-settings-dialog .cp-modal-close {
+    width: 36px;
+    height: 36px;
+    font-size: 20px;
+  }
+
+  .cp-settings-dialog .cp-tabs {
+    margin: 0 calc(-1 * max(14px, env(safe-area-inset-left)));
+    padding: 0 max(14px, env(safe-area-inset-left));
+    justify-content: space-between;
+  }
+
+  .cp-settings-dialog .cp-tab-btn {
+    flex: 1 0 auto;
+    text-align: center;
+    padding: 11px 10px;
+    font-size: 13px;
+  }
+
+  .cp-settings-dialog .cp-modal-body {
+    padding: 14px max(14px, env(safe-area-inset-right))
+      calc(24px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    scrollbar-gutter: auto;
+  }
+
+  .cp-settings-colors-grid,
+  .cp-settings-two-col,
+  .cp-settings-logos-grid,
+  .cp-settings-three-col {
+    grid-template-columns: 1fr;
+  }
+
+  .cp-settings-team-names {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (pointer: coarse) {
+  dialog.cp-modal-dialog .cp-btn,
+  .cp-seg-btn {
+    min-height: 36px;
+  }
+}

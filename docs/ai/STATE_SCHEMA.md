@@ -33,6 +33,8 @@
 | `lastTwoMinTimeoutCap` | `number` | `2` | Cap in final 2:00 of regulation (`0` = disabled) |
 | `bonusFoulThreshold` | `number` | `4` | Opponent fouls required for `BONUS` (`1..20`) |
 | `showPossessionArrows` | `boolean` | `true` | Overlay possession arrow visibility |
+| `showTimeoutsAndFouls` | `boolean` | `true` | Scorebug timeouts & fouls visibility (auto-hides whenever `centerTicker.active` is `true`) |
+| `showTeamRecords` | `boolean` | `false` | Displays Away & Home team season records (`leftTeam.record`, `rightTeam.record`) cleanly below scores |
 | `showTvSponsors` | `boolean` | `true` | TV Scoreboard sponsor boxes toggle |
 | `tvSponsorLeft` / `tvSponsorRight` | `string` | `"YOUR AD HERE"` | Sponsor text (max 60 chars) |
 | `gameTitle` | `string` | `""` | Header/log title (max 100 chars) |
@@ -46,6 +48,7 @@
 | JSON Key | Type | Default (Away / Home) |
 | --- | --- | --- |
 | `name` | `string` | `"AWAY"` / `"HOME"` (max 20 chars) |
+| `record` | `string` | `"0-0"` / `"0-0"` (max 16 chars; displayed when `showTeamRecords` is `true`) |
 | `score` | `number` | `0` (`0..999`) |
 | `fouls` | `number` | `0` (`0..99`) |
 | `timeouts` | `number` | `2` (`0..9`) |
@@ -57,10 +60,12 @@
 | JSON Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `scorebugVisible` | `boolean` | `true` | Master toggleable In/Out animation for the scorebug on `/MainOverlay` across all states (including open side wings) |
+| `sideSlabVisible` | `boolean` | `false` | Toggles the **Broadcast Side Slab** on `/MainOverlay` (`O1`) with multi-stage IN/OUT animation |
+| `sideSlab` | `SideSlabState` | `titleLine1: "GAME NIGHT"`, `titleLine2: "LIVE"`, `position: "left"`, `glassOpacity: 0.78` | Shared Broadcast Side Slab branding & layout (`{ titleLine1, titleLine2, titleImage (PNG/SVG data URL), showLeagueLogo, presenterLabel, sponsorText, sponsorImage (PNG/SVG data URL), position ("left"\|"right"), replaceScorebug, glassOpacity (0.45..0.95) }`) |
 | `centerTicker` | `CenterTickerState` | `active: false`, `theme: "away"`, `label: "STAT ALERT"`, `gradientSweep: true` | Center bottom ticker stat/alert bar (`{ active, theme ("away"\|"home"\|"neutral"), label (max 24), text (max 140), gradientSweep, autoHideSec (0..60), pulseKey }`); morphs center + converging wing ticker bars seamlessly to the chosen team color with directional gradient sweep |
 | `leftLowerThird` / `rightLowerThird` | `PlayerLowerThirdState` | `visible: false`, `format: "player_card"` | Integrated Away/Home scorebug wings supporting all 6 formats (`visible`, `format`, `payload`, `position`, `playerNumber`, `playerName`, `headerTag`, `headshot`, `stats[4]`, `tickerNote`, `autoHideSec`) |
 | `standaloneLowerThird` | `StandaloneLowerThirdState` | `visible: false` | `/MainOverlay` standalone lower-third (`{ visible, format ("player_card"\|"player_splits"\|"player_note"\|"head_to_head"\|"scoring_run"\|"coach_official"), theme ("away"\|"home"\|"neutral"), position ("left"\|"center"\|"right"), replaceScorebug (default true), autoHideSec, payload }`) |
-| `overlay2` / `overlay3` | `OverlayOutputState` | `scorebugVisible: false`, `standaloneLowerThird.visible: false` | Unified independent 4K outputs (`{ scorebugVisible, standaloneLowerThird }`) — clean transparent standby by default; capable of displaying Scorebug and/or any of the 6 Standalone Lower-Third formats independently |
+| `overlay2` / `overlay3` | `OverlayOutputState` | `scorebugVisible: false`, `sideSlabVisible: false`, `standaloneLowerThird.visible: false` | Unified independent 4K outputs (`{ scorebugVisible, sideSlabVisible, standaloneLowerThird }`) — clean transparent standby by default; capable of displaying Scorebug, Side Slab, and/or any of the 6 Standalone Lower-Third formats independently |
 
 ## WebSocket Protocol (`/sync`, max message 2 MB)
 - **Client → Server**:

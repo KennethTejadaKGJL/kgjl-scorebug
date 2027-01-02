@@ -7,6 +7,7 @@ import { getThreePointPalette, getTickerThemePalette } from '../utils/color';
 import { getWingHeaderMeta } from '../constants/lowerThirdFormats';
 import { ThreePointGloveBurst } from './ThreePointGlove';
 import { StandaloneLowerThirdLayer } from './StandaloneLowerThird';
+import { SideSlabLayer } from './SideSlab';
 import { WingHeaderTab, WingLowerThirdContent } from './WingLowerThird';
 import leftTeamLogoAsset from '../assets/left-team-logo.webp';
 import rightTeamLogoAsset from '../assets/right-team-logo.webp';
@@ -498,6 +499,12 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
   );
   const bonusThreshold = gameState.bonusFoulThreshold ?? 4;
   const showPossession = gameState.showPossessionArrows !== false;
+  const showTimeoutsAndFouls = gameState.showTimeoutsAndFouls !== false;
+  const showTeamRecords = Boolean(gameState.showTeamRecords);
+  const leftRecord = (gameState.leftTeam.record || '').trim();
+  const rightRecord = (gameState.rightTeam.record || '').trim();
+  const showLeftRecord = showTeamRecords && leftRecord.length > 0;
+  const showRightRecord = showTeamRecords && rightRecord.length > 0;
 
   const leftLt = scorebugOnly ? null : gameState.broadcastGraphics?.leftLowerThird;
   const rightLt = scorebugOnly ? null : gameState.broadcastGraphics?.rightLowerThird;
@@ -580,13 +587,18 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
   );
 
   const slotView = scorebugOnly
-    ? { scorebugVisible: true, standaloneLowerThird: null }
+    ? { scorebugVisible: true, sideSlabVisible: false, standaloneLowerThird: null }
     : getOverlaySlotView(gameState.broadcastGraphics, outputSlot);
   const standaloneLt = slotView.standaloneLowerThird;
+  const sideSlab = scorebugOnly ? null : gameState.broadcastGraphics?.sideSlab;
+  const isSideSlabVisible = !scorebugOnly && Boolean(slotView.sideSlabVisible);
+  const isSupersededBySideSlab =
+    !scorebugOnly && isSideSlabVisible && sideSlab?.replaceScorebug !== false;
   const isScorebugToggledOn = scorebugOnly ? true : slotView.scorebugVisible;
   const isStandaloneVisible = !scorebugOnly && Boolean(standaloneLt?.visible);
   const isSupersededByStandalone =
-    !scorebugOnly && isStandaloneVisible && standaloneLt?.replaceScorebug !== false;
+    !scorebugOnly &&
+    ((isStandaloneVisible && standaloneLt?.replaceScorebug !== false) || isSupersededBySideSlab);
   const isScorebugEffectivelyVisible =
     scorebugOnly || (isScorebugToggledOn && !isSupersededByStandalone);
 
@@ -597,6 +609,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
   const centerTickerLabel = (centerTicker?.label || '').trim();
   const centerTickerText = (centerTicker?.text || '').trim() || gameState.banner || '';
   const centerTickerPulseKey = centerTicker?.pulseKey ?? 0;
+  const isBottomTelemetryHidden = isCenterTickerActive || !showTimeoutsAndFouls;
 
   const tickerPalette = useMemo(
     () =>
@@ -813,7 +826,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                 </div>
               )}
 
-              {/* Fixed Left Core (Logo, Possession Arrow, Divider, Score) */}
+              {/* Fixed Left Core (Logo, Possession Arrow, Divider, Score, Optional Record) */}
               <div
                 className="left-LG-slot"
                 style={{ backgroundColor: gameState.leftTeam.colorTertiary }}
@@ -839,7 +852,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                 />
               </div>
 
-              <div className="SCORE-LEFT">
+              <div className={`SCORE-LEFT ${showLeftRecord ? 'has-team-record' : ''}`}>
                 <AnimatedScore
                   score={gameState.leftTeam.score}
                   className="score-left"
@@ -849,6 +862,14 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                   threePtFlashColor={leftThreePtPalette.scoreFlashColor}
                 />
               </div>
+              {showLeftRecord && (
+                <div
+                  className="TEAM-RECORD-LEFT"
+                  style={{ color: gameState.leftTeam.colorQuaternary || '#efefef' }}
+                >
+                  {leftRecord}
+                </div>
+              )}
             </div>
           </div>
 
@@ -894,7 +915,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                 </div>
               )}
 
-              {/* Fixed Right Core (Score, Divider, Possession Arrow, Logo) */}
+              {/* Fixed Right Core (Score, Divider, Possession Arrow, Logo, Optional Record) */}
               <div
                 className="right-LG-slot"
                 style={{ backgroundColor: gameState.rightTeam.colorTertiary }}
@@ -920,7 +941,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                 />
               </div>
 
-              <div className="SCORE-RIGHT">
+              <div className={`SCORE-RIGHT ${showRightRecord ? 'has-team-record' : ''}`}>
                 <AnimatedScore
                   score={gameState.rightTeam.score}
                   className="score-right"
@@ -930,6 +951,14 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                   threePtFlashColor={rightThreePtPalette.scoreFlashColor}
                 />
               </div>
+              {showRightRecord && (
+                <div
+                  className="TEAM-RECORD-RIGHT"
+                  style={{ color: gameState.rightTeam.colorQuaternary || '#0a285b' }}
+                >
+                  {rightRecord}
+                </div>
+              )}
             </div>
           </div>
 
@@ -940,6 +969,7 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
                 'group-ticker',
                 isCenterTickerActive ? 'is-center-ticker-active' : '',
                 isCenterTickerActive && isCenterTickerSweep ? 'is-center-ticker-sweep' : '',
+                isBottomTelemetryHidden ? 'is-telemetry-hidden' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -1055,6 +1085,15 @@ export const ScoreboardUI = React.memo(function ScoreboardUI({
             gameState={standaloneThemeState}
             config={standaloneLt}
             scorebugShownUnderneath={isScorebugEffectivelyVisible}
+          />
+        )}
+
+        {/* Broadcast Side Slab (Bottom-Left / Bottom-Right Translucent Vertical Slab) */}
+        {!scorebugOnly && (
+          <SideSlabLayer
+            gameState={gameState}
+            config={sideSlab}
+            visible={isSideSlabVisible}
           />
         )}
       </div>

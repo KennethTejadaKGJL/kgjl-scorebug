@@ -5,6 +5,7 @@ function areTeamsDisplayEqual(a, b) {
   if (!a || !b) return false;
   return (
     a.name === b.name &&
+    (a.record || '') === (b.record || '') &&
     a.score === b.score &&
     a.fouls === b.fouls &&
     a.timeouts === b.timeouts &&
@@ -81,16 +82,35 @@ function areCenterTickerEqual(a, b) {
   );
 }
 
+function areSideSlabEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    (a.titleLine1 || '') === (b.titleLine1 || '') &&
+    (a.titleLine2 || '') === (b.titleLine2 || '') &&
+    (a.titleImage || null) === (b.titleImage || null) &&
+    (a.showLeagueLogo !== false) === (b.showLeagueLogo !== false) &&
+    (a.presenterLabel || '') === (b.presenterLabel || '') &&
+    (a.sponsorText || '') === (b.sponsorText || '') &&
+    (a.sponsorImage || null) === (b.sponsorImage || null) &&
+    (a.position || 'left') === (b.position || 'left') &&
+    (a.replaceScorebug !== false) === (b.replaceScorebug !== false) &&
+    Math.round((a.glassOpacity ?? 0.78) * 100) === Math.round((b.glassOpacity ?? 0.78) * 100)
+  );
+}
+
 export function getOverlaySlotView(bg, outputSlot) {
   if (outputSlot === 'overlay2' || outputSlot === 'overlay3') {
     const out = bg?.[outputSlot];
     return {
       scorebugVisible: Boolean(out?.scorebugVisible),
+      sideSlabVisible: Boolean(out?.sideSlabVisible),
       standaloneLowerThird: out?.standaloneLowerThird,
     };
   }
   return {
     scorebugVisible: bg?.scorebugVisible !== false,
+    sideSlabVisible: Boolean(bg?.sideSlabVisible),
     standaloneLowerThird: bg?.standaloneLowerThird,
   };
 }
@@ -123,6 +143,8 @@ export function areScoreboardDisplayEqual(prev, next) {
     a.isEndOfPeriod !== b.isEndOfPeriod ||
     a.isFinal !== b.isFinal ||
     a.showPossessionArrows !== b.showPossessionArrows ||
+    (a.showTimeoutsAndFouls !== false) !== (b.showTimeoutsAndFouls !== false) ||
+    Boolean(a.showTeamRecords) !== Boolean(b.showTeamRecords) ||
     a.bonusFoulThreshold !== b.bonusFoulThreshold ||
     a.timeoutsFirstHalf !== b.timeoutsFirstHalf ||
     a.timeoutsSecondHalf !== b.timeoutsSecondHalf ||
@@ -139,6 +161,9 @@ export function areScoreboardDisplayEqual(prev, next) {
 
     if (
       aView.scorebugVisible !== bView.scorebugVisible ||
+      aView.sideSlabVisible !== bView.sideSlabVisible ||
+      (aView.sideSlabVisible &&
+        !areSideSlabEqual(a.broadcastGraphics?.sideSlab, b.broadcastGraphics?.sideSlab)) ||
       !areCenterTickerEqual(
         a.broadcastGraphics?.centerTicker,
         b.broadcastGraphics?.centerTicker,
@@ -216,6 +241,8 @@ export function hasControlPanelStateChange(prev, next) {
     prev.lastTwoMinTimeoutCap !== next.lastTwoMinTimeoutCap ||
     prev.bonusFoulThreshold !== next.bonusFoulThreshold ||
     prev.showPossessionArrows !== next.showPossessionArrows ||
+    (prev.showTimeoutsAndFouls !== false) !== (next.showTimeoutsAndFouls !== false) ||
+    Boolean(prev.showTeamRecords) !== Boolean(next.showTeamRecords) ||
     prev.showTvSponsors !== next.showTvSponsors ||
     prev.tvSponsorLeft !== next.tvSponsorLeft ||
     prev.tvSponsorRight !== next.tvSponsorRight ||

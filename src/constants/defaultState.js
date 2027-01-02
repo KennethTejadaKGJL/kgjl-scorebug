@@ -13,6 +13,7 @@ export const PERIOD_FORMATS = [
 export const DEFAULT_GAME_STATE = Object.freeze({
   leftTeam: Object.freeze({
     name: 'AWAY',
+    record: '0-0',
     score: 0,
     fouls: 0,
     timeouts: 2,
@@ -25,6 +26,7 @@ export const DEFAULT_GAME_STATE = Object.freeze({
   }),
   rightTeam: Object.freeze({
     name: 'HOME',
+    record: '0-0',
     score: 0,
     fouls: 0,
     timeouts: 2,
@@ -58,6 +60,8 @@ export const DEFAULT_GAME_STATE = Object.freeze({
   lastTwoMinTimeoutCap: 2,
   bonusFoulThreshold: 4,
   showPossessionArrows: true,
+  showTimeoutsAndFouls: true,
+  showTeamRecords: false,
   showTvSponsors: true,
   tvSponsorLeft: 'YOUR AD HERE',
   tvSponsorRight: 'YOUR AD HERE',
@@ -72,6 +76,19 @@ export const DEFAULT_GAME_STATE = Object.freeze({
   uiStyle: 'obsidian',
   broadcastGraphics: Object.freeze({
     scorebugVisible: true,
+    sideSlabVisible: false,
+    sideSlab: Object.freeze({
+      titleLine1: 'GAME NIGHT',
+      titleLine2: 'LIVE',
+      titleImage: null,
+      showLeagueLogo: true,
+      presenterLabel: 'presented by',
+      sponsorText: '',
+      sponsorImage: null,
+      position: 'left',
+      replaceScorebug: true,
+      glassOpacity: 0.78,
+    }),
     centerTicker: Object.freeze({
       active: false,
       theme: 'away',
@@ -128,6 +145,7 @@ export const DEFAULT_GAME_STATE = Object.freeze({
     }),
     overlay2: Object.freeze({
       scorebugVisible: false,
+      sideSlabVisible: false,
       standaloneLowerThird: Object.freeze({
         visible: false,
         format: 'player_card',
@@ -140,6 +158,7 @@ export const DEFAULT_GAME_STATE = Object.freeze({
     }),
     overlay3: Object.freeze({
       scorebugVisible: false,
+      sideSlabVisible: false,
       standaloneLowerThird: Object.freeze({
         visible: false,
         format: 'player_card',
@@ -165,6 +184,8 @@ export const createDefaultGameState = () => ({
   rightTeam: { ...DEFAULT_GAME_STATE.rightTeam },
   broadcastGraphics: {
     scorebugVisible: true,
+    sideSlabVisible: false,
+    sideSlab: { ...DEFAULT_GAME_STATE.broadcastGraphics.sideSlab },
     centerTicker: { ...DEFAULT_GAME_STATE.broadcastGraphics.centerTicker },
     leftLowerThird: {
       ...DEFAULT_GAME_STATE.broadcastGraphics.leftLowerThird,
@@ -179,12 +200,14 @@ export const createDefaultGameState = () => ({
     standaloneLowerThird: cloneStandaloneLt(DEFAULT_GAME_STATE.broadcastGraphics.standaloneLowerThird),
     overlay2: {
       scorebugVisible: false,
+      sideSlabVisible: false,
       standaloneLowerThird: cloneStandaloneLt(
         DEFAULT_GAME_STATE.broadcastGraphics.overlay2.standaloneLowerThird,
       ),
     },
     overlay3: {
       scorebugVisible: false,
+      sideSlabVisible: false,
       standaloneLowerThird: cloneStandaloneLt(
         DEFAULT_GAME_STATE.broadcastGraphics.overlay3.standaloneLowerThird,
       ),
@@ -201,6 +224,10 @@ const mergeOverlayOutput = (prevOut, patchOut, defaultOut) => {
       typeof patchOut.scorebugVisible === 'boolean'
         ? patchOut.scorebugVisible
         : Boolean(base.scorebugVisible),
+    sideSlabVisible:
+      typeof patchOut.sideSlabVisible === 'boolean'
+        ? patchOut.sideSlabVisible
+        : Boolean(base.sideSlabVisible),
     standaloneLowerThird: patchOut.standaloneLowerThird
       ? {
           ...prevSlt,
@@ -227,6 +254,7 @@ export const mergeGameState = (prev, patch) => {
     const defBg = DEFAULT_GAME_STATE.broadcastGraphics;
     const prevBg = prev.broadcastGraphics || defBg;
     const patchBg = patch.broadcastGraphics;
+    const prevSlab = prevBg.sideSlab || defBg.sideSlab;
     const prevTicker = prevBg.centerTicker || defBg.centerTicker;
     const prevLeft = prevBg.leftLowerThird || defBg.leftLowerThird;
     const prevRight = prevBg.rightLowerThird || defBg.rightLowerThird;
@@ -236,6 +264,11 @@ export const mergeGameState = (prev, patch) => {
         typeof patchBg.scorebugVisible === 'boolean'
           ? patchBg.scorebugVisible
           : prevBg.scorebugVisible !== false,
+      sideSlabVisible:
+        typeof patchBg.sideSlabVisible === 'boolean'
+          ? patchBg.sideSlabVisible
+          : Boolean(prevBg.sideSlabVisible),
+      sideSlab: patchBg.sideSlab ? { ...prevSlab, ...patchBg.sideSlab } : prevSlab,
       centerTicker: patchBg.centerTicker
         ? { ...prevTicker, ...patchBg.centerTicker }
         : prevTicker,

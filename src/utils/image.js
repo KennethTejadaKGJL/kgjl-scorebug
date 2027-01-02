@@ -43,3 +43,43 @@ export const compressLogoFile = (file, maxSize = 512) =>
 
     img.src = objectUrl;
   });
+
+const MAX_SVG_BYTES = 350 * 1024;
+
+/**
+ * Strips scripts and inline event handlers from uploaded SVG markup before
+ * encoding as a crisp vector `data:image/svg+xml` URL for broadcast overlays.
+ */
+const sanitizeSvgMarkup = (raw) =>
+  raw
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, '');
+
+/**
+ * Processes an uploaded broadcast title or sponsor graphic:
+ * - Preserves `.svg` files as infinite-resolution sanitized vector data URLs.
+ * - Compresses `.png`/`.webp`/`.jpg` files cleanly while keeping alpha transparency.
+ */
+export const processBroadcastGraphicFile = async (file, maxSize = 1024) => {
+  if (!file) return null;
+  const isSvg =
+    file.type === 'image/svg+xml' ||
+    (typeof file.name === 'string' && file.name.toLowerCase().endsWith('.svg'));
+
+  if (isSvg) {
+    if (file.size > MAX_SVG_BYTES) {
+      throw new Error('SVG graphic must be 350 KB or smaller.');
+    }
+    const rawText = await file.text();
+    const cleaned = sanitizeSvgMarkup(rawText).trim();
+    if (!cleaned.toLowerCase().includes('<svg')) {
+      throw new Error('Invalid SVG file.');
+    }
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleaned)}`;
+  }
+
+  return compressLogoFile(file, maxSize);
+};
+

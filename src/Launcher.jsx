@@ -5,12 +5,10 @@ import { listen } from '@tauri-apps/api/event';
 import { ScoreboardUI } from './components/ScoreboardUI';
 import SettingsModal from './components/SettingsModal';
 import { areScoreboardDisplayEqual } from './utils/displayCompare';
-import { formatShotClock } from './utils/clock';
-import { compressLogoFile } from './utils/image';
 import { createDefaultGameState, mergeGameState } from './constants/defaultState';
 import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
+import { useSettingsActions } from './hooks/useSettingsActions';
 import mainLogoAsset from './assets/logo.webp';
-import './ControlPanel.css';
 import './Launcher.css';
 
 const isTauriRuntime = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -66,7 +64,7 @@ export default function Launcher() {
     dataDir: '',
     logsDir: '',
     minimizeToTray: false,
-    version: '0.6.1',
+    version: '0.6.2',
   });
   const [portInput, setPortInput] = useState(String(Number(window.location.port) || 5173));
   const [busyAction, setBusyAction] = useState(null);
@@ -540,58 +538,15 @@ export default function Launcher() {
     [isTauri],
   );
 
-  const handleFieldChange = useCallback(
-    (e) => {
-      const { name, value } = e.target;
-      if (name.includes('.')) {
-        const [team, field] = name.split('.');
-        sendPatch({ [team]: { [field]: value } });
-      } else {
-        sendPatch({ [name]: value });
-      }
-    },
-    [sendPatch],
-  );
+  const {
+    handleFieldChange,
+    handleSwapTeams,
+    handleShotClockTenthsModeChange,
+    handleLogoUpload,
+    handleLogoReset,
+  } = useSettingsActions(gameStateRef, sendPatch);
 
-  const handleSwapTeams = useCallback(() => {
-    const cur = gameStateRef.current;
-    sendPatch({
-      leftTeam: { ...cur.rightTeam },
-      rightTeam: { ...cur.leftTeam },
-    });
-  }, [sendPatch]);
-
-  const handleShotClockTenthsModeChange = useCallback(
-    (mode) => {
-      const cur = gameStateRef.current;
-      sendPatch({
-        shotClockTenthsMode: mode,
-        shotClock: formatShotClock(cur.shotClockMs, mode),
-      });
-    },
-    [sendPatch],
-  );
-
-  const handleLogoUpload = useCallback(
-    (target, file) => {
-      if (!file) return;
-      compressLogoFile(file, 512)
-        .then((dataUrl) => {
-          if (target === 'mainLogo') sendPatch({ mainLogo: dataUrl });
-          else sendPatch({ [target]: { logo: dataUrl } });
-        })
-        .catch(() => {});
-    },
-    [sendPatch],
-  );
-
-  const handleLogoReset = useCallback(
-    (target) => {
-      if (target === 'mainLogo') sendPatch({ mainLogo: null });
-      else sendPatch({ [target]: { logo: null } });
-    },
-    [sendPatch],
-  );
+  const handleCloseSettings = useCallback(() => setSettingsOpen(false), []);
 
   const handleRefreshClients = async () => {
     if (!isTauri) return;
@@ -1393,17 +1348,11 @@ export default function Launcher() {
 
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={handleCloseSettings}
         gameState={gameState}
         onFieldChange={handleFieldChange}
         onPatch={sendPatch}
         onSwapTeams={handleSwapTeams}
-        showColorOptions={false}
-        onToggleColorOptions={() => {}}
-        unlockPeriodControls={false}
-        onToggleUnlockPeriodControls={() => {}}
-        shortcutsEnabled={false}
-        onToggleShortcutsEnabled={() => {}}
         onShotClockTenthsModeChange={handleShotClockTenthsModeChange}
         onLogoUpload={handleLogoUpload}
         onLogoReset={handleLogoReset}

@@ -1,16 +1,18 @@
 export const PLAYOUT_LAYOUT_STORAGE_KEY = 'kgjl.playoutLayout.v1';
 
 export const DEFAULT_PLAYOUT_LAYOUT = Object.freeze({
-  multiviewerHeight: 236,
-  mvWeights: Object.freeze([2.15, 1, 1, 1]),
-  rundownWidth: 312,
-  pvwHeight: 132,
+  multiviewerHeight: 276,
+  mvWeights: Object.freeze([1.85, 1, 1, 1]),
+  programSplit: 58,
+  rundownWidth: 286,
+  pvwHeight: 118,
   wingsSplit: 50,
 });
 
 export const PLAYOUT_LAYOUT_BOUNDS = Object.freeze({
-  multiviewerHeight: { min: 152, max: 540 },
+  multiviewerHeight: { min: 168, max: 540 },
   mvMinWeight: 0.64,
+  programSplit: { min: 36, max: 74 },
   rundownWidth: { min: 224, max: 560 },
   pvwHeight: { min: 86, max: 360 },
   wingsSplit: { min: 28, max: 72 },
@@ -45,6 +47,14 @@ export function sanitizePlayoutLayout(raw) {
       ),
     ),
     mvWeights,
+    programSplit:
+      Math.round(
+        clampNumber(
+          src.programSplit ?? DEFAULT_PLAYOUT_LAYOUT.programSplit,
+          PLAYOUT_LAYOUT_BOUNDS.programSplit.min,
+          PLAYOUT_LAYOUT_BOUNDS.programSplit.max,
+        ) * 10,
+      ) / 10,
     rundownWidth: Math.round(
       clampNumber(
         src.rundownWidth ?? DEFAULT_PLAYOUT_LAYOUT.rundownWidth,
@@ -106,6 +116,7 @@ export function isDefaultPlayoutLayout(layout) {
   if (!layout) return true;
   if (
     Math.abs(layout.multiviewerHeight - DEFAULT_PLAYOUT_LAYOUT.multiviewerHeight) > 1 ||
+    Math.abs((layout.programSplit ?? DEFAULT_PLAYOUT_LAYOUT.programSplit) - DEFAULT_PLAYOUT_LAYOUT.programSplit) > 0.2 ||
     Math.abs(layout.rundownWidth - DEFAULT_PLAYOUT_LAYOUT.rundownWidth) > 1 ||
     Math.abs(layout.pvwHeight - DEFAULT_PLAYOUT_LAYOUT.pvwHeight) > 1 ||
     Math.abs(layout.wingsSplit - DEFAULT_PLAYOUT_LAYOUT.wingsSplit) > 0.2
@@ -133,3 +144,108 @@ export function savePlayoutLayout(layout) {
     // Ignore storage quota or private-mode restrictions
   }
 }
+
+export const PLAYOUT_PREFS_STORAGE_KEY = 'kgjl.playoutPrefs.v2';
+const LEGACY_PLAYOUT_PREFS_KEY = 'kgjl.playoutPrefs.v1';
+
+export const DEFAULT_PLAYOUT_PREFS = Object.freeze({
+  wallPreset: 'program', // 'program' | '4up' | 'quad' | 'single' | 'hidden'
+  programSlot: 'main', // 'main' | 'overlay2' | 'overlay3' | 'tv'
+  safeGuides: false,
+  backdrop: 'dark', // 'dark' | 'checker' | 'arena' | 'chroma'
+  lowCpuMode: false,
+  stagingMode: 'safe', // 'safe' | 'live'
+  hotkeysEnabled: false,
+  safeClearGuard: true,
+});
+
+const VALID_WALL_PRESETS = new Set(['program', '4up', 'quad', 'single', 'hidden']);
+const VALID_PROGRAM_SLOTS = new Set(['main', 'overlay2', 'overlay3', 'tv']);
+const VALID_BACKDROPS = new Set(['dark', 'checker', 'arena', 'chroma']);
+
+export function sanitizePlayoutPrefs(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const mappedPreset = src.wallPreset === 'focus' ? 'program' : src.wallPreset;
+  return {
+    wallPreset: VALID_WALL_PRESETS.has(mappedPreset)
+      ? mappedPreset
+      : DEFAULT_PLAYOUT_PREFS.wallPreset,
+    programSlot: VALID_PROGRAM_SLOTS.has(src.programSlot)
+      ? src.programSlot
+      : DEFAULT_PLAYOUT_PREFS.programSlot,
+    safeGuides: Boolean(src.safeGuides),
+    backdrop: VALID_BACKDROPS.has(src.backdrop)
+      ? src.backdrop
+      : DEFAULT_PLAYOUT_PREFS.backdrop,
+    lowCpuMode: Boolean(src.lowCpuMode),
+    stagingMode: src.stagingMode === 'live' ? 'live' : 'safe',
+    hotkeysEnabled: Boolean(src.hotkeysEnabled),
+    safeClearGuard: src.safeClearGuard !== false,
+  };
+}
+
+export function loadPlayoutPrefs() {
+  try {
+    const raw = window.localStorage.getItem(PLAYOUT_PREFS_STORAGE_KEY);
+    if (raw) return sanitizePlayoutPrefs(JSON.parse(raw));
+    const legacyRaw = window.localStorage.getItem(LEGACY_PLAYOUT_PREFS_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      // Migrate operator settings from v1 while adopting the new 'program' default view
+      return sanitizePlayoutPrefs({ ...legacy, wallPreset: DEFAULT_PLAYOUT_PREFS.wallPreset });
+    }
+    return { ...DEFAULT_PLAYOUT_PREFS };
+  } catch {
+    return { ...DEFAULT_PLAYOUT_PREFS };
+  }
+}
+
+export function savePlayoutPrefs(prefs) {
+  try {
+    window.localStorage.setItem(
+      PLAYOUT_PREFS_STORAGE_KEY,
+      JSON.stringify(sanitizePlayoutPrefs(prefs)),
+    );
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
+
+export const MOBILE_WARN_DISMISSED_KEY = 'kgjl.bpMobileWarnDismissed.v1';
+export const BROADCAST_MIN_DESKTOP_WIDTH = 1024;
+
+/**
+ * Returns true when the current viewport is a phone, portrait tablet, or narrow
+ * touch/desktop screen below the desktop Broadcast Playout threshold.
+ */
+export function isMobileBroadcastViewport(win = typeof window !== 'undefined' ? window : null) {
+  if (!win) return false;
+  const w = Number(win.innerWidth) || 0;
+  const h = Number(win.innerHeight) || 0;
+  if (w > 0 && w < BROADCAST_MIN_DESKTOP_WIDTH) return true;
+  try {
+    const isCoarse = Boolean(win.matchMedia?.('(pointer: coarse)')?.matches);
+    if (isCoarse && Math.min(w, h) < 768) return true;
+  } catch {
+    // Ignore unsupported matchMedia
+  }
+  return false;
+}
+
+export function loadMobileWarningDismissed() {
+  try {
+    return window.sessionStorage.getItem(MOBILE_WARN_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveMobileWarningDismissed() {
+  try {
+    window.sessionStorage.setItem(MOBILE_WARN_DISMISSED_KEY, '1');
+  } catch {
+    // Ignore storage quota or private-mode restrictions
+  }
+}
+
+

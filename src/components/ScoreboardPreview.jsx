@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ScoreboardUI } from './ScoreboardUI';
 import { areScoreboardDisplayEqual } from '../utils/displayCompare';
+import './ScoreboardPreview.css';
 
 const arePreviewPropsEqual = (prev, next) =>
   prev.className === next.className &&

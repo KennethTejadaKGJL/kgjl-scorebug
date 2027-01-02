@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useId, useCallback } from 'react';
 import { hexToHsv, hsvToHex } from '../utils/color';
+import './ColorPicker.css';
 
 const COLOR_PATCH_THROTTLE_MS = 40;
 const SUPPORTS_POPOVER =

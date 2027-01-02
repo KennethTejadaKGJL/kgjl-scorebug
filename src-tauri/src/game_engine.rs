@@ -6,6 +6,8 @@ use serde_json::{Map, Value};
 #[serde(rename_all = "camelCase")]
 pub struct TeamState {
     pub name: String,
+    #[serde(default)]
+    pub record: String,
     pub score: u32,
     pub fouls: u32,
     pub timeouts: u32,
@@ -200,9 +202,73 @@ impl Default for StandaloneLowerThirdState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct SideSlabState {
+    #[serde(default = "default_slab_title1")]
+    pub title_line1: String,
+    #[serde(default = "default_slab_title2")]
+    pub title_line2: String,
+    #[serde(default)]
+    pub title_image: Option<String>,
+    #[serde(default = "default_true")]
+    pub show_league_logo: bool,
+    #[serde(default = "default_slab_presenter")]
+    pub presenter_label: String,
+    #[serde(default)]
+    pub sponsor_text: String,
+    #[serde(default)]
+    pub sponsor_image: Option<String>,
+    #[serde(default = "default_slab_position")]
+    pub position: String,
+    #[serde(default = "default_true")]
+    pub replace_scorebug: bool,
+    #[serde(default = "default_slab_glass_opacity")]
+    pub glass_opacity: f64,
+}
+
+fn default_slab_title1() -> String {
+    "GAME NIGHT".to_string()
+}
+
+fn default_slab_title2() -> String {
+    "LIVE".to_string()
+}
+
+fn default_slab_presenter() -> String {
+    "presented by".to_string()
+}
+
+fn default_slab_position() -> String {
+    "left".to_string()
+}
+
+fn default_slab_glass_opacity() -> f64 {
+    0.78
+}
+
+impl Default for SideSlabState {
+    fn default() -> Self {
+        Self {
+            title_line1: default_slab_title1(),
+            title_line2: default_slab_title2(),
+            title_image: None,
+            show_league_logo: true,
+            presenter_label: default_slab_presenter(),
+            sponsor_text: String::new(),
+            sponsor_image: None,
+            position: default_slab_position(),
+            replace_scorebug: true,
+            glass_opacity: default_slab_glass_opacity(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct OverlayOutputState {
     #[serde(default)]
     pub scorebug_visible: bool,
+    #[serde(default)]
+    pub side_slab_visible: bool,
     #[serde(default)]
     pub standalone_lower_third: StandaloneLowerThirdState,
 }
@@ -211,6 +277,7 @@ impl Default for OverlayOutputState {
     fn default() -> Self {
         Self {
             scorebug_visible: false,
+            side_slab_visible: false,
             standalone_lower_third: StandaloneLowerThirdState::default(),
         }
     }
@@ -221,6 +288,10 @@ impl Default for OverlayOutputState {
 pub struct BroadcastGraphicsState {
     #[serde(default = "default_true")]
     pub scorebug_visible: bool,
+    #[serde(default)]
+    pub side_slab_visible: bool,
+    #[serde(default)]
+    pub side_slab: SideSlabState,
     #[serde(default)]
     pub center_ticker: CenterTickerState,
     #[serde(default)]
@@ -245,6 +316,7 @@ fn default_right_lower_third() -> PlayerLowerThirdState {
 fn default_overlay3_state() -> OverlayOutputState {
     OverlayOutputState {
         scorebug_visible: false,
+        side_slab_visible: false,
         standalone_lower_third: StandaloneLowerThirdState {
             theme: "home".to_string(),
             ..StandaloneLowerThirdState::default()
@@ -256,6 +328,8 @@ impl Default for BroadcastGraphicsState {
     fn default() -> Self {
         Self {
             scorebug_visible: true,
+            side_slab_visible: false,
+            side_slab: SideSlabState::default(),
             center_ticker: CenterTickerState::default(),
             left_lower_third: PlayerLowerThirdState::default(),
             right_lower_third: default_right_lower_third(),
@@ -294,6 +368,10 @@ pub struct GameState {
     pub last_two_min_timeout_cap: u32,
     pub bonus_foul_threshold: u32,
     pub show_possession_arrows: bool,
+    #[serde(default = "default_true")]
+    pub show_timeouts_and_fouls: bool,
+    #[serde(default)]
+    pub show_team_records: bool,
     pub show_tv_sponsors: bool,
     pub tv_sponsor_left: String,
     pub tv_sponsor_right: String,
@@ -326,6 +404,7 @@ impl Default for GameState {
         Self {
             left_team: TeamState {
                 name: "AWAY".to_string(),
+                record: "0-0".to_string(),
                 score: 0,
                 fouls: 0,
                 timeouts: 2,
@@ -338,6 +417,7 @@ impl Default for GameState {
             },
             right_team: TeamState {
                 name: "HOME".to_string(),
+                record: "0-0".to_string(),
                 score: 0,
                 fouls: 0,
                 timeouts: 2,
@@ -371,6 +451,8 @@ impl Default for GameState {
             last_two_min_timeout_cap: 2,
             bonus_foul_threshold: 4,
             show_possession_arrows: true,
+            show_timeouts_and_fouls: true,
+            show_team_records: false,
             show_tv_sponsors: true,
             tv_sponsor_left: "YOUR AD HERE".to_string(),
             tv_sponsor_right: "YOUR AD HERE".to_string(),
@@ -499,6 +581,11 @@ fn apply_team_patch(target: &mut TeamState, raw: &Value) -> Option<Value> {
         let trimmed = truncate_chars(name, 20);
         target.name = trimmed.clone();
         clean.insert("name".to_string(), Value::String(trimmed));
+    }
+    if let Some(record) = obj.get("record").and_then(|v| v.as_str()) {
+        let trimmed = truncate_chars(record, 16);
+        target.record = trimmed.clone();
+        clean.insert("record".to_string(), Value::String(trimmed));
     }
     if let Some(score_val) = obj.get("score").and_then(|v| v.as_f64()) {
         if score_val.is_finite() {
@@ -676,11 +763,14 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
     }
     if let Some(bg_val) = obj.get("broadcastGraphics") {
         if let Ok(mut bg) = serde_json::from_value::<BroadcastGraphicsState>(bg_val.clone()) {
+            bg.side_slab_visible = false;
             bg.center_ticker.active = false;
             bg.left_lower_third.visible = false;
             bg.right_lower_third.visible = false;
             bg.standalone_lower_third.visible = false;
+            bg.overlay2.side_slab_visible = false;
             bg.overlay2.standalone_lower_third.visible = false;
+            bg.overlay3.side_slab_visible = false;
             bg.overlay3.standalone_lower_third.visible = false;
             base.broadcast_graphics = bg;
         }
@@ -747,6 +837,12 @@ pub fn sanitize_loaded_state(raw: &Value) -> GameState {
     }
     if let Some(v) = obj.get("showPossessionArrows").and_then(|v| v.as_bool()) {
         base.show_possession_arrows = v;
+    }
+    if let Some(v) = obj.get("showTimeoutsAndFouls").and_then(|v| v.as_bool()) {
+        base.show_timeouts_and_fouls = v;
+    }
+    if let Some(v) = obj.get("showTeamRecords").and_then(|v| v.as_bool()) {
+        base.show_team_records = v;
     }
     if let Some(v) = obj.get("showTvSponsors").and_then(|v| v.as_bool()) {
         base.show_tv_sponsors = v;
@@ -1107,6 +1203,118 @@ impl GameEngine {
                 }
             }
 
+            if let Some(v) = bg_obj.get("sideSlabVisible").and_then(|v| v.as_bool()) {
+                if v != self.state.broadcast_graphics.side_slab_visible {
+                    self.state.broadcast_graphics.side_slab_visible = v;
+                    bg_broadcast.insert("sideSlabVisible".to_string(), Value::Bool(v));
+                    changed = true;
+                }
+            }
+
+            if let Some(ss_obj) = bg_obj.get("sideSlab").and_then(|v| v.as_object()) {
+                let ss = &mut self.state.broadcast_graphics.side_slab;
+                let mut ss_changed = false;
+                if let Some(v) = ss_obj.get("titleLine1").and_then(|v| v.as_str()) {
+                    let s = truncate_chars(v, 36);
+                    if s != ss.title_line1 {
+                        ss.title_line1 = s;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("titleLine2").and_then(|v| v.as_str()) {
+                    let s = truncate_chars(v, 36);
+                    if s != ss.title_line2 {
+                        ss.title_line2 = s;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(img_val) = ss_obj.get("titleImage") {
+                    let next_img = if img_val.is_null() {
+                        None
+                    } else if let Some(s) = img_val.as_str() {
+                        if s.is_empty() {
+                            None
+                        } else if s.starts_with("data:image/") && s.len() <= 600_000 {
+                            Some(s.to_string())
+                        } else {
+                            ss.title_image.clone()
+                        }
+                    } else {
+                        ss.title_image.clone()
+                    };
+                    if next_img != ss.title_image {
+                        ss.title_image = next_img;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("showLeagueLogo").and_then(|v| v.as_bool()) {
+                    if v != ss.show_league_logo {
+                        ss.show_league_logo = v;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("presenterLabel").and_then(|v| v.as_str()) {
+                    let s = truncate_chars(v, 28);
+                    if s != ss.presenter_label {
+                        ss.presenter_label = s;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("sponsorText").and_then(|v| v.as_str()) {
+                    let s = truncate_chars(v, 36);
+                    if s != ss.sponsor_text {
+                        ss.sponsor_text = s;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(img_val) = ss_obj.get("sponsorImage") {
+                    let next_img = if img_val.is_null() {
+                        None
+                    } else if let Some(s) = img_val.as_str() {
+                        if s.is_empty() {
+                            None
+                        } else if s.starts_with("data:image/") && s.len() <= 600_000 {
+                            Some(s.to_string())
+                        } else {
+                            ss.sponsor_image.clone()
+                        }
+                    } else {
+                        ss.sponsor_image.clone()
+                    };
+                    if next_img != ss.sponsor_image {
+                        ss.sponsor_image = next_img;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("position").and_then(|v| v.as_str()) {
+                    if matches!(v, "left" | "right") && v != ss.position {
+                        ss.position = v.to_string();
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("replaceScorebug").and_then(|v| v.as_bool()) {
+                    if v != ss.replace_scorebug {
+                        ss.replace_scorebug = v;
+                        ss_changed = true;
+                    }
+                }
+                if let Some(v) = ss_obj.get("glassOpacity").and_then(|v| v.as_f64()) {
+                    if v.is_finite() {
+                        let clamped = (v.clamp(0.45, 0.95) * 100.0).round() / 100.0;
+                        if (clamped - ss.glass_opacity).abs() > f64::EPSILON {
+                            ss.glass_opacity = clamped;
+                            ss_changed = true;
+                        }
+                    }
+                }
+                if ss_changed {
+                    if let Ok(val) = serde_json::to_value(&*ss) {
+                        bg_broadcast.insert("sideSlab".to_string(), val);
+                    }
+                    changed = true;
+                }
+            }
+
             if let Some(ct_obj) = bg_obj.get("centerTicker").and_then(|v| v.as_object()) {
                 let ct = &mut self.state.broadcast_graphics.center_ticker;
                 let mut ct_changed = false;
@@ -1314,6 +1522,12 @@ impl GameEngine {
                             ov_changed = true;
                         }
                     }
+                    if let Some(v) = ov_obj.get("sideSlabVisible").and_then(|v| v.as_bool()) {
+                        if v != ov.side_slab_visible {
+                            ov.side_slab_visible = v;
+                            ov_changed = true;
+                        }
+                    }
                     if let Some(slt_obj) = ov_obj
                         .get("standaloneLowerThird")
                         .and_then(|v| v.as_object())
@@ -1452,6 +1666,24 @@ impl GameEngine {
                 self.state.show_possession_arrows = v;
                 broadcast.insert("showPossessionArrows".to_string(), Value::Bool(v));
                 changed = true;
+            }
+        }
+
+        if let Some(v) = obj.get("showTimeoutsAndFouls").and_then(|v| v.as_bool()) {
+            if v != self.state.show_timeouts_and_fouls {
+                self.state.show_timeouts_and_fouls = v;
+                broadcast.insert("showTimeoutsAndFouls".to_string(), Value::Bool(v));
+                changed = true;
+                force_save = true;
+            }
+        }
+
+        if let Some(v) = obj.get("showTeamRecords").and_then(|v| v.as_bool()) {
+            if v != self.state.show_team_records {
+                self.state.show_team_records = v;
+                broadcast.insert("showTeamRecords".to_string(), Value::Bool(v));
+                changed = true;
+                force_save = true;
             }
         }
 
@@ -2434,5 +2666,95 @@ mod tests {
         assert!(!engine.state.broadcast_graphics.scorebug_visible);
         assert!(engine.state.broadcast_graphics.center_ticker.active);
         assert!(engine.state.broadcast_graphics.overlay2.scorebug_visible);
+    }
+
+    #[test]
+    fn test_side_slab_patch_and_multi_overlay_routing() {
+        let mut engine = GameEngine::new(None);
+        assert!(!engine.state.broadcast_graphics.side_slab_visible);
+        assert!(!engine.state.broadcast_graphics.overlay2.side_slab_visible);
+        assert!(!engine.state.broadcast_graphics.overlay3.side_slab_visible);
+
+        let svg_url = "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C/svg%3E";
+        let res = engine.apply_patch(
+            &json!({
+                "broadcastGraphics": {
+                    "sideSlabVisible": true,
+                    "sideSlab": {
+                        "titleLine1": "CHAMPIONSHIP",
+                        "titleLine2": "FINALS",
+                        "titleImage": svg_url,
+                        "showLeagueLogo": false,
+                        "presenterLabel": "brought to you by",
+                        "sponsorText": "KGJL SPORTS",
+                        "position": "right",
+                        "replaceScorebug": true,
+                        "glassOpacity": 0.68
+                    },
+                    "overlay2": { "sideSlabVisible": true },
+                    "overlay3": { "sideSlabVisible": false }
+                }
+            }),
+            2_000.0,
+            false,
+        );
+
+        assert!(res.changed);
+        assert!(res.is_graphics_only);
+        assert!(engine.state.broadcast_graphics.side_slab_visible);
+        assert!(engine.state.broadcast_graphics.overlay2.side_slab_visible);
+        assert!(!engine.state.broadcast_graphics.overlay3.side_slab_visible);
+
+        let ss = &engine.state.broadcast_graphics.side_slab;
+        assert_eq!(ss.title_line1, "CHAMPIONSHIP");
+        assert_eq!(ss.title_line2, "FINALS");
+        assert_eq!(ss.title_image.as_deref(), Some(svg_url));
+        assert!(!ss.show_league_logo);
+        assert_eq!(ss.presenter_label, "brought to you by");
+        assert_eq!(ss.sponsor_text, "KGJL SPORTS");
+        assert_eq!(ss.position, "right");
+        assert!((ss.glass_opacity - 0.68).abs() < 1e-6);
+
+        // Persisted state clears transient visibility on reload while keeping title/branding
+        let serialized = serde_json::to_value(&engine.state).unwrap();
+        let loaded = sanitize_loaded_state(&serialized);
+        assert!(!loaded.broadcast_graphics.side_slab_visible);
+        assert!(!loaded.broadcast_graphics.overlay2.side_slab_visible);
+        assert_eq!(loaded.broadcast_graphics.side_slab.title_line1, "CHAMPIONSHIP");
+        assert_eq!(loaded.broadcast_graphics.side_slab.title_image.as_deref(), Some(svg_url));
+    }
+
+    #[test]
+    fn test_scorebug_display_options_and_team_records() {
+        let mut engine = GameEngine::new(None);
+        assert!(engine.state.show_timeouts_and_fouls);
+        assert!(!engine.state.show_team_records);
+        assert_eq!(engine.state.left_team.record, "0-0");
+        assert_eq!(engine.state.right_team.record, "0-0");
+
+        let res = engine.apply_patch(
+            &json!({
+                "showTimeoutsAndFouls": false,
+                "showTeamRecords": true,
+                "leftTeam": { "record": "12-4" },
+                "rightTeam": { "record": "10-6 (2ND PLACE EXTRA LONG)" }
+            }),
+            500.0,
+            false,
+        );
+        assert!(res.changed);
+        assert!(!res.is_graphics_only);
+        assert!(res.force_save);
+        assert!(!engine.state.show_timeouts_and_fouls);
+        assert!(engine.state.show_team_records);
+        assert_eq!(engine.state.left_team.record, "12-4");
+        assert_eq!(engine.state.right_team.record.chars().count(), 16);
+
+        let serialized = serde_json::to_value(&engine.state).unwrap();
+        let loaded = sanitize_loaded_state(&serialized);
+        assert!(!loaded.show_timeouts_and_fouls);
+        assert!(loaded.show_team_records);
+        assert_eq!(loaded.left_team.record, "12-4");
+        assert_eq!(loaded.right_team.record, engine.state.right_team.record);
     }
 }

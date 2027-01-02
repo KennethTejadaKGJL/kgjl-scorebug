@@ -10,9 +10,9 @@ import {
   getPeriodDisplayState,
   getNextPeriodInfo,
 } from './utils/clock';
-import { compressLogoFile } from './utils/image';
 import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
 import { useScorebugSync } from './hooks/useScorebugSync';
+import { useSettingsActions } from './hooks/useSettingsActions';
 import { hasControlPanelStateChange } from './utils/displayCompare';
 import ModernColorPicker from './components/ColorPicker';
 import ScoreboardPreview from './components/ScoreboardPreview';
@@ -372,13 +372,13 @@ export default function ControlPanel({
     [sendPatch],
   );
 
-  const swapTeams = useCallback(() => {
-    const cur = gameStateRef.current;
-    sendPatch({
-      leftTeam: { ...cur.rightTeam },
-      rightTeam: { ...cur.leftTeam },
-    });
-  }, [gameStateRef, sendPatch]);
+  const {
+    handleFieldChange: handleChange,
+    handleSwapTeams: swapTeams,
+    handleShotClockTenthsModeChange,
+    handleLogoUpload,
+    handleLogoReset,
+  } = useSettingsActions(gameStateRef, sendPatch);
 
   const handleUseTimeout = useCallback(
     (teamKey) => {
@@ -621,61 +621,6 @@ export default function ControlPanel({
       e.target.value = '';
     }
   };
-
-  const handleShotClockTenthsModeChange = useCallback(
-    (mode) => {
-      const cur = gameStateRef.current;
-      sendPatch({
-        shotClockTenthsMode: mode,
-        shotClock: formatShotClock(cur.shotClockMs, mode),
-      });
-    },
-    [gameStateRef, sendPatch],
-  );
-
-  const handleLogoUpload = useCallback(
-    async (target, e) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
-
-      try {
-        const dataUrl = await compressLogoFile(file);
-        if (target === 'leftTeam' || target === 'rightTeam') {
-          sendPatch({ [target]: { logo: dataUrl } });
-        } else if (target === 'mainLogo') {
-          sendPatch({ mainLogo: dataUrl });
-        }
-      } catch (err) {
-        console.error('Failed to process logo upload:', err);
-      }
-    },
-    [sendPatch],
-  );
-
-  const handleLogoReset = useCallback(
-    (target) => {
-      if (target === 'leftTeam' || target === 'rightTeam') {
-        sendPatch({ [target]: { logo: null } });
-      } else if (target === 'mainLogo') {
-        sendPatch({ mainLogo: null });
-      }
-    },
-    [sendPatch],
-  );
-
-  const handleChange = useCallback(
-    (e) => {
-      const { name, value } = e.target;
-      if (name.includes('.')) {
-        const [team, field] = name.split('.');
-        sendPatch({ [team]: { [field]: value } });
-      } else {
-        sendPatch({ [name]: value });
-      }
-    },
-    [sendPatch],
-  );
 
   // Operator keyboard shortcuts (disabled while typing in fields or when a modal is open)
   useEffect(() => {

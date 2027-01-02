@@ -383,3 +383,79 @@ test('hasControlPanelStateChange ignores all broadcastGraphics updates while det
     true,
   );
 });
+
+test('areScoreboardDisplayEqual tracks sideSlab per outputSlot and stays ignored in scorebugOnly mode', async () => {
+  const { getSideSlabTeamPalette } = await import('../src/utils/color.js');
+  const base = createDefaultGameState();
+
+  const withMainSlab = {
+    ...base,
+    broadcastGraphics: {
+      ...base.broadcastGraphics,
+      sideSlabVisible: true,
+      sideSlab: {
+        ...base.broadcastGraphics.sideSlab,
+        titleLine1: 'PLAYOFF',
+        titleLine2: 'BASKETBALL',
+        glassOpacity: 0.72,
+      },
+    },
+  };
+
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, outputSlot: 'main' },
+      { gameState: withMainSlab, outputSlot: 'main' },
+    ),
+    false,
+  );
+  // overlay2 stays unaffected when only main Side Slab toggles
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, outputSlot: 'overlay2' },
+      { gameState: withMainSlab, outputSlot: 'overlay2' },
+    ),
+    true,
+  );
+  // Control Panel / Settings / Launcher scorebugOnly previews ignore Side Slab completely
+  assert.equal(
+    areScoreboardDisplayEqual(
+      { gameState: base, scorebugOnly: true },
+      { gameState: withMainSlab, scorebugOnly: true },
+    ),
+    true,
+  );
+
+  // Light primary team colors automatically pick darker secondary color for badge & silver-card score ink
+  const homePalette = getSideSlabTeamPalette({
+    colorMain: '#e9e9e9',
+    colorSecondary: '#0a285b',
+    colorTertiary: '#0a285b',
+    colorQuaternary: '#0a285b',
+  });
+  assert.equal(homePalette.badgeBg, '#0a285b');
+  assert.equal(homePalette.scoreInk, '#0a285b');
+});
+
+test('areScoreboardDisplayEqual and hasControlPanelStateChange track showTimeoutsAndFouls, showTeamRecords, and team records', () => {
+  const base = createDefaultGameState();
+
+  const hiddenTf = { ...base, showTimeoutsAndFouls: false };
+  assert.equal(areScoreboardDisplayEqual({ gameState: base }, { gameState: hiddenTf }), false);
+  assert.equal(hasControlPanelStateChange(base, hiddenTf), true);
+
+  const withRecords = { ...base, showTeamRecords: true };
+  assert.equal(areScoreboardDisplayEqual({ gameState: base }, { gameState: withRecords }), false);
+  assert.equal(hasControlPanelStateChange(base, withRecords), true);
+
+  const updatedRecord = {
+    ...withRecords,
+    leftTeam: { ...withRecords.leftTeam, record: '12-4' },
+  };
+  assert.equal(
+    areScoreboardDisplayEqual({ gameState: withRecords }, { gameState: updatedRecord }),
+    false,
+  );
+  assert.equal(hasControlPanelStateChange(withRecords, updatedRecord), true);
+});
+

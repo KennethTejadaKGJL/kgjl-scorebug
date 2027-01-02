@@ -313,4 +313,61 @@ export const getTickerThemePalette = (theme, leftTeam = {}, rightTeam = {}) => {
   };
 };
 
+/**
+ * Computes a high-contrast broadcast palette for a team row inside the
+ * Side Slab metallic silver score plaque (`#e7ebf2` surface).
+ * Picks the team's richest saturated brand color for both the emblem badge and
+ * the giant score numerals, ensuring strong readability even when a team's
+ * primary color is light (e.g., white/silver/yellow).
+ */
+export const getSideSlabTeamPalette = (team) => {
+  const candidates = [
+    team?.colorMain,
+    team?.colorSecondary,
+    team?.colorTertiary,
+    team?.colorQuaternary,
+  ].filter((c) => Boolean(parseHexRgb(c)));
+
+  const rawMain = candidates[0] || '#1e293b';
+  const rawSecondary = candidates[1] || '#ffffff';
+
+  // Prefer the darker/stronger saturated brand color for the team badge background
+  const mainLum = relativeLuminance(parseHexRgb(rawMain));
+  const secLum = relativeLuminance(parseHexRgb(rawSecondary));
+  let badgeBg = rawMain;
+  let accent = rawSecondary;
+  if (mainLum > 0.48 && secLum < mainLum - 0.12) {
+    badgeBg = rawSecondary;
+    accent = rawMain;
+  }
+
+  const badgeLum = relativeLuminance(parseHexRgb(badgeBg));
+  const badgeBgEnd =
+    badgeLum >= 0.45
+      ? mixHex(badgeBg, '#0f172a', 0.18)
+      : mixHex(badgeBg, '#02040a', 0.24);
+
+  // Rotated vertical abbreviation ink inside the colored team badge
+  let abbrInk = accent;
+  if (contrastRatio(abbrInk, badgeBg) < 3.6) {
+    abbrInk = badgeLum >= 0.42 ? '#0f172a' : '#ffffff';
+  }
+
+  // Giant score numeral ink against the brushed silver plaque (#e7ebf2)
+  const silverSurface = '#e7ebf2';
+  let scoreInk = badgeBg;
+  if (contrastRatio(scoreInk, silverSurface) < 3.4) {
+    const darkerAlt = candidates.find((c) => contrastRatio(c, silverSurface) >= 3.4);
+    scoreInk = darkerAlt || mixHex(badgeBg, '#0b101d', 0.62);
+  }
+
+  return {
+    badgeBg,
+    badgeBgEnd,
+    abbrInk,
+    scoreInk,
+  };
+};
+
+
 

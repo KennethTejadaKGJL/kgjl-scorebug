@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PERIOD_FORMATS, SHOT_CLOCK_TENTHS_MODES } from '../constants/defaultState';
 import { formatGameClock, parseTimeInput } from '../utils/clock';
 import { UI_STYLES, UI_THEMES, useUiPreferences } from '../utils/uiPreferences';
@@ -7,13 +7,15 @@ import ScoreboardPreview from './ScoreboardPreview';
 import leftTeamLogoAsset from '../assets/left-team-logo.webp';
 import rightTeamLogoAsset from '../assets/right-team-logo.webp';
 import mainLogoAsset from '../assets/logo.webp';
+import './SettingsModal.css';
 
-const TABS = [
+const BASE_TABS = [
   { id: 'appearance', label: 'Appearance' },
   { id: 'game', label: 'Game' },
   { id: 'timeouts', label: 'Timeouts' },
-  { id: 'controls', label: 'Controls' },
 ];
+
+const CONTROLS_TAB = { id: 'controls', label: 'Controls' };
 
 const SettingsModal = React.memo(function SettingsModal({
   open,
@@ -22,11 +24,13 @@ const SettingsModal = React.memo(function SettingsModal({
   onFieldChange,
   onPatch,
   onSwapTeams,
-  showColorOptions,
+  showPreview = true,
+  showOperatorControls,
+  showColorOptions = false,
   onToggleColorOptions,
-  unlockPeriodControls,
+  unlockPeriodControls = false,
   onToggleUnlockPeriodControls,
-  shortcutsEnabled,
+  shortcutsEnabled = false,
   onToggleShortcutsEnabled,
   onShotClockTenthsModeChange,
   onLogoUpload,
@@ -35,7 +39,24 @@ const SettingsModal = React.memo(function SettingsModal({
   const dialogRef = useRef(null);
   const tabRefs = useRef([]);
   const [activeTab, setActiveTab] = useState('appearance');
+  const [previewReady, setPreviewReady] = useState(false);
   const { uiTheme, uiStyle, setUiTheme, setUiStyle } = useUiPreferences();
+
+  const hasOperatorControls =
+    showOperatorControls ??
+    Boolean(onToggleUnlockPeriodControls || onToggleColorOptions || onToggleShortcutsEnabled);
+
+  const tabs = useMemo(
+    () => (hasOperatorControls ? [...BASE_TABS, CONTROLS_TAB] : BASE_TABS),
+    [hasOperatorControls],
+  );
+
+  // Reset deferred preview flag during render when closing so the next open stays instant
+  if (!open && previewReady) {
+    setPreviewReady(false);
+  }
+
+  const effectiveTab = !hasOperatorControls && activeTab === 'controls' ? 'appearance' : activeTab;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -47,6 +68,15 @@ const SettingsModal = React.memo(function SettingsModal({
       dialog.close();
     }
   }, [open]);
+
+  // Defer mounting the 4K-scaled ScoreboardPreview by 1 animation frame so the dialog paints immediately
+  useEffect(() => {
+    if (!open || !showPreview) return undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      setPreviewReady(true);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [open, showPreview]);
 
   // Light-dismiss fallback for browsers without native <dialog closedby="any"> support (e.g. Safari)
   useEffect(() => {
@@ -94,14 +124,14 @@ const SettingsModal = React.memo(function SettingsModal({
 
   const handleTabKeyDown = (e, idx) => {
     let nextIdx = null;
-    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
     else if (e.key === 'Home') nextIdx = 0;
-    else if (e.key === 'End') nextIdx = TABS.length - 1;
+    else if (e.key === 'End') nextIdx = tabs.length - 1;
     if (nextIdx === null) return;
 
     e.preventDefault();
-    setActiveTab(TABS[nextIdx].id);
+    setActiveTab(tabs[nextIdx].id);
     tabRefs.current[nextIdx]?.focus();
   };
 
@@ -154,7 +184,7 @@ const SettingsModal = React.memo(function SettingsModal({
             </div>
 
             <div className="cp-tabs" role="tablist" aria-label="Settings categories">
-              {TABS.map((tab, idx) => (
+              {tabs.map((tab, idx) => (
                 <button
                   key={tab.id}
                   id={`settings-tab-${tab.id}`}
@@ -163,9 +193,9 @@ const SettingsModal = React.memo(function SettingsModal({
                   }}
                   type="button"
                   role="tab"
-                  tabIndex={activeTab === tab.id ? 0 : -1}
-                  aria-selected={activeTab === tab.id}
-                  className={`cp-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+                  tabIndex={effectiveTab === tab.id ? 0 : -1}
+                  aria-selected={effectiveTab === tab.id}
+                  className={`cp-tab-btn ${effectiveTab === tab.id ? 'active' : ''}`}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
@@ -176,16 +206,20 @@ const SettingsModal = React.memo(function SettingsModal({
           </div>
 
           <div className="cp-modal-body">
-            {/* Live Cropped Scorebug Preview */}
-            {open && (
+            {/* Live Cropped Scorebug Preview (deferred 1 frame for instant zero-stall open) */}
+            {showPreview && (
               <div className="cp-settings-preview-wrap">
                 <div className="cp-card-label">Live Preview</div>
-                <ScoreboardPreview gameState={gameState} className="cp-preview-shell-modal" />
+                {previewReady ? (
+                  <ScoreboardPreview gameState={gameState} className="cp-preview-shell-modal" />
+                ) : (
+                  <div className="cp-settings-preview-placeholder" aria-hidden="true" />
+                )}
               </div>
             )}
 
             {/* APPEARANCE TAB */}
-            {activeTab === 'appearance' && (
+            {effectiveTab === 'appearance' && (
               <div
                 className="cp-setting-section"
                 role="tabpanel"
@@ -268,6 +302,48 @@ const SettingsModal = React.memo(function SettingsModal({
                 />
               </div>
             </div>
+
+            <div className="cp-settings-two-col">
+              <div className="cp-setting-group">
+                <label htmlFor="settingsAwayRecord">Away Record (W-L)</label>
+                <input
+                  id="settingsAwayRecord"
+                  type="text"
+                  name="leftTeam.record"
+                  value={gameState.leftTeam.record ?? ''}
+                  onChange={onFieldChange}
+                  className="cp-input"
+                  placeholder="e.g. 12-4"
+                  maxLength={16}
+                />
+              </div>
+              <div className="cp-setting-group">
+                <label htmlFor="settingsHomeRecord">Home Record (W-L)</label>
+                <input
+                  id="settingsHomeRecord"
+                  type="text"
+                  name="rightTeam.record"
+                  value={gameState.rightTeam.record ?? ''}
+                  onChange={onFieldChange}
+                  className="cp-input"
+                  placeholder="e.g. 10-6"
+                  maxLength={16}
+                />
+              </div>
+            </div>
+
+            <label className="cp-toggle-row" htmlFor="showTeamRecordsAppearanceToggle">
+              <input
+                type="checkbox"
+                id="showTeamRecordsAppearanceToggle"
+                checked={Boolean(gameState.showTeamRecords)}
+                onChange={(e) => onPatch({ showTeamRecords: e.target.checked })}
+              />
+              <span>
+                <strong>Show Team Records on Scorebug</strong>
+                <small>Display Away &amp; Home season records below each team score</small>
+              </span>
+            </label>
 
             <div className="cp-settings-colors-grid">
               <div>
@@ -454,7 +530,7 @@ const SettingsModal = React.memo(function SettingsModal({
         )}
 
         {/* GAME TAB */}
-        {activeTab === 'game' && (
+        {effectiveTab === 'game' && (
           <div
             className="cp-setting-section"
             role="tabpanel"
@@ -571,11 +647,40 @@ const SettingsModal = React.memo(function SettingsModal({
                 <small>Display animated left/right possession indicators next to team scores</small>
               </span>
             </label>
+
+            <label className="cp-toggle-row" htmlFor="showTimeoutsAndFoulsToggle">
+              <input
+                type="checkbox"
+                id="showTimeoutsAndFoulsToggle"
+                checked={gameState.showTimeoutsAndFouls !== false}
+                onChange={(e) => onPatch({ showTimeoutsAndFouls: e.target.checked })}
+              />
+              <span>
+                <strong>Show Timeouts &amp; Fouls on Scorebug</strong>
+                <small>
+                  Uncheck to hide timeout bars and foul/bonus labels (also auto-hides when Center
+                  Bottom Ticker is active)
+                </small>
+              </span>
+            </label>
+
+            <label className="cp-toggle-row" htmlFor="showTeamRecordsGameToggle">
+              <input
+                type="checkbox"
+                id="showTeamRecordsGameToggle"
+                checked={Boolean(gameState.showTeamRecords)}
+                onChange={(e) => onPatch({ showTeamRecords: e.target.checked })}
+              />
+              <span>
+                <strong>Show Team Records on Scorebug</strong>
+                <small>Display Away &amp; Home season records (editable in Appearance tab)</small>
+              </span>
+            </label>
           </div>
         )}
 
         {/* TIMEOUTS TAB */}
-        {activeTab === 'timeouts' && (
+        {effectiveTab === 'timeouts' && (
           <div
             className="cp-setting-section"
             role="tabpanel"
@@ -687,7 +792,7 @@ const SettingsModal = React.memo(function SettingsModal({
         )}
 
         {/* CONTROLS TAB */}
-        {activeTab === 'controls' && (
+        {hasOperatorControls && effectiveTab === 'controls' && (
           <div
             className="cp-setting-section"
             role="tabpanel"

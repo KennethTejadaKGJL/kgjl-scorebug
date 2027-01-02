@@ -1,0 +1,39 @@
+/* ==========================================================================
+   KGJL Scorebug — Standalone Cropped Scorebug Preview Shell
+   ========================================================================== */
+
+.cp-preview-shell {
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1364 / 364;
+  border-radius: calc(var(--ui-radius-card) - 4px);
+  border: 1px solid var(--ui-border-subtle);
+  background:
+    radial-gradient(circle at 50% 60%, var(--ui-preview-glow), transparent 70%),
+    repeating-conic-gradient(var(--ui-preview-check) 0% 25%, transparent 0% 50%) 50% / 16px 16px,
+    var(--ui-preview-bg);
+}
+
+.cp-preview-shell-modal {
+  max-width: 540px;
+}
+
+.cp-preview-stage {
+  width: 1364px;
+  height: 364px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+.cp-preview-canvas {
+  position: absolute;
+  top: -1748px;
+  left: -1238px;
+  width: 3840px;
+  height: 2160px;
+}

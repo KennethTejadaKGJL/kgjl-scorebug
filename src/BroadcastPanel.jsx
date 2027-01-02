@@ -1,28 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScorebugSync } from './hooks/useScorebugSync';
+import { useSettingsActions } from './hooks/useSettingsActions';
+import SettingsModal from './components/SettingsModal';
 import { syncUiPreferencesFromServer, useOperatorSurface } from './utils/uiPreferences';
-import { compressLogoFile } from './utils/image';
-import { formatGameClock, formatShotClock } from './utils/clock';
+import { compressLogoFile, processBroadcastGraphicFile } from './utils/image';
 import {
   DEFAULT_PAYLOAD_BY_FORMAT,
-  LOWER_THIRD_DESTINATIONS,
-  OVERLAY_OUTPUT_SLOTS,
   STANDALONE_LT_FORMATS,
-  STANDALONE_LT_POSITIONS,
-  STANDALONE_LT_THEMES,
   buildWingPatchFromFormat,
   extractWingFormatPayload,
   getFormatMeta,
   getFormatPayload,
   getWingCueSummary,
 } from './constants/lowerThirdFormats';
-import {
-  CenterTickerPreview,
-  OverlayOutputMonitor,
-  StandaloneLowerThirdPreview,
-  TvOutputMonitor,
-  WingLowerThirdPreview,
-} from './components/OutputMonitors';
 import { getOverlaySlotView } from './utils/displayCompare';
 import PanelSplitter from './components/PanelSplitter';
 import {
@@ -30,618 +20,94 @@ import {
   PLAYOUT_LAYOUT_BOUNDS,
   clampNumber,
   isDefaultPlayoutLayout,
+  isMobileBroadcastViewport,
+  loadMobileWarningDismissed,
   loadPlayoutLayout,
+  loadPlayoutPrefs,
   resizeAdjacentWeights,
+  saveMobileWarningDismissed,
   savePlayoutLayout,
+  savePlayoutPrefs,
 } from './utils/playoutLayout';
-import mainLogoAsset from './assets/logo.webp';
+import {
+  createSavedCue,
+  duplicateCue,
+  exportGamePack,
+  getNextCueId,
+  loadCueBank,
+  loadSlabProfiles,
+  parseGamePack,
+  reorderCue,
+  sanitizeSideSlabConfig,
+  saveCueBank,
+  saveSlabProfiles,
+} from './utils/savedCues';
+import { loadRoster, mergeRosters, saveRoster } from './utils/rosterStore';
+import {
+  createMomentTracker,
+  detectLiveMoments,
+  updateMomentTracker,
+} from './utils/liveMoments';
+import PlayoutTopbar from './components/playout/PlayoutTopbar';
+import MultiViewerWall from './components/playout/MultiViewerWall';
+import ActiveLayersBar from './components/playout/ActiveLayersBar';
+import LiveMomentsBar from './components/playout/LiveMomentsBar';
+import RundownRail from './components/playout/RundownRail';
+import StudioLowerThirdDeck from './components/playout/StudioLowerThirdDeck';
+import DualWingsDeck from './components/playout/DualWingsDeck';
+import SideSlabDeck from './components/playout/SideSlabDeck';
+import BottomTickerDeck from './components/playout/BottomTickerDeck';
+import OverlayRoutingDeck from './components/playout/OverlayRoutingDeck';
+import RosterManagerModal from './components/playout/RosterManagerModal';
+import MobileWarningDialog from './components/playout/MobileWarningDialog';
 import './BroadcastPanel.css';
 
 const INSPECTOR_TABS = [
   { id: 'studio', label: 'Lower-Thirds Studio' },
   { id: 'wings', label: 'Dual Wings Deck' },
+  { id: 'sideslab', label: 'Side Slab' },
   { id: 'ticker', label: 'Bottom Ticker' },
   { id: 'routing', label: 'Overlay Routing (O1–O3)' },
 ];
 
 const STANDALONE_SLOT_IDS = new Set(['main', 'overlay2', 'overlay3']);
 
-/**
- * Reusable field editor for all 6 broadcast lower-third formats.
- * Shared by Lower-Thirds Studio (Standalone / Away Wing / Home Wing) and Dual Wings Deck.
- */
-function LowerThirdFormatFields({
-  format,
-  payload,
-  onUpdate,
-  onUploadHeadshot,
-  gameState,
-  isWingMode = false,
-  compact = false,
-}) {
-  const p = getFormatPayload(format, payload);
+const isEditableElement = (el) => {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+};
 
-  const renderWingTickerInput = () =>
-    isWingMode ? (
-      <label className="po-field">
-        <span>Wing Bottom Ticker Note (→ Optional)</span>
-        <input
-          className="po-input"
-          maxLength={110}
-          placeholder="Optional note displayed along the bottom ticker wing"
-          value={p.tickerNote || ''}
-          onChange={(e) => onUpdate({ tickerNote: e.target.value })}
-        />
-      </label>
-    ) : null;
-
-  if (format === 'player_card') {
-    const stats =
-      Array.isArray(p.stats) && p.stats.length >= 4
-        ? p.stats.slice(0, 4)
-        : DEFAULT_PAYLOAD_BY_FORMAT.player_card.stats;
-    const updateStat = (i, field, val) => {
-      const next = stats.map((st, idx) => (idx === i ? { ...st, [field]: val } : { ...st }));
-      onUpdate({ stats: next });
-    };
-
-    return (
-      <div className="po-form-stack">
-        <div className={compact ? 'po-grid-4' : 'po-grid-6'}>
-          <label className="po-field">
-            <span>Pos</span>
-            <input
-              className="po-input"
-              maxLength={6}
-              value={p.position || ''}
-              onChange={(e) => onUpdate({ position: e.target.value })}
-            />
-          </label>
-          <label className="po-field">
-            <span>#</span>
-            <input
-              className="po-input"
-              maxLength={6}
-              value={p.playerNumber || ''}
-              onChange={(e) => onUpdate({ playerNumber: e.target.value })}
-            />
-          </label>
-          <label className={`po-field ${compact ? '' : 'po-span-2'}`}>
-            <span>First Name</span>
-            <input
-              className="po-input"
-              maxLength={28}
-              value={p.firstName || ''}
-              onChange={(e) => onUpdate({ firstName: e.target.value, playerName: '' })}
-            />
-          </label>
-          <label className={`po-field ${compact ? '' : 'po-span-2'}`}>
-            <span>Last Name</span>
-            <input
-              className="po-input"
-              maxLength={28}
-              value={p.lastName || ''}
-              onChange={(e) => onUpdate({ lastName: e.target.value, playerName: '' })}
-            />
-          </label>
-        </div>
-
-        <div className="po-stats-4">
-          {stats.map((st, idx) => (
-            <div key={idx} className={`po-stat-cell ${idx === 0 ? 'is-primary' : ''}`}>
-              <input
-                className="po-input po-stat-lbl"
-                aria-label={`Stat ${idx + 1} label`}
-                value={st.label || ''}
-                onChange={(e) => updateStat(idx, 'label', e.target.value)}
-              />
-              <input
-                className="po-input po-stat-val"
-                aria-label={`Stat ${idx + 1} value`}
-                value={st.value || ''}
-                onChange={(e) => updateStat(idx, 'value', e.target.value)}
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="po-grid-4">
-          {isWingMode && (
-            <label className="po-field">
-              <span>Wing Tab Tag</span>
-              <input
-                className="po-input"
-                maxLength={28}
-                placeholder="TONIGHT"
-                value={p.headerTag ?? 'TONIGHT'}
-                onChange={(e) => onUpdate({ headerTag: e.target.value })}
-              />
-            </label>
-          )}
-          <label className={`po-field ${isWingMode ? 'po-span-2' : 'po-span-3'}`}>
-            <span>Bottom Arrow Ticker Note (→)</span>
-            <input
-              className="po-input"
-              maxLength={110}
-              value={p.tickerNote || ''}
-              onChange={(e) => onUpdate({ tickerNote: e.target.value })}
-            />
-          </label>
-          <div className="po-field">
-            <span>Portrait PNG</span>
-            <div className="po-upload-row">
-              <label className="po-btn po-btn-sm po-upload-btn">
-                {p.headshot ? '✓ Change' : '↑ Upload'}
-                <input
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => {
-                    onUploadHeadshot(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-              {p.headshot && (
-                <button
-                  type="button"
-                  className="po-btn po-btn-sm"
-                  onClick={() => onUpdate({ headshot: null })}
-                  title="Reset to Silhouette"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+function formatNowShort() {
+  try {
+    return new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  } catch {
+    return '';
   }
-
-  if (format === 'player_splits') {
-    const colHeaders = Array.isArray(p.colHeaders)
-      ? p.colHeaders.slice(0, 3)
-      : ['PTS', '3-PT FG', 'AST'];
-    const row1Values = Array.isArray(p.row1Values) ? p.row1Values.slice(0, 3) : ['6', '1-4', '2'];
-    const row2Values = Array.isArray(p.row2Values) ? p.row2Values.slice(0, 3) : ['22', '4-5', '7'];
-    const updateArr = (field, arr, i, val) => {
-      const next = [...arr];
-      next[i] = val;
-      onUpdate({ [field]: next });
-    };
-
-    return (
-      <div className="po-form-stack">
-        <div className={compact ? 'po-grid-4' : 'po-grid-6'}>
-          <label className="po-field">
-            <span>Tab Tag</span>
-            <input
-              className="po-input"
-              value={p.headerTag || ''}
-              onChange={(e) => onUpdate({ headerTag: e.target.value })}
-            />
-          </label>
-          <label className="po-field">
-            <span>Pos / #</span>
-            <div className="po-inline-pair">
-              <input
-                className="po-input"
-                value={p.position || ''}
-                placeholder="G"
-                onChange={(e) => onUpdate({ position: e.target.value })}
-              />
-              <input
-                className="po-input"
-                value={p.playerNumber || ''}
-                placeholder="11"
-                onChange={(e) => onUpdate({ playerNumber: e.target.value })}
-              />
-            </div>
-          </label>
-          <label className="po-field">
-            <span>First Name</span>
-            <input
-              className="po-input"
-              value={p.firstName || ''}
-              onChange={(e) => onUpdate({ firstName: e.target.value })}
-            />
-          </label>
-          <label className={`po-field ${compact ? '' : 'po-span-2'}`}>
-            <span>Last Name</span>
-            <input
-              className="po-input"
-              value={p.lastName || ''}
-              onChange={(e) => onUpdate({ lastName: e.target.value })}
-            />
-          </label>
-          <label className="po-field">
-            <span>Sponsor Tag</span>
-            <input
-              className="po-input"
-              placeholder="(blank hides)"
-              value={p.sponsorText ?? ''}
-              onChange={(e) => onUpdate({ sponsorText: e.target.value })}
-            />
-          </label>
-        </div>
-
-        <div className="po-splits-matrix">
-          <div className="po-matrix-head">
-            <span>Row Label</span>
-            {colHeaders.map((h, i) => (
-              <input
-                key={i}
-                className="po-input po-matrix-hdr"
-                aria-label={`Column ${i + 1} header`}
-                value={h}
-                onChange={(e) => updateArr('colHeaders', colHeaders, i, e.target.value)}
-              />
-            ))}
-          </div>
-          <div className="po-matrix-row">
-            <input
-              className="po-input"
-              value={p.row1Label || ''}
-              onChange={(e) => onUpdate({ row1Label: e.target.value })}
-            />
-            {row1Values.map((v, i) => (
-              <input
-                key={i}
-                className="po-input po-matrix-val"
-                value={v}
-                onChange={(e) => updateArr('row1Values', row1Values, i, e.target.value)}
-              />
-            ))}
-          </div>
-          <div className="po-matrix-row">
-            <input
-              className="po-input"
-              value={p.row2Label || ''}
-              onChange={(e) => onUpdate({ row2Label: e.target.value })}
-            />
-            {row2Values.map((v, i) => (
-              <input
-                key={i}
-                className="po-input po-matrix-val"
-                value={v}
-                onChange={(e) => updateArr('row2Values', row2Values, i, e.target.value)}
-              />
-            ))}
-          </div>
-        </div>
-        {renderWingTickerInput()}
-      </div>
-    );
-  }
-
-  if (format === 'player_note') {
-    return (
-      <div className="po-form-stack">
-        <div className={compact ? 'po-grid-4' : 'po-grid-6'}>
-          <label className="po-field">
-            <span>Pos</span>
-            <input
-              className="po-input"
-              value={p.position || ''}
-              onChange={(e) => onUpdate({ position: e.target.value })}
-            />
-          </label>
-          <label className="po-field">
-            <span>#</span>
-            <input
-              className="po-input"
-              value={p.playerNumber || ''}
-              onChange={(e) => onUpdate({ playerNumber: e.target.value })}
-            />
-          </label>
-          <label className={`po-field ${compact ? '' : 'po-span-2'}`}>
-            <span>First Name</span>
-            <input
-              className="po-input"
-              value={p.firstName || ''}
-              onChange={(e) => onUpdate({ firstName: e.target.value })}
-            />
-          </label>
-          <label className={`po-field ${compact ? '' : 'po-span-2'}`}>
-            <span>Last Name</span>
-            <input
-              className="po-input"
-              value={p.lastName || ''}
-              onChange={(e) => onUpdate({ lastName: e.target.value })}
-            />
-          </label>
-        </div>
-
-        <div className="po-grid-4">
-          <label className={`po-field ${isWingMode ? 'po-span-3' : 'po-span-4'}`}>
-            <span>Note Line 1</span>
-            <input
-              className="po-input"
-              value={p.line1 || ''}
-              onChange={(e) => onUpdate({ line1: e.target.value })}
-            />
-          </label>
-          {isWingMode && (
-            <label className="po-field">
-              <span>Top Tab (Optional)</span>
-              <input
-                className="po-input"
-                placeholder="(blank hides)"
-                maxLength={28}
-                value={p.headerTag || ''}
-                onChange={(e) => onUpdate({ headerTag: e.target.value })}
-              />
-            </label>
-          )}
-          <label className="po-field po-span-2">
-            <span>Note Line 2 (Main Text)</span>
-            <input
-              className="po-input"
-              value={p.line2 || ''}
-              onChange={(e) => onUpdate({ line2: e.target.value })}
-            />
-          </label>
-          <label className="po-field po-span-2">
-            <span>Line 2 Accent Callout</span>
-            <input
-              className="po-input"
-              value={p.line2Accent || ''}
-              onChange={(e) => onUpdate({ line2Accent: e.target.value })}
-            />
-          </label>
-        </div>
-        {renderWingTickerInput()}
-      </div>
-    );
-  }
-
-  if (format === 'head_to_head') {
-    const leftStats = Array.isArray(p.leftStats)
-      ? p.leftStats.slice(0, 3)
-      : DEFAULT_PAYLOAD_BY_FORMAT.head_to_head.leftStats;
-    const rightStats = Array.isArray(p.rightStats)
-      ? p.rightStats.slice(0, 3)
-      : DEFAULT_PAYLOAD_BY_FORMAT.head_to_head.rightStats;
-    const updateH2hStat = (sideKey, list, i, field, val) => {
-      const next = list.map((s, idx) => (idx === i ? { ...s, [field]: val } : { ...s }));
-      onUpdate({ [sideKey]: next });
-    };
-
-    return (
-      <div className="po-form-stack">
-        <label className="po-field">
-          <span>Header Tag</span>
-          <input
-            className="po-input"
-            value={p.headerTag || ''}
-            onChange={(e) => onUpdate({ headerTag: e.target.value })}
-          />
-        </label>
-        <div className={compact ? 'po-form-stack' : 'po-h2h-cols'}>
-          <div className="po-subpanel">
-            <div className="po-subpanel-title">
-              Left Player ({gameState.leftTeam?.name || 'AWAY'})
-            </div>
-            <div className="po-grid-4">
-              <input
-                className="po-input"
-                placeholder="Pos"
-                value={p.leftPos || ''}
-                onChange={(e) => onUpdate({ leftPos: e.target.value })}
-              />
-              <input
-                className="po-input"
-                placeholder="#"
-                value={p.leftNumber || ''}
-                onChange={(e) => onUpdate({ leftNumber: e.target.value })}
-              />
-              <input
-                className="po-input po-span-2"
-                placeholder="Player Name"
-                value={p.leftName || ''}
-                onChange={(e) => onUpdate({ leftName: e.target.value })}
-              />
-            </div>
-            <div className="po-stats-3">
-              {leftStats.map((st, i) => (
-                <div key={i} className="po-stat-cell">
-                  <input
-                    className="po-input po-stat-lbl"
-                    value={st.label || ''}
-                    onChange={(e) => updateH2hStat('leftStats', leftStats, i, 'label', e.target.value)}
-                  />
-                  <input
-                    className="po-input po-stat-val"
-                    value={st.value || ''}
-                    onChange={(e) => updateH2hStat('leftStats', leftStats, i, 'value', e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="po-subpanel">
-            <div className="po-subpanel-title">
-              Right Player ({gameState.rightTeam?.name || 'HOME'})
-            </div>
-            <div className="po-grid-4">
-              <input
-                className="po-input"
-                placeholder="Pos"
-                value={p.rightPos || ''}
-                onChange={(e) => onUpdate({ rightPos: e.target.value })}
-              />
-              <input
-                className="po-input"
-                placeholder="#"
-                value={p.rightNumber || ''}
-                onChange={(e) => onUpdate({ rightNumber: e.target.value })}
-              />
-              <input
-                className="po-input po-span-2"
-                placeholder="Player Name"
-                value={p.rightName || ''}
-                onChange={(e) => onUpdate({ rightName: e.target.value })}
-              />
-            </div>
-            <div className="po-stats-3">
-              {rightStats.map((st, i) => (
-                <div key={i} className="po-stat-cell">
-                  <input
-                    className="po-input po-stat-lbl"
-                    value={st.label || ''}
-                    onChange={(e) => updateH2hStat('rightStats', rightStats, i, 'label', e.target.value)}
-                  />
-                  <input
-                    className="po-input po-stat-val"
-                    value={st.value || ''}
-                    onChange={(e) => updateH2hStat('rightStats', rightStats, i, 'value', e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-        {renderWingTickerInput()}
-      </div>
-    );
-  }
-
-  if (format === 'scoring_run') {
-    const splits = Array.isArray(p.splits)
-      ? p.splits.slice(0, 3)
-      : DEFAULT_PAYLOAD_BY_FORMAT.scoring_run.splits;
-    const updateSplit = (i, field, val) => {
-      const next = splits.map((s, idx) => (idx === i ? { ...s, [field]: val } : { ...s }));
-      onUpdate({ splits: next });
-    };
-
-    return (
-      <div className="po-form-stack">
-        <div className={compact ? 'po-grid-4' : 'po-grid-6'}>
-          <label className={`po-field ${compact ? 'po-span-2' : 'po-span-2'}`}>
-            <span>Top Tab Tag</span>
-            <input
-              className="po-input"
-              value={p.headerTag || ''}
-              onChange={(e) => onUpdate({ headerTag: e.target.value })}
-            />
-          </label>
-          <label className="po-field">
-            <span>Time Span</span>
-            <input
-              className="po-input"
-              value={p.spanTag || ''}
-              onChange={(e) => onUpdate({ spanTag: e.target.value })}
-            />
-          </label>
-          <label className="po-field">
-            <span>Run Score</span>
-            <input
-              className="po-input"
-              value={p.runScore || ''}
-              onChange={(e) => onUpdate({ runScore: e.target.value })}
-            />
-          </label>
-          <label className={`po-field ${compact ? 'po-span-2' : 'po-span-2'}`}>
-            <span>Badge Sub-Label</span>
-            <input
-              className="po-input"
-              value={p.runLabel || ''}
-              onChange={(e) => onUpdate({ runLabel: e.target.value })}
-            />
-          </label>
-        </div>
-        <label className="po-field">
-          <span>Run Headline</span>
-          <input
-            className="po-input"
-            value={p.headline || ''}
-            onChange={(e) => onUpdate({ headline: e.target.value })}
-          />
-        </label>
-        <div className="po-stats-3">
-          {splits.map((sp, i) => (
-            <div key={i} className="po-stat-cell">
-              <input
-                className="po-input po-stat-lbl"
-                value={sp.label || ''}
-                onChange={(e) => updateSplit(i, 'label', e.target.value)}
-              />
-              <input
-                className="po-input po-stat-val"
-                value={sp.value || ''}
-                onChange={(e) => updateSplit(i, 'value', e.target.value)}
-              />
-            </div>
-          ))}
-        </div>
-        {renderWingTickerInput()}
-      </div>
-    );
-  }
-
-  // coach_official
-  return (
-    <div className="po-form-stack">
-      <div className={compact ? 'po-grid-4' : 'po-grid-6'}>
-        <label className={`po-field ${compact ? 'po-span-2' : 'po-span-2'}`}>
-          <span>Category Tag (Tab)</span>
-          <input
-            className="po-input"
-            placeholder="HEAD COACH / INJURY UPDATE / UP NEXT"
-            value={p.categoryTag || ''}
-            onChange={(e) => onUpdate({ categoryTag: e.target.value })}
-          />
-        </label>
-        <label className={`po-field ${compact ? 'po-span-2' : 'po-span-4'}`}>
-          <span>Main Title / Name</span>
-          <input
-            className="po-input"
-            value={p.title || ''}
-            onChange={(e) => onUpdate({ title: e.target.value })}
-          />
-        </label>
-      </div>
-      <div className={compact ? 'po-grid-4' : 'po-grid-6'}>
-        <label className={`po-field ${compact ? 'po-span-2' : 'po-span-4'}`}>
-          <span>Subtitle / Role / Details</span>
-          <input
-            className="po-input"
-            value={p.subtitle || ''}
-            onChange={(e) => onUpdate({ subtitle: e.target.value })}
-          />
-        </label>
-        <label className="po-field">
-          <span>Right Badge Value</span>
-          <input
-            className="po-input"
-            placeholder="18-4"
-            value={p.badgeValue || ''}
-            onChange={(e) => onUpdate({ badgeValue: e.target.value })}
-          />
-        </label>
-        <label className="po-field">
-          <span>Right Badge Label</span>
-          <input
-            className="po-input"
-            placeholder="SEASON"
-            value={p.badgeLabel || ''}
-            onChange={(e) => onUpdate({ badgeLabel: e.target.value })}
-          />
-        </label>
-      </div>
-      {renderWingTickerInput()}
-    </div>
-  );
 }
 
 export default function BroadcastPanel() {
   useOperatorSurface();
-  const { gameState, connectionStatus, sendPatch } = useScorebugSync({
+  const { gameState, gameStateRef, connectionStatus, sendPatch } = useScorebugSync({
     role: 'Broadcast Panel',
   });
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const handleCloseSettings = useCallback(() => setSettingsOpen(false), []);
+  const handleCloseRoster = useCallback(() => setRosterOpen(false), []);
+
+  const {
+    handleFieldChange,
+    handleSwapTeams,
+    handleShotClockTenthsModeChange,
+    handleLogoUpload,
+    handleLogoReset,
+  } = useSettingsActions(gameStateRef, sendPatch);
 
   useEffect(() => {
     document.body.classList.add('control-panel-mode');
@@ -660,28 +126,103 @@ export default function BroadcastPanel() {
   const ov3View = getOverlaySlotView(bg, 'overlay3');
 
   const scorebugVisible = mainView.scorebugVisible;
+  const sideSlab = bg.sideSlab || {};
+  const isMainSideSlabLive = Boolean(mainView.sideSlabVisible);
+  const isOv2SideSlabLive = Boolean(ov2View.sideSlabVisible);
+  const isOv3SideSlabLive = Boolean(ov3View.sideSlabVisible);
+  const isAnySideSlabLive = Boolean(
+    isMainSideSlabLive || isOv2SideSlabLive || isOv3SideSlabLive,
+  );
   const leftLt = bg.leftLowerThird || {};
   const rightLt = bg.rightLowerThird || {};
   const centerTicker = bg.centerTicker || {};
   const isCenterTickerLive = Boolean(centerTicker.active);
 
   const [activeTab, setActiveTab] = useState('studio');
+  const [slabUploadError, setSlabUploadError] = useState(null);
+  const [slabReplayKey, setSlabReplayKey] = useState(0);
   const [monitorModes, setMonitorModes] = useState({
-    main: 'crop',
-    overlay2: 'crop',
-    overlay3: 'crop',
+    main: 'full',
+    overlay2: 'full',
+    overlay3: 'full',
   });
   const [copiedKey, setCopiedKey] = useState(null);
 
+  // Persisted Playout Preferences (#1 Safe PVW, #8 Safe Clear, #9 Hotkeys, #10 Wall Tools)
+  const [prefs, setPrefs] = useState(loadPlayoutPrefs);
+  useEffect(() => {
+    savePlayoutPrefs(prefs);
+  }, [prefs]);
+  const updatePrefs = useCallback((partial) => {
+    setPrefs((prev) => ({ ...prev, ...partial }));
+  }, []);
+
+  // Persistent Saved Cue Bank & Sequential Playlist (#2)
+  const [savedCues, setSavedCues] = useState(loadCueBank);
+  const [upNextCueId, setUpNextCueId] = useState(() => loadCueBank()[0]?.id || null);
+  useEffect(() => {
+    saveCueBank(savedCues);
+  }, [savedCues]);
+
+  // Persistent Side Slab Break Profiles (#4)
+  const [slabProfiles, setSlabProfiles] = useState(loadSlabProfiles);
+  useEffect(() => {
+    saveSlabProfiles(slabProfiles);
+  }, [slabProfiles]);
+
+  // Persistent Quick Team Roster (#3)
+  const [roster, setRoster] = useState(loadRoster);
+  useEffect(() => {
+    saveRoster(roster);
+  }, [roster]);
+  const rosterCount = (roster.away?.length || 0) + (roster.home?.length || 0);
+
+  // Recent Fired History (#8, last 10)
+  const [firedHistory, setFiredHistory] = useState([]);
+  const recordFiredHistory = useCallback((entry) => {
+    setFiredHistory((prev) => [
+      {
+        ...entry,
+        id: `hist-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        timeLabel: formatNowShort(),
+      },
+      ...prev.slice(0, 9),
+    ]);
+  }, []);
+
+  // Smart Live Moments Tracker (#7 — render-phase deterministic update, never auto-fires)
+  const [momentState, setMomentState] = useState(() => ({
+    tracker: createMomentTracker(gameState),
+    sig: `${gameState.leftTeam?.score ?? 0}|${gameState.rightTeam?.score ?? 0}|${gameState.period}`,
+  }));
+  const [dismissedMoments, setDismissedMoments] = useState(() => new Set());
+  const currentMomentSig = `${gameState.leftTeam?.score ?? 0}|${gameState.rightTeam?.score ?? 0}|${gameState.period}`;
+  if (currentMomentSig !== momentState.sig) {
+    setMomentState({
+      tracker: updateMomentTracker(momentState.tracker, gameState),
+      sig: currentMomentSig,
+    });
+  }
+  const liveMoments = useMemo(
+    () => detectLiveMoments(momentState.tracker, gameState, dismissedMoments),
+    [momentState.tracker, gameState, dismissedMoments],
+  );
+
   // Unified Studio cue state — any of the 6 formats can target O1/O2/O3 Standalone OR Away/Home Wing
-  const [cueFormat, setCueFormat] = useState(() => mainView.standaloneLowerThird?.format || 'player_card');
-  const [cueDestination, setCueDestination] = useState('main'); // 'main' | 'overlay2' | 'overlay3' | 'left_wing' | 'right_wing'
+  const [cueFormat, setCueFormat] = useState(
+    () => mainView.standaloneLowerThird?.format || 'player_card',
+  );
+  const [cueDestination, setCueDestination] = useState('main');
   const [cueTheme, setCueTheme] = useState(() => mainView.standaloneLowerThird?.theme || 'away');
-  const [cuePosition, setCuePosition] = useState(() => mainView.standaloneLowerThird?.position || 'center');
+  const [cuePosition, setCuePosition] = useState(
+    () => mainView.standaloneLowerThird?.position || 'center',
+  );
   const [cueReplaceBug, setCueReplaceBug] = useState(
     () => mainView.standaloneLowerThird?.replaceScorebug !== false,
   );
-  const [cueAutoHide, setCueAutoHide] = useState(() => mainView.standaloneLowerThird?.autoHideSec || 0);
+  const [cueAutoHide, setCueAutoHide] = useState(
+    () => mainView.standaloneLowerThird?.autoHideSec || 0,
+  );
   const [formatDrafts, setFormatDrafts] = useState(() => {
     const initial = {};
     const mainSlt = mainView.standaloneLowerThird || {};
@@ -694,7 +235,7 @@ export default function BroadcastPanel() {
     return initial;
   });
 
-  // Center Bottom Ticker draft state (syncs cleanly when server pushes updates)
+  // Center Bottom Ticker draft state
   const serverTickerSig = `${centerTicker.theme || 'away'}|${centerTicker.label ?? ''}|${centerTicker.text || ''}|${centerTicker.gradientSweep !== false}|${centerTicker.autoHideSec || 0}|${centerTicker.pulseKey || 0}`;
   const [tickerDraft, setTickerDraft] = useState(() => ({
     theme: centerTicker.theme || 'away',
@@ -717,6 +258,7 @@ export default function BroadcastPanel() {
     });
   }
 
+  // Live Auto-Hide Timers + Real-Time Countdown Pills (#6)
   const tabRefs = useRef([]);
   const autoHideTimersRef = useRef({
     leftLowerThird: null,
@@ -726,13 +268,86 @@ export default function BroadcastPanel() {
     standalone_overlay3: null,
     centerTicker: null,
   });
+  const [timerDeadlines, setTimerDeadlines] = useState({});
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const hasActiveTimers = Object.keys(timerDeadlines).length > 0;
 
-  // OBS-style resizable panel layout (persisted in localStorage)
+  useEffect(() => {
+    if (!hasActiveTimers) return undefined;
+    const iv = setInterval(() => setNowTick(Date.now()), 500);
+    return () => clearInterval(iv);
+  }, [hasActiveTimers]);
+
+  const timersRemaining = useMemo(() => {
+    const out = {};
+    for (const [key, info] of Object.entries(timerDeadlines)) {
+      const rem = Math.max(0, Math.ceil((info.endsAt - nowTick) / 1000));
+      if (rem > 0) out[key] = rem;
+    }
+    return out;
+  }, [timerDeadlines, nowTick]);
+
+  useEffect(() => {
+    const timers = autoHideTimersRef.current;
+    return () => {
+      for (const k of Object.keys(timers)) {
+        if (timers[k]) clearTimeout(timers[k]);
+      }
+    };
+  }, []);
+
+  const clearTimer = useCallback((key) => {
+    if (autoHideTimersRef.current[key]) {
+      clearTimeout(autoHideTimersRef.current[key]);
+      autoHideTimersRef.current[key] = null;
+    }
+    setTimerDeadlines((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
+  const scheduleAutoHide = useCallback(
+    (key, seconds, onExpire) => {
+      clearTimer(key);
+      if (!seconds || seconds <= 0) return;
+      const endsAt = Date.now() + seconds * 1000;
+      setNowTick(Date.now());
+      setTimerDeadlines((prev) => ({ ...prev, [key]: { endsAt, totalSec: seconds } }));
+      autoHideTimersRef.current[key] = setTimeout(() => {
+        autoHideTimersRef.current[key] = null;
+        setTimerDeadlines((prev) => {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        onExpire();
+      }, seconds * 1000);
+    },
+    [clearTimer],
+  );
+
+  // OBS-style resizable panel layout
   const [layout, setLayout] = useState(loadPlayoutLayout);
-  const [resizingAxis, setResizingAxis] = useState(null); // null | 'col' | 'row'
+  const [resizingAxis, setResizingAxis] = useState(null);
+  const [mobileWarnDismissed, setMobileWarnDismissed] = useState(loadMobileWarningDismissed);
+  const [viewportSize, setViewportSize] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+    isMobile: isMobileBroadcastViewport(),
+  }));
   const mvRef = useRef(null);
   const workspaceRef = useRef(null);
-  const wingsRef = useRef(null);
+  const rightStageRef = useRef(null);
+
+  const showMobileWarning = viewportSize.isMobile && !mobileWarnDismissed;
+  const handleDismissMobileWarning = useCallback(() => {
+    saveMobileWarningDismissed();
+    setMobileWarnDismissed(true);
+  }, []);
 
   useEffect(() => {
     savePlayoutLayout(layout);
@@ -740,14 +355,24 @@ export default function BroadcastPanel() {
 
   useEffect(() => {
     const clampToViewport = () => {
+      setViewportSize((prev) => {
+        const nextW = window.innerWidth;
+        const nextH = window.innerHeight;
+        const nextMob = isMobileBroadcastViewport(window);
+        if (prev.width === nextW && prev.height === nextH && prev.isMobile === nextMob) {
+          return prev;
+        }
+        return { width: nextW, height: nextH, isMobile: nextMob };
+      });
+      const stageH = rightStageRef.current?.clientHeight || window.innerHeight - 96;
       const maxMvH = Math.min(
         PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max,
-        Math.max(220, window.innerHeight - 280),
+        Math.max(190, stageH - 290),
       );
       const wsWidth = workspaceRef.current?.clientWidth || window.innerWidth;
       const maxRundownW = Math.min(
         PLAYOUT_LAYOUT_BOUNDS.rundownWidth.max,
-        Math.max(260, wsWidth - 520),
+        Math.max(260, wsWidth - 660),
       );
       setLayout((prev) => {
         const nextMvH = Math.round(
@@ -763,7 +388,11 @@ export default function BroadcastPanel() {
       });
     };
     window.addEventListener('resize', clampToViewport);
-    return () => window.removeEventListener('resize', clampToViewport);
+    window.addEventListener('orientationchange', clampToViewport);
+    return () => {
+      window.removeEventListener('resize', clampToViewport);
+      window.removeEventListener('orientationchange', clampToViewport);
+    };
   }, []);
 
   const isLayoutModified = useMemo(() => !isDefaultPlayoutLayout(layout), [layout]);
@@ -782,24 +411,23 @@ export default function BroadcastPanel() {
   const handleResizeEnd = useCallback(() => setResizingAxis(null), []);
 
   const getMvTrackWidth = useCallback(
-    () => Math.max(240, (mvRef.current?.clientWidth || 1200) - 58),
+    () => Math.max(240, (mvRef.current?.clientWidth || 1040) - 44),
     [],
   );
 
-  const getMaxMvHeight = useCallback(
-    () =>
-      Math.min(
-        PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max,
-        Math.max(220, window.innerHeight - 280),
-      ),
-    [],
-  );
+  const getMaxMvHeight = useCallback(() => {
+    const stageH = rightStageRef.current?.clientHeight || window.innerHeight - 96;
+    return Math.min(
+      PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max,
+      Math.max(190, stageH - 290),
+    );
+  }, []);
 
   const getMaxRundownWidth = useCallback(
     () =>
       Math.min(
         PLAYOUT_LAYOUT_BOUNDS.rundownWidth.max,
-        Math.max(260, (workspaceRef.current?.clientWidth || window.innerWidth) - 520),
+        Math.max(260, (workspaceRef.current?.clientWidth || window.innerWidth) - 660),
       ),
     [],
   );
@@ -834,78 +462,159 @@ export default function BroadcastPanel() {
     }));
   }, []);
 
-  useEffect(() => {
-    const timers = autoHideTimersRef.current;
-    return () => {
-      for (const k of Object.keys(timers)) {
-        if (timers[k]) clearTimeout(timers[k]);
-      }
-    };
-  }, []);
+  const getSlotView = useCallback(
+    (slot) => getOverlaySlotView(gameStateRef.current?.broadcastGraphics, slot),
+    [gameStateRef],
+  );
 
-  const clearTimer = (key) => {
-    if (autoHideTimersRef.current[key]) {
-      clearTimeout(autoHideTimersRef.current[key]);
-      autoHideTimersRef.current[key] = null;
-    }
-  };
-
-  const getSlotView = (slot) => {
-    if (slot === 'overlay2') return ov2View;
-    if (slot === 'overlay3') return ov3View;
-    return mainView;
-  };
-
-  const patchLowerThird = (key, partial, extraBg = null) => {
-    sendPatch({
-      broadcastGraphics: {
-        ...(extraBg || {}),
-        [key]: partial,
-      },
-    });
-  };
-
-  const patchSlotScorebug = (slot, nextVisible) => {
-    if (slot === 'main') {
-      sendPatch({ broadcastGraphics: { scorebugVisible: nextVisible } });
-    } else {
-      sendPatch({ broadcastGraphics: { [slot]: { scorebugVisible: nextVisible } } });
-    }
-  };
-
-  const patchSlotStandalone = (slot, partial) => {
-    if (slot === 'main') {
-      sendPatch({ broadcastGraphics: { standaloneLowerThird: partial } });
-    } else {
-      sendPatch({ broadcastGraphics: { [slot]: { standaloneLowerThird: partial } } });
-    }
-  };
-
-  const clearSingleOutput = (slot) => {
-    clearTimer(`standalone_${slot}`);
-    if (slot === 'main') {
+  const patchLowerThird = useCallback(
+    (key, partial, extraBg = null) => {
       sendPatch({
         broadcastGraphics: {
-          scorebugVisible: false,
-          standaloneLowerThird: { visible: false },
+          ...(extraBg || {}),
+          [key]: partial,
         },
       });
-    } else {
-      sendPatch({
-        broadcastGraphics: {
-          [slot]: {
+    },
+    [sendPatch],
+  );
+
+  const patchSlotScorebug = useCallback(
+    (slot, nextVisible) => {
+      if (slot === 'main') {
+        sendPatch({ broadcastGraphics: { scorebugVisible: nextVisible } });
+      } else {
+        sendPatch({ broadcastGraphics: { [slot]: { scorebugVisible: nextVisible } } });
+      }
+    },
+    [sendPatch],
+  );
+
+  const patchSlotStandalone = useCallback(
+    (slot, partial) => {
+      if (slot === 'main') {
+        sendPatch({ broadcastGraphics: { standaloneLowerThird: partial } });
+      } else {
+        sendPatch({ broadcastGraphics: { [slot]: { standaloneLowerThird: partial } } });
+      }
+    },
+    [sendPatch],
+  );
+
+  const patchSideSlab = useCallback(
+    (partial) => {
+      sendPatch({ broadcastGraphics: { sideSlab: partial } });
+    },
+    [sendPatch],
+  );
+
+  const patchSlotSideSlab = useCallback(
+    (slot, visible) => {
+      if (visible) {
+        setMonitorModes((prev) => (prev[slot] === 'full' ? prev : { ...prev, [slot]: 'full' }));
+        const curSlab = gameStateRef.current?.broadcastGraphics?.sideSlab || {};
+        recordFiredHistory({
+          kind: 'side_slab',
+          slot,
+          sideSlab: sanitizeSideSlabConfig(curSlab),
+          label:
+            curSlab.titleImage
+              ? 'Side Slab · Custom Artwork'
+              : `Side Slab · ${curSlab.titleLine1 || 'GAME NIGHT'} ${curSlab.titleLine2 || ''}`.trim(),
+          targetLabel: slot === 'main' ? 'O1' : slot === 'overlay2' ? 'O2' : 'O3',
+        });
+      }
+      if (slot === 'main') {
+        sendPatch({ broadcastGraphics: { sideSlabVisible: visible } });
+      } else {
+        sendPatch({ broadcastGraphics: { [slot]: { sideSlabVisible: visible } } });
+      }
+    },
+    [sendPatch, gameStateRef, recordFiredHistory],
+  );
+
+  const toggleSideSlabOnSlot = useCallback(
+    (slot) => {
+      const view = getSlotView(slot);
+      patchSlotSideSlab(slot, !view.sideSlabVisible);
+    },
+    [getSlotView, patchSlotSideSlab],
+  );
+
+  const handleReplaySideSlab = useCallback(() => {
+    setSlabReplayKey((k) => k + 1);
+    const curBg = gameStateRef.current?.broadcastGraphics || {};
+    const liveSlots = ['main', 'overlay2', 'overlay3'].filter(
+      (slot) => getOverlaySlotView(curBg, slot).sideSlabVisible,
+    );
+    if (liveSlots.length === 0) return;
+
+    const offBg = {};
+    const onBg = {};
+    for (const slot of liveSlots) {
+      if (slot === 'main') {
+        offBg.sideSlabVisible = false;
+        onBg.sideSlabVisible = true;
+      } else {
+        offBg[slot] = { sideSlabVisible: false };
+        onBg[slot] = { sideSlabVisible: true };
+      }
+    }
+    sendPatch({ broadcastGraphics: offBg });
+    setTimeout(() => {
+      sendPatch({ broadcastGraphics: onBg });
+    }, 140);
+  }, [gameStateRef, sendPatch]);
+
+  const handleSideSlabAssetFile = useCallback(
+    async (field, file) => {
+      if (!file) return;
+      setSlabUploadError(null);
+      try {
+        const dataUrl = await processBroadcastGraphicFile(file, 1024);
+        if (dataUrl) {
+          patchSideSlab({ [field]: dataUrl });
+        }
+      } catch (err) {
+        setSlabUploadError(err?.message || 'Could not process uploaded PNG/SVG file.');
+      }
+    },
+    [patchSideSlab],
+  );
+
+  const clearSingleOutput = useCallback(
+    (slot) => {
+      clearTimer(`standalone_${slot}`);
+      if (slot === 'main') {
+        sendPatch({
+          broadcastGraphics: {
             scorebugVisible: false,
+            sideSlabVisible: false,
             standaloneLowerThird: { visible: false },
           },
-        },
-      });
-    }
-  };
+        });
+      } else {
+        sendPatch({
+          broadcastGraphics: {
+            [slot]: {
+              scorebugVisible: false,
+              sideSlabVisible: false,
+              standaloneLowerThird: { visible: false },
+            },
+          },
+        });
+      }
+    },
+    [clearTimer, sendPatch],
+  );
 
-  const toggleScorebugOnSlot = (slot) => {
-    const view = getSlotView(slot);
-    patchSlotScorebug(slot, !view.scorebugVisible);
-  };
+  const toggleScorebugOnSlot = useCallback(
+    (slot) => {
+      const view = getSlotView(slot);
+      patchSlotScorebug(slot, !view.scorebugVisible);
+    },
+    [getSlotView, patchSlotScorebug],
+  );
 
   const isMainStandaloneLive = Boolean(mainView.standaloneLowerThird?.visible);
   const isOv2StandaloneLive = Boolean(ov2View.standaloneLowerThird?.visible);
@@ -913,32 +622,54 @@ export default function BroadcastPanel() {
 
   const isMainSuperseded =
     scorebugVisible &&
-    isMainStandaloneLive &&
-    mainView.standaloneLowerThird?.replaceScorebug !== false;
+    ((isMainStandaloneLive && mainView.standaloneLowerThird?.replaceScorebug !== false) ||
+      (isMainSideSlabLive && sideSlab.replaceScorebug !== false));
 
   const isAnyScorebugVisible = Boolean(
     scorebugVisible || ov2View.scorebugVisible || ov3View.scorebugVisible,
   );
 
-  const toggleSideAir = (key, current) => {
-    clearTimer(key);
-    const nextVisible = !current.visible;
-    const extraBg =
-      nextVisible && isMainSuperseded
-        ? { standaloneLowerThird: { visible: false } }
-        : nextVisible && !isAnyScorebugVisible
-          ? { scorebugVisible: true }
-          : null;
-    if (extraBg?.standaloneLowerThird) clearTimer('standalone_main');
-    patchLowerThird(key, { visible: nextVisible }, extraBg);
-    if (nextVisible && current.autoHideSec > 0) {
-      autoHideTimersRef.current[key] = setTimeout(() => {
-        patchLowerThird(key, { visible: false });
-      }, current.autoHideSec * 1000);
-    }
-  };
+  const toggleSideAir = useCallback(
+    (key, current) => {
+      clearTimer(key);
+      const nextVisible = !current.visible;
+      const extraBg =
+        nextVisible && isMainSuperseded
+          ? { standaloneLowerThird: { visible: false } }
+          : nextVisible && !isAnyScorebugVisible
+            ? { scorebugVisible: true }
+            : null;
+      if (extraBg?.standaloneLowerThird) clearTimer('standalone_main');
+      patchLowerThird(key, { visible: nextVisible }, extraBg);
+      if (nextVisible) {
+        const dest = key === 'rightLowerThird' ? 'right_wing' : 'left_wing';
+        recordFiredHistory({
+          kind: 'lower_third',
+          format: current.format || 'player_card',
+          destination: dest,
+          payload: extractWingFormatPayload(current),
+          autoHideSec: current.autoHideSec || 0,
+          label: `${getFormatMeta(current.format).shortLabel} · ${getWingCueSummary(current)}`,
+          targetLabel: dest === 'right_wing' ? 'HOME WING' : 'AWAY WING',
+        });
+        if (current.autoHideSec > 0) {
+          scheduleAutoHide(key, current.autoHideSec, () =>
+            patchLowerThird(key, { visible: false }),
+          );
+        }
+      }
+    },
+    [
+      clearTimer,
+      isMainSuperseded,
+      isAnyScorebugVisible,
+      patchLowerThird,
+      recordFiredHistory,
+      scheduleAutoHide,
+    ],
+  );
 
-  const toggleBothWings = () => {
+  const toggleBothWings = useCallback(() => {
     const bothOpen = Boolean(leftLt.visible && rightLt.visible);
     const nextVisible = !bothOpen;
     clearTimer('leftLowerThird');
@@ -954,122 +685,206 @@ export default function BroadcastPanel() {
       patchBg.scorebugVisible = true;
     }
     sendPatch({ broadcastGraphics: patchBg });
-  };
+  }, [leftLt.visible, rightLt.visible, clearTimer, isMainSuperseded, isAnyScorebugVisible, sendPatch]);
 
-  // Unified TAKE / OUT router: fire any of the 6 formats to O1, O2, O3, Away Wing, or Home Wing
-  const takeFormatToDestination = (formatId, destination, forceOnAir = false) => {
-    const draftPayload = formatDrafts[formatId] || getFormatPayload(formatId, null);
+  // Unified TAKE / OUT router
+  const takeFormatToDestination = useCallback(
+    (formatId, destination, forceOnAir = false, overrideConfig = null) => {
+      const draftPayload =
+        overrideConfig?.payload || formatDrafts[formatId] || getFormatPayload(formatId, null);
+      const effTheme = overrideConfig?.theme ?? cueTheme;
+      const effPosition = overrideConfig?.position ?? cuePosition;
+      const effReplace =
+        overrideConfig?.replaceScorebug !== undefined
+          ? overrideConfig.replaceScorebug
+          : cueReplaceBug;
+      const effAutoHide =
+        overrideConfig?.autoHideSec !== undefined ? overrideConfig.autoHideSec : cueAutoHide;
 
-    if (STANDALONE_SLOT_IDS.has(destination)) {
-      const timerKey = `standalone_${destination}`;
-      clearTimer(timerKey);
-      const currentSlt = getSlotView(destination).standaloneLowerThird || {};
-      const isSameLive = Boolean(currentSlt.visible && currentSlt.format === formatId);
-      const nextVisible = forceOnAir ? true : !isSameLive;
+      if (STANDALONE_SLOT_IDS.has(destination)) {
+        const timerKey = `standalone_${destination}`;
+        clearTimer(timerKey);
+        const currentSlt = getSlotView(destination).standaloneLowerThird || {};
+        const isSameLive = Boolean(currentSlt.visible && currentSlt.format === formatId);
+        const nextVisible = forceOnAir ? true : !isSameLive;
 
-      patchSlotStandalone(destination, {
-        visible: nextVisible,
+        patchSlotStandalone(destination, {
+          visible: nextVisible,
+          format: formatId,
+          theme: effTheme,
+          position: effPosition,
+          replaceScorebug: effReplace,
+          autoHideSec: effAutoHide,
+          payload: draftPayload,
+        });
+
+        if (nextVisible) {
+          recordFiredHistory({
+            kind: 'lower_third',
+            format: formatId,
+            destination,
+            theme: effTheme,
+            position: effPosition,
+            replaceScorebug: effReplace,
+            autoHideSec: effAutoHide,
+            payload: draftPayload,
+            label: `${getFormatMeta(formatId).shortLabel} · ${draftPayload.lastName || draftPayload.title || draftPayload.runScore || draftPayload.headline || getFormatMeta(formatId).label}`,
+            targetLabel:
+              destination === 'main' ? 'O1' : destination === 'overlay2' ? 'O2' : 'O3',
+          });
+          if (effAutoHide > 0) {
+            scheduleAutoHide(timerKey, effAutoHide, () =>
+              patchSlotStandalone(destination, { visible: false }),
+            );
+          }
+        }
+        return;
+      }
+
+      // Integrated Wing Destination
+      const key = destination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
+      const curBg = gameStateRef.current?.broadcastGraphics || {};
+      const currentWing = destination === 'right_wing' ? curBg.rightLowerThird || {} : curBg.leftLowerThird || {};
+      const currentWingFormat = currentWing.format || 'player_card';
+      clearTimer(key);
+
+      const isSameWingLive = Boolean(currentWing.visible && currentWingFormat === formatId);
+      const nextVisible = forceOnAir ? true : !isSameWingLive;
+
+      if (!nextVisible) {
+        patchLowerThird(key, { visible: false });
+        return;
+      }
+
+      const wingPatch = buildWingPatchFromFormat(formatId, draftPayload, {
+        visible: true,
+        autoHideSec: effAutoHide,
+      });
+      const extraBg = {};
+      if (isMainSuperseded) {
+        clearTimer('standalone_main');
+        extraBg.standaloneLowerThird = { visible: false };
+      }
+      if (!isAnyScorebugVisible) {
+        extraBg.scorebugVisible = true;
+      }
+
+      patchLowerThird(key, wingPatch, Object.keys(extraBg).length > 0 ? extraBg : null);
+      recordFiredHistory({
+        kind: 'lower_third',
         format: formatId,
-        theme: cueTheme,
-        position: cuePosition,
-        replaceScorebug: cueReplaceBug,
-        autoHideSec: cueAutoHide,
+        destination,
+        autoHideSec: effAutoHide,
         payload: draftPayload,
+        label: `${getFormatMeta(formatId).shortLabel} · ${draftPayload.lastName || draftPayload.title || draftPayload.runScore || getFormatMeta(formatId).label}`,
+        targetLabel: destination === 'right_wing' ? 'HOME WING' : 'AWAY WING',
       });
 
-      if (nextVisible && cueAutoHide > 0) {
-        autoHideTimersRef.current[timerKey] = setTimeout(() => {
-          patchSlotStandalone(destination, { visible: false });
-        }, cueAutoHide * 1000);
+      if (effAutoHide > 0) {
+        scheduleAutoHide(key, effAutoHide, () => patchLowerThird(key, { visible: false }));
       }
-      return;
-    }
+    },
+    [
+      formatDrafts,
+      cueTheme,
+      cuePosition,
+      cueReplaceBug,
+      cueAutoHide,
+      clearTimer,
+      getSlotView,
+      patchSlotStandalone,
+      recordFiredHistory,
+      scheduleAutoHide,
+      gameStateRef,
+      patchLowerThird,
+      isMainSuperseded,
+      isAnyScorebugVisible,
+    ],
+  );
 
-    // Integrated Wing Destination ('left_wing' | 'right_wing')
-    const key = destination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
-    const currentWing = destination === 'right_wing' ? rightLt : leftLt;
-    const currentWingFormat = currentWing.format || 'player_card';
-    clearTimer(key);
+  const takeStandaloneOffAir = useCallback(
+    (slot = 'main') => {
+      clearTimer(`standalone_${slot}`);
+      patchSlotStandalone(slot, { visible: false });
+    },
+    [clearTimer, patchSlotStandalone],
+  );
 
-    const isSameWingLive = Boolean(currentWing.visible && currentWingFormat === formatId);
-    const nextVisible = forceOnAir ? true : !isSameWingLive;
+  // Safe PVW vs Live Sync edit handler (#1)
+  const updateActiveDraft = useCallback(
+    (partial) => {
+      const nextPayload = {
+        ...(formatDrafts[cueFormat] || getFormatPayload(cueFormat, null)),
+        ...partial,
+      };
+      setFormatDrafts((prev) => ({ ...prev, [cueFormat]: nextPayload }));
 
-    if (!nextVisible) {
-      patchLowerThird(key, { visible: false });
-      return;
-    }
+      if (prefs.stagingMode !== 'live') return;
 
-    const wingPatch = buildWingPatchFromFormat(formatId, draftPayload, {
-      visible: true,
-      autoHideSec: cueAutoHide,
-    });
-    const extraBg = {};
-    if (isMainSuperseded) {
-      clearTimer('standalone_main');
-      extraBg.standaloneLowerThird = { visible: false };
-    }
-    if (!isAnyScorebugVisible) {
-      extraBg.scorebugVisible = true;
-    }
-
-    patchLowerThird(key, wingPatch, Object.keys(extraBg).length > 0 ? extraBg : null);
-
-    if (cueAutoHide > 0) {
-      autoHideTimersRef.current[key] = setTimeout(() => {
-        patchLowerThird(key, { visible: false });
-      }, cueAutoHide * 1000);
-    }
-  };
-
-  const takeStandaloneOffAir = (slot = 'main') => {
-    clearTimer(`standalone_${slot}`);
-    patchSlotStandalone(slot, { visible: false });
-  };
-
-  const updateActiveDraft = (partial) => {
-    const nextPayload = {
-      ...(formatDrafts[cueFormat] || getFormatPayload(cueFormat, null)),
-      ...partial,
-    };
-    setFormatDrafts((prev) => ({ ...prev, [cueFormat]: nextPayload }));
-
-    if (STANDALONE_SLOT_IDS.has(cueDestination)) {
-      const slt = getSlotView(cueDestination).standaloneLowerThird || {};
-      if (slt.visible && slt.format === cueFormat) {
-        patchSlotStandalone(cueDestination, { payload: nextPayload });
+      if (STANDALONE_SLOT_IDS.has(cueDestination)) {
+        const slt = getSlotView(cueDestination).standaloneLowerThird || {};
+        if (slt.visible && slt.format === cueFormat) {
+          patchSlotStandalone(cueDestination, { payload: nextPayload });
+        }
+      } else {
+        const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
+        const currentWing = cueDestination === 'right_wing' ? rightLt : leftLt;
+        if (currentWing.visible && (currentWing.format || 'player_card') === cueFormat) {
+          patchLowerThird(key, buildWingPatchFromFormat(cueFormat, nextPayload));
+        }
       }
-    } else {
-      const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
-      const currentWing = cueDestination === 'right_wing' ? rightLt : leftLt;
-      if (currentWing.visible && (currentWing.format || 'player_card') === cueFormat) {
-        patchLowerThird(key, buildWingPatchFromFormat(cueFormat, nextPayload));
-      }
-    }
-  };
+    },
+    [
+      formatDrafts,
+      cueFormat,
+      prefs.stagingMode,
+      cueDestination,
+      getSlotView,
+      patchSlotStandalone,
+      rightLt,
+      leftLt,
+      patchLowerThird,
+    ],
+  );
 
-  const updateCueMeta = (meta) => {
-    if (meta.theme !== undefined) setCueTheme(meta.theme);
-    if (meta.position !== undefined) setCuePosition(meta.position);
-    if (meta.replaceScorebug !== undefined) setCueReplaceBug(meta.replaceScorebug);
-    if (meta.autoHideSec !== undefined) setCueAutoHide(meta.autoHideSec);
+  const updateCueMeta = useCallback(
+    (meta) => {
+      if (meta.theme !== undefined) setCueTheme(meta.theme);
+      if (meta.position !== undefined) setCuePosition(meta.position);
+      if (meta.replaceScorebug !== undefined) setCueReplaceBug(meta.replaceScorebug);
+      if (meta.autoHideSec !== undefined) setCueAutoHide(meta.autoHideSec);
 
-    if (STANDALONE_SLOT_IDS.has(cueDestination)) {
-      const slt = getSlotView(cueDestination).standaloneLowerThird || {};
-      if (slt.visible && slt.format === cueFormat) {
-        patchSlotStandalone(cueDestination, meta);
-      }
-    } else if (meta.autoHideSec !== undefined) {
-      const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
-      const currentWing = cueDestination === 'right_wing' ? rightLt : leftLt;
-      if (currentWing.visible && (currentWing.format || 'player_card') === cueFormat) {
-        patchLowerThird(key, { autoHideSec: meta.autoHideSec });
-      }
-    }
-  };
+      if (prefs.stagingMode !== 'live') return;
 
-  const resetActiveDraftSample = () => {
+      if (STANDALONE_SLOT_IDS.has(cueDestination)) {
+        const slt = getSlotView(cueDestination).standaloneLowerThird || {};
+        if (slt.visible && slt.format === cueFormat) {
+          patchSlotStandalone(cueDestination, meta);
+        }
+      } else if (meta.autoHideSec !== undefined) {
+        const key = cueDestination === 'right_wing' ? 'rightLowerThird' : 'leftLowerThird';
+        const currentWing = cueDestination === 'right_wing' ? rightLt : leftLt;
+        if (currentWing.visible && (currentWing.format || 'player_card') === cueFormat) {
+          patchLowerThird(key, { autoHideSec: meta.autoHideSec });
+        }
+      }
+    },
+    [
+      prefs.stagingMode,
+      cueDestination,
+      getSlotView,
+      cueFormat,
+      patchSlotStandalone,
+      rightLt,
+      leftLt,
+      patchLowerThird,
+    ],
+  );
+
+  const resetActiveDraftSample = useCallback(() => {
     const sample = getFormatPayload(cueFormat, DEFAULT_PAYLOAD_BY_FORMAT[cueFormat]);
     setFormatDrafts((prev) => ({ ...prev, [cueFormat]: sample }));
+    if (prefs.stagingMode !== 'live') return;
     if (STANDALONE_SLOT_IDS.has(cueDestination)) {
       const slt = getSlotView(cueDestination).standaloneLowerThird || {};
       if (slt.visible && slt.format === cueFormat) {
@@ -1082,81 +897,128 @@ export default function BroadcastPanel() {
         patchLowerThird(key, buildWingPatchFromFormat(cueFormat, sample));
       }
     }
-  };
+  }, [
+    cueFormat,
+    prefs.stagingMode,
+    cueDestination,
+    getSlotView,
+    patchSlotStandalone,
+    rightLt,
+    leftLt,
+    patchLowerThird,
+  ]);
 
-  const loadWingIntoStudio = (side) => {
-    const wing = side === 'right' ? rightLt : leftLt;
-    const fmt = wing.format || 'player_card';
-    const extracted = extractWingFormatPayload(wing);
-    setFormatDrafts((prev) => ({ ...prev, [fmt]: extracted }));
-    setCueFormat(fmt);
-    setCueDestination(side === 'right' ? 'right_wing' : 'left_wing');
-    setCueAutoHide(wing.autoHideSec || 0);
-    setActiveTab('studio');
-  };
+  const loadWingIntoStudio = useCallback(
+    (side) => {
+      const wing = side === 'right' ? rightLt : leftLt;
+      const fmt = wing.format || 'player_card';
+      const extracted = extractWingFormatPayload(wing);
+      setFormatDrafts((prev) => ({ ...prev, [fmt]: extracted }));
+      setCueFormat(fmt);
+      setCueDestination(side === 'right' ? 'right_wing' : 'left_wing');
+      setCueAutoHide(wing.autoHideSec || 0);
+      setActiveTab('studio');
+    },
+    [rightLt, leftLt],
+  );
 
-  const loadSlotStandaloneIntoStudio = (slot) => {
-    const slt = getSlotView(slot).standaloneLowerThird || {};
-    const fmt = slt.format || cueFormat;
-    if (slt.payload && Object.keys(slt.payload).length > 0) {
-      setFormatDrafts((prev) => ({ ...prev, [fmt]: getFormatPayload(fmt, slt.payload) }));
+  const loadSlotStandaloneIntoStudio = useCallback(
+    (slot) => {
+      const slt = getSlotView(slot).standaloneLowerThird || {};
+      const fmt = slt.format || cueFormat;
+      if (slt.payload && Object.keys(slt.payload).length > 0) {
+        setFormatDrafts((prev) => ({ ...prev, [fmt]: getFormatPayload(fmt, slt.payload) }));
+      }
+      setCueFormat(fmt);
+      setCueDestination(slot);
+      if (slt.theme) setCueTheme(slt.theme);
+      if (slt.position) setCuePosition(slt.position);
+      if (slt.replaceScorebug !== undefined) setCueReplaceBug(slt.replaceScorebug !== false);
+      if (slt.autoHideSec !== undefined) setCueAutoHide(slt.autoHideSec || 0);
+      setActiveTab('studio');
+    },
+    [getSlotView, cueFormat],
+  );
+
+  // Pull Live PGM back into Safe PVW (#1)
+  const pullFromPgm = useCallback(() => {
+    if (STANDALONE_SLOT_IDS.has(cueDestination)) {
+      loadSlotStandaloneIntoStudio(cueDestination);
+    } else {
+      loadWingIntoStudio(cueDestination === 'right_wing' ? 'right' : 'left');
     }
-    setCueFormat(fmt);
-    setCueDestination(slot);
-    if (slt.theme) setCueTheme(slt.theme);
-    if (slt.position) setCuePosition(slt.position);
-    if (slt.replaceScorebug !== undefined) setCueReplaceBug(slt.replaceScorebug !== false);
-    if (slt.autoHideSec !== undefined) setCueAutoHide(slt.autoHideSec || 0);
-    setActiveTab('studio');
-  };
+  }, [cueDestination, loadSlotStandaloneIntoStudio, loadWingIntoStudio]);
+
+  // Push staged Safe PVW edits atomically to PGM (#1)
+  const updatePgmFromPvw = useCallback(() => {
+    takeFormatToDestination(cueFormat, cueDestination, true);
+  }, [takeFormatToDestination, cueFormat, cueDestination]);
 
   // Center Bottom Ticker actions
-  const pushCenterTicker = (nextActive, overrideDraft = null) => {
-    clearTimer('centerTicker');
-    const draft = overrideDraft ? { ...tickerDraft, ...overrideDraft } : tickerDraft;
-    const nextPulseKey = nextActive ? (centerTicker.pulseKey || 0) + 1 : centerTicker.pulseKey || 0;
+  const pushCenterTicker = useCallback(
+    (nextActive, overrideDraft = null) => {
+      clearTimer('centerTicker');
+      const draft = overrideDraft ? { ...tickerDraft, ...overrideDraft } : tickerDraft;
+      const curCt = gameStateRef.current?.broadcastGraphics?.centerTicker || {};
+      const nextPulseKey = nextActive ? (curCt.pulseKey || 0) + 1 : curCt.pulseKey || 0;
 
-    setTickerPvwPulse((n) => n + 1);
-    sendPatch({
-      broadcastGraphics: {
-        centerTicker: {
-          active: nextActive,
+      setTickerPvwPulse((n) => n + 1);
+      sendPatch({
+        broadcastGraphics: {
+          centerTicker: {
+            active: nextActive,
+            theme: draft.theme,
+            label: draft.label,
+            text: draft.text,
+            gradientSweep: draft.gradientSweep,
+            autoHideSec: draft.autoHideSec,
+            pulseKey: nextPulseKey,
+          },
+        },
+      });
+
+      if (nextActive) {
+        recordFiredHistory({
+          kind: 'ticker',
           theme: draft.theme,
-          label: draft.label,
+          label: draft.label || 'TICKER',
           text: draft.text,
           gradientSweep: draft.gradientSweep,
           autoHideSec: draft.autoHideSec,
-          pulseKey: nextPulseKey,
-        },
-      },
-    });
+          targetLabel: `TICKER (${(draft.theme || 'away').toUpperCase()})`,
+        });
+        if (draft.autoHideSec > 0) {
+          scheduleAutoHide('centerTicker', draft.autoHideSec, () =>
+            sendPatch({ broadcastGraphics: { centerTicker: { active: false } } }),
+          );
+        }
+      }
+    },
+    [clearTimer, tickerDraft, gameStateRef, sendPatch, recordFiredHistory, scheduleAutoHide],
+  );
 
-    if (nextActive && draft.autoHideSec > 0) {
-      autoHideTimersRef.current.centerTicker = setTimeout(() => {
-        sendPatch({ broadcastGraphics: { centerTicker: { active: false } } });
-      }, draft.autoHideSec * 1000);
-    }
-  };
+  const updateTickerDraft = useCallback(
+    (partial, pushLiveIfActive = false) => {
+      const nextDraft = { ...tickerDraft, ...partial };
+      setTickerDraft(nextDraft);
+      if (partial.theme !== undefined || partial.gradientSweep !== undefined) {
+        setTickerPvwPulse((n) => n + 1);
+      }
+      if (pushLiveIfActive && isCenterTickerLive) {
+        pushCenterTicker(true, nextDraft);
+      }
+    },
+    [tickerDraft, isCenterTickerLive, pushCenterTicker],
+  );
 
-  const updateTickerDraft = (partial, pushLiveIfActive = false) => {
-    const nextDraft = { ...tickerDraft, ...partial };
-    setTickerDraft(nextDraft);
-    if (partial.theme !== undefined || partial.gradientSweep !== undefined) {
-      setTickerPvwPulse((n) => n + 1);
-    }
-    if (pushLiveIfActive && isCenterTickerLive) {
-      pushCenterTicker(true, nextDraft);
-    }
-  };
-
-  const triggerTickerSweep = () => {
+  const triggerTickerSweep = useCallback(() => {
     setTickerPvwPulse((n) => n + 1);
     if (isCenterTickerLive) {
       pushCenterTicker(true);
     }
-  };
+  }, [isCenterTickerLive, pushCenterTicker]);
 
-  const clearAllGraphics = () => {
+  const clearAllGraphics = useCallback(() => {
     clearTimer('leftLowerThird');
     clearTimer('rightLowerThird');
     clearTimer('standalone_main');
@@ -1165,35 +1027,42 @@ export default function BroadcastPanel() {
     clearTimer('centerTicker');
     sendPatch({
       broadcastGraphics: {
+        sideSlabVisible: false,
         centerTicker: { active: false },
         leftLowerThird: { visible: false },
         rightLowerThird: { visible: false },
         standaloneLowerThird: { visible: false },
-        overlay2: { standaloneLowerThird: { visible: false } },
-        overlay3: { standaloneLowerThird: { visible: false } },
+        overlay2: { sideSlabVisible: false, standaloneLowerThird: { visible: false } },
+        overlay3: { sideSlabVisible: false, standaloneLowerThird: { visible: false } },
       },
     });
-  };
+  }, [clearTimer, sendPatch]);
 
-  const handleStudioHeadshotUpload = (file) => {
-    if (!file) return;
-    compressLogoFile(file, 360)
-      .then((dataUrl) => updateActiveDraft({ headshot: dataUrl }))
-      .catch(() => {});
-  };
+  const handleStudioHeadshotUpload = useCallback(
+    (file) => {
+      if (!file) return;
+      compressLogoFile(file, 360)
+        .then((dataUrl) => updateActiveDraft({ headshot: dataUrl }))
+        .catch(() => {});
+    },
+    [updateActiveDraft],
+  );
 
-  const handleWingCardHeadshotUpload = (key, wingState, file) => {
-    if (!file) return;
-    compressLogoFile(file, 360)
-      .then((dataUrl) => {
-        const fmt = wingState.format || 'player_card';
-        const nextPayload = { ...extractWingFormatPayload(wingState), headshot: dataUrl };
-        patchLowerThird(key, buildWingPatchFromFormat(fmt, nextPayload));
-      })
-      .catch(() => {});
-  };
+  const handleWingCardHeadshotUpload = useCallback(
+    (key, wingState, file) => {
+      if (!file) return;
+      compressLogoFile(file, 360)
+        .then((dataUrl) => {
+          const fmt = wingState.format || 'player_card';
+          const nextPayload = { ...extractWingFormatPayload(wingState), headshot: dataUrl };
+          patchLowerThird(key, buildWingPatchFromFormat(fmt, nextPayload));
+        })
+        .catch(() => {});
+    },
+    [patchLowerThird],
+  );
 
-  const copyUrl = async (key, path) => {
+  const copyUrl = useCallback(async (key, path) => {
     const url = `${window.location.origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -1202,7 +1071,7 @@ export default function BroadcastPanel() {
     } catch {
       window.prompt('Copy URL:', url);
     }
-  };
+  }, []);
 
   const handleTabKeyDown = (e, idx) => {
     let nextIdx = null;
@@ -1219,9 +1088,245 @@ export default function BroadcastPanel() {
     }
   };
 
+  // Saved Cue Bank & Playlist Actions (#2)
+  const saveCurrentCue = useCallback(
+    (folder = 'Custom', explicitType = null) => {
+      const targetType =
+        explicitType ||
+        (activeTab === 'ticker'
+          ? 'ticker'
+          : activeTab === 'sideslab'
+            ? 'side_slab'
+            : 'lower_third');
+
+      let cue = null;
+      if (targetType === 'ticker') {
+        cue = createSavedCue({
+          name: tickerDraft.text?.trim() || tickerDraft.label?.trim() || 'Center Ticker Cue',
+          folder,
+          type: 'ticker',
+          theme: tickerDraft.theme,
+          label: tickerDraft.label,
+          text: tickerDraft.text,
+          gradientSweep: tickerDraft.gradientSweep,
+          autoHideSec: tickerDraft.autoHideSec,
+        });
+      } else if (targetType === 'side_slab') {
+        const cleanSlab = sanitizeSideSlabConfig(sideSlab);
+        cue = createSavedCue({
+          name:
+            `${cleanSlab.titleLine1} ${cleanSlab.titleLine2}`.trim() || 'Broadcast Side Slab',
+          folder: folder === 'Custom' ? 'Halftime' : folder,
+          type: 'side_slab',
+          slot: 'main',
+          sideSlab: cleanSlab,
+        });
+      } else {
+        const draft = formatDrafts[cueFormat] || getFormatPayload(cueFormat, null);
+        const labelHint =
+          draft.lastName ||
+          draft.title ||
+          draft.runScore ||
+          draft.headline ||
+          getFormatMeta(cueFormat).shortLabel;
+        const smartFolder =
+          folder !== 'Custom'
+            ? folder
+            : cueDestination === 'left_wing' || cueTheme === 'away'
+              ? 'Away'
+              : cueDestination === 'right_wing' || cueTheme === 'home'
+                ? 'Home'
+                : 'Custom';
+        cue = createSavedCue({
+          name: `${getFormatMeta(cueFormat).shortLabel}: ${labelHint}`,
+          folder: smartFolder,
+          type: 'lower_third',
+          format: cueFormat,
+          destination: cueDestination,
+          theme: cueTheme,
+          position: cuePosition,
+          replaceScorebug: cueReplaceBug,
+          autoHideSec: cueAutoHide,
+          payload: draft,
+        });
+      }
+      if (!cue) return;
+      setSavedCues((prev) => {
+        const next = [...prev, cue];
+        if (!upNextCueId) setUpNextCueId(cue.id);
+        return next;
+      });
+    },
+    [
+      activeTab,
+      tickerDraft,
+      sideSlab,
+      formatDrafts,
+      cueFormat,
+      cueDestination,
+      cueTheme,
+      cuePosition,
+      cueReplaceBug,
+      cueAutoHide,
+      upNextCueId,
+    ],
+  );
+
+  const loadSavedCueToPvw = useCallback(
+    (cue) => {
+      if (!cue) return;
+      if (cue.type === 'ticker') {
+        setTickerDraft((prev) => ({
+          ...prev,
+          theme: cue.theme,
+          label: cue.label,
+          text: cue.text,
+          gradientSweep: cue.gradientSweep,
+          autoHideSec: cue.autoHideSec,
+        }));
+        setTickerPvwPulse((n) => n + 1);
+        setActiveTab('ticker');
+        return;
+      }
+      if (cue.type === 'side_slab') {
+        patchSideSlab(cue.sideSlab);
+        setActiveTab('sideslab');
+        return;
+      }
+      setFormatDrafts((prev) => ({
+        ...prev,
+        [cue.format]: getFormatPayload(cue.format, cue.payload),
+      }));
+      setCueFormat(cue.format);
+      setCueDestination(cue.destination);
+      setCueTheme(cue.theme);
+      setCuePosition(cue.position);
+      setCueReplaceBug(cue.replaceScorebug !== false);
+      setCueAutoHide(cue.autoHideSec || 0);
+      setActiveTab('studio');
+    },
+    [patchSideSlab],
+  );
+
+  const fireSavedCue = useCallback(
+    (cue) => {
+      if (!cue) return;
+      if (cue.type === 'ticker') {
+        const nextDraft = {
+          theme: cue.theme,
+          label: cue.label,
+          text: cue.text,
+          gradientSweep: cue.gradientSweep,
+          autoHideSec: cue.autoHideSec,
+        };
+        setTickerDraft((prev) => ({ ...prev, ...nextDraft }));
+        pushCenterTicker(true, nextDraft);
+      } else if (cue.type === 'side_slab') {
+        patchSideSlab(cue.sideSlab);
+        patchSlotSideSlab(cue.slot || 'main', true);
+      } else {
+        setFormatDrafts((prev) => ({
+          ...prev,
+          [cue.format]: getFormatPayload(cue.format, cue.payload),
+        }));
+        setCueFormat(cue.format);
+        setCueDestination(cue.destination);
+        setCueTheme(cue.theme);
+        setCuePosition(cue.position);
+        setCueReplaceBug(cue.replaceScorebug !== false);
+        setCueAutoHide(cue.autoHideSec || 0);
+        takeFormatToDestination(cue.format, cue.destination, true, cue);
+      }
+      setUpNextCueId((prev) => getNextCueId(savedCues, cue.id || prev));
+    },
+    [pushCenterTicker, patchSideSlab, patchSlotSideSlab, takeFormatToDestination, savedCues],
+  );
+
+  const fireNextPlaylistCue = useCallback(() => {
+    if (savedCues.length === 0) return;
+    const target = savedCues.find((c) => c.id === upNextCueId) || savedCues[0];
+    if (target) fireSavedCue(target);
+  }, [savedCues, upNextCueId, fireSavedCue]);
+
+  const handleExportGamePack = useCallback(() => {
+    const json = exportGamePack({
+      cues: savedCues,
+      slabProfiles,
+      roster,
+      meta: {
+        awayName: gameState.leftTeam?.name,
+        homeName: gameState.rightTeam?.name,
+        gameTitle: gameState.gameTitle,
+      },
+    });
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kgjl-game-pack-${(gameState.leftTeam?.name || 'away')}-vs-${(gameState.rightTeam?.name || 'home')}.json`
+      .toLowerCase()
+      .replace(/[^a-z0-9.-]+/g, '-');
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [savedCues, slabProfiles, roster, gameState.leftTeam?.name, gameState.rightTeam?.name, gameState.gameTitle]);
+
+  const handleImportGamePack = useCallback((jsonText) => {
+    const pack = parseGamePack(jsonText);
+    if (pack.cues.length > 0) {
+      setSavedCues((prev) => {
+        const merged = [...prev];
+        for (const c of pack.cues) {
+          if (!merged.some((existing) => existing.id === c.id)) {
+            merged.push(c);
+          }
+        }
+        return merged.slice(0, 250);
+      });
+    }
+    if (pack.slabProfiles) {
+      setSlabProfiles(pack.slabProfiles);
+    }
+    if (pack.roster) {
+      setRoster((prev) => mergeRosters(prev, pack.roster));
+    }
+  }, []);
+
+  // Recall from Recent Fired History (#8)
+  const recallHistoryItem = useCallback(
+    (item) => {
+      if (!item) return;
+      if (item.kind === 'ticker') {
+        pushCenterTicker(true, {
+          theme: item.theme,
+          label: item.label,
+          text: item.text,
+          gradientSweep: item.gradientSweep,
+          autoHideSec: item.autoHideSec,
+        });
+      } else if (item.kind === 'side_slab') {
+        if (item.sideSlab) patchSideSlab(item.sideSlab);
+        patchSlotSideSlab(item.slot || 'main', true);
+      } else if (item.kind === 'lower_third') {
+        takeFormatToDestination(item.format, item.destination, true, item);
+      }
+    },
+    [pushCenterTicker, patchSideSlab, patchSlotSideSlab, takeFormatToDestination],
+  );
+
+  // Derived states & active layers strip (#5)
+  const awayName = gameState.leftTeam?.name || 'AWAY';
+  const homeName = gameState.rightTeam?.name || 'HOME';
+  const awayScore = gameState.leftTeam?.score ?? 0;
+  const homeScore = gameState.rightTeam?.score ?? 0;
+  const awayColor = gameState.leftTeam?.colorMain || '#73110a';
+  const homeColor = gameState.rightTeam?.colorSecondary || '#0a285b';
   const bothWingsOpen = Boolean(leftLt.visible && rightLt.visible);
+  const leftWingFormatShort = getFormatMeta(leftLt.format).shortLabel.toUpperCase();
+  const rightWingFormatShort = getFormatMeta(rightLt.format).shortLabel.toUpperCase();
+
   const anyGraphicsLive = Boolean(
-    leftLt.visible ||
+    isAnySideSlabLive ||
+      leftLt.visible ||
       rightLt.visible ||
       isCenterTickerLive ||
       isMainStandaloneLive ||
@@ -1229,9 +1334,13 @@ export default function BroadcastPanel() {
       isOv3StandaloneLive,
   );
 
-  const isMainOutputActive = Boolean(scorebugVisible || isMainStandaloneLive);
-  const isOv2OutputActive = Boolean(ov2View.scorebugVisible || isOv2StandaloneLive);
-  const isOv3OutputActive = Boolean(ov3View.scorebugVisible || isOv3StandaloneLive);
+  const isMainOutputActive = Boolean(scorebugVisible || isMainStandaloneLive || isMainSideSlabLive);
+  const isOv2OutputActive = Boolean(
+    ov2View.scorebugVisible || isOv2StandaloneLive || isOv2SideSlabLive,
+  );
+  const isOv3OutputActive = Boolean(
+    ov3View.scorebugVisible || isOv3StandaloneLive || isOv3SideSlabLive,
+  );
 
   const activeDraftPayload = useMemo(
     () => formatDrafts[cueFormat] || getFormatPayload(cueFormat, null),
@@ -1239,11 +1348,10 @@ export default function BroadcastPanel() {
   );
 
   const isStandaloneDestination = STANDALONE_SLOT_IDS.has(cueDestination);
-  const isWingDestination = !isStandaloneDestination;
   const activeWingState = cueDestination === 'right_wing' ? rightLt : leftLt;
   const activeWingFormat = activeWingState.format || 'player_card';
   const activeDestStandalone = isStandaloneDestination
-    ? getSlotView(cueDestination).standaloneLowerThird || {}
+    ? getOverlaySlotView(bg, cueDestination).standaloneLowerThird || {}
     : null;
 
   const isCurrentCueOnAir = isStandaloneDestination
@@ -1253,6 +1361,205 @@ export default function BroadcastPanel() {
   const isDestinationBusyWithOther = isStandaloneDestination
     ? Boolean(activeDestStandalone?.visible && activeDestStandalone?.format !== cueFormat)
     : Boolean(activeWingState.visible && activeWingFormat !== cueFormat);
+
+  // Detect Safe PVW divergence against Live PGM (#1)
+  const isDirtyAgainstPgm = useMemo(() => {
+    if (prefs.stagingMode !== 'safe' || !isCurrentCueOnAir) return false;
+    try {
+      if (isStandaloneDestination) {
+        const liveP = getFormatPayload(cueFormat, activeDestStandalone?.payload);
+        return (
+          JSON.stringify(liveP) !== JSON.stringify(activeDraftPayload) ||
+          (activeDestStandalone?.theme || 'away') !== cueTheme ||
+          (activeDestStandalone?.position || 'center') !== cuePosition ||
+          (activeDestStandalone?.replaceScorebug !== false) !== cueReplaceBug
+        );
+      }
+      const liveWingP = extractWingFormatPayload(activeWingState);
+      return JSON.stringify(liveWingP) !== JSON.stringify(activeDraftPayload);
+    } catch {
+      return false;
+    }
+  }, [
+    prefs.stagingMode,
+    isCurrentCueOnAir,
+    isStandaloneDestination,
+    cueFormat,
+    activeDestStandalone,
+    activeDraftPayload,
+    cueTheme,
+    cuePosition,
+    cueReplaceBug,
+    activeWingState,
+  ]);
+
+  const activeStudioTimerKey = isStandaloneDestination
+    ? `standalone_${cueDestination}`
+    : cueDestination === 'right_wing'
+      ? 'rightLowerThird'
+      : 'leftLowerThird';
+
+  const activeLayers = useMemo(() => {
+    const list = [];
+    for (const slot of ['main', 'overlay2', 'overlay3']) {
+      const slotTag = slot === 'main' ? 'O1' : slot === 'overlay2' ? 'O2' : 'O3';
+      const view = getOverlaySlotView(bg, slot);
+      if (view.sideSlabVisible) {
+        list.push({
+          id: `slab-${slot}`,
+          kind: 'side_slab',
+          slot,
+          slotTag,
+          label: sideSlab.titleImage
+            ? 'SIDE SLAB · ART'
+            : `SIDE SLAB · ${sideSlab.titleLine1 || 'LIVE'}`,
+          accent: 'amber',
+          remainingSec: null,
+          totalSec: 0,
+        });
+      }
+      if (view.standaloneLowerThird?.visible) {
+        const slt = view.standaloneLowerThird;
+        const tKey = `standalone_${slot}`;
+        list.push({
+          id: `slt-${slot}`,
+          kind: 'standalone',
+          slot,
+          slotTag,
+          label: `L3 · ${getFormatMeta(slt.format).shortLabel}`,
+          accent: 'red',
+          timerKey: tKey,
+          remainingSec: timersRemaining[tKey] ?? null,
+          totalSec: timerDeadlines[tKey]?.totalSec || 0,
+        });
+      }
+    }
+    if (leftLt.visible) {
+      list.push({
+        id: 'wing-left',
+        kind: 'wing',
+        key: 'leftLowerThird',
+        side: 'left',
+        slotTag: 'L-WING',
+        label: getWingCueSummary(leftLt),
+        accent: 'red',
+        timerKey: 'leftLowerThird',
+        remainingSec: timersRemaining.leftLowerThird ?? null,
+        totalSec: timerDeadlines.leftLowerThird?.totalSec || 0,
+      });
+    }
+    if (rightLt.visible) {
+      list.push({
+        id: 'wing-right',
+        kind: 'wing',
+        key: 'rightLowerThird',
+        side: 'right',
+        slotTag: 'R-WING',
+        label: getWingCueSummary(rightLt),
+        accent: 'red',
+        timerKey: 'rightLowerThird',
+        remainingSec: timersRemaining.rightLowerThird ?? null,
+        totalSec: timerDeadlines.rightLowerThird?.totalSec || 0,
+      });
+    }
+    if (isCenterTickerLive) {
+      list.push({
+        id: 'center-ticker',
+        kind: 'ticker',
+        slotTag: 'TICKER',
+        label: centerTicker.label || centerTicker.text || 'LIVE TICKER',
+        accent: 'purple',
+        timerKey: 'centerTicker',
+        remainingSec: timersRemaining.centerTicker ?? null,
+        totalSec: timerDeadlines.centerTicker?.totalSec || 0,
+      });
+    }
+    return list;
+  }, [bg, sideSlab, leftLt, rightLt, isCenterTickerLive, centerTicker, timersRemaining, timerDeadlines]);
+
+  // Inspector Tab Live Tally Dots (#11)
+  const tabTallies = useMemo(
+    () => ({
+      studio: Boolean(isMainStandaloneLive || isOv2StandaloneLive || isOv3StandaloneLive),
+      wings: Boolean(leftLt.visible || rightLt.visible),
+      sideslab: isAnySideSlabLive,
+      ticker: isCenterTickerLive,
+      routing: Boolean(isMainOutputActive || isOv2OutputActive || isOv3OutputActive),
+    }),
+    [
+      isMainStandaloneLive,
+      isOv2StandaloneLive,
+      isOv3StandaloneLive,
+      leftLt.visible,
+      rightLt.visible,
+      isAnySideSlabLive,
+      isCenterTickerLive,
+      isMainOutputActive,
+      isOv2OutputActive,
+      isOv3OutputActive,
+    ],
+  );
+
+  // Broadcast Keyboard Hotkeys (#9)
+  useEffect(() => {
+    if (!prefs.hotkeysEnabled || settingsOpen || rosterOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (isEditableElement(document.activeElement)) return;
+      if (e.key === 'F1') {
+        e.preventDefault();
+        toggleScorebugOnSlot('main');
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        toggleScorebugOnSlot('overlay2');
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        toggleScorebugOnSlot('overlay3');
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        toggleSideSlabOnSlot('main');
+      } else if (e.key === 'F5') {
+        e.preventDefault();
+        toggleSideAir('leftLowerThird', leftLt);
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        toggleSideAir('rightLowerThird', rightLt);
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        if (e.shiftKey) triggerTickerSweep();
+        else pushCenterTicker(!isCenterTickerLive);
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        if (e.shiftKey) updatePgmFromPvw();
+        else takeFormatToDestination(cueFormat, cueDestination);
+      } else if (e.altKey && e.code === 'Space') {
+        e.preventDefault();
+        fireNextPlaylistCue();
+      } else if (e.shiftKey && e.key === 'Escape') {
+        e.preventDefault();
+        clearAllGraphics();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    prefs.hotkeysEnabled,
+    settingsOpen,
+    rosterOpen,
+    toggleScorebugOnSlot,
+    toggleSideSlabOnSlot,
+    toggleSideAir,
+    leftLt,
+    rightLt,
+    triggerTickerSweep,
+    pushCenterTicker,
+    isCenterTickerLive,
+    updatePgmFromPvw,
+    takeFormatToDestination,
+    cueFormat,
+    cueDestination,
+    fireNextPlaylistCue,
+    clearAllGraphics,
+  ]);
 
   const pvwStandaloneConfig = useMemo(
     () => ({
@@ -1289,22 +1596,15 @@ export default function BroadcastPanel() {
     ],
   );
 
-  const awayName = gameState.leftTeam?.name || 'AWAY';
-  const homeName = gameState.rightTeam?.name || 'HOME';
-  const awayScore = gameState.leftTeam?.score ?? 0;
-  const homeScore = gameState.rightTeam?.score ?? 0;
-  const leftWingFormatShort = getFormatMeta(leftLt.format).shortLabel.toUpperCase();
-  const rightWingFormatShort = getFormatMeta(rightLt.format).shortLabel.toUpperCase();
-
-  const destDisplayName = (() => {
+  const destDisplayName = useMemo(() => {
     if (cueDestination === 'main') return 'O1 /MainOverlay';
     if (cueDestination === 'overlay2') return 'O2 /Overlay2';
     if (cueDestination === 'overlay3') return 'O3 /Overlay3';
     if (cueDestination === 'left_wing') return 'AWAY WING';
     return 'HOME WING';
-  })();
+  }, [cueDestination]);
 
-  const studioTakeLabel = (() => {
+  const studioTakeLabel = useMemo(() => {
     if (isStandaloneDestination) {
       const tag =
         cueDestination === 'main' ? 'O1' : cueDestination === 'overlay2' ? 'O2' : 'O3';
@@ -1316,37 +1616,56 @@ export default function BroadcastPanel() {
     if (isCurrentCueOnAir) return `■ SLIDE ${label} OUT`;
     if (isDestinationBusyWithOther) return `⇄ SWITCH ${label}`;
     return `▶ SLIDE ${label} IN`;
-  })();
+  }, [isStandaloneDestination, cueDestination, isCurrentCueOnAir, isDestinationBusyWithOther]);
 
-  const getOutputStatusText = (slot) => {
-    const view = getSlotView(slot);
-    const slt = view.standaloneLowerThird || {};
-    const sltLive = Boolean(slt.visible);
-    const bugLive = Boolean(view.scorebugVisible);
-    const replaced = bugLive && sltLive && slt.replaceScorebug !== false;
+  const getOutputStatusText = useCallback(
+    (slot) => {
+      const view = getOverlaySlotView(bg, slot);
+      const slt = view.standaloneLowerThird || {};
+      const sltLive = Boolean(slt.visible);
+      const slabLive = Boolean(view.sideSlabVisible);
+      const bugLive = Boolean(view.scorebugVisible);
+      const replacedBySlt = bugLive && sltLive && slt.replaceScorebug !== false;
+      const replacedBySlab = bugLive && slabLive && sideSlab.replaceScorebug !== false;
 
-    if (sltLive && !bugLive) {
-      return `L3: ${getFormatMeta(slt.format).shortLabel.toUpperCase()} (${(slt.theme || 'away').toUpperCase()})`;
-    }
-    if (sltLive && replaced) {
-      return `L3 ON AIR: ${getFormatMeta(slt.format).shortLabel.toUpperCase()} (${(slt.theme || 'away').toUpperCase()})`;
-    }
-    if (sltLive && bugLive) {
-      return `BUG + L3: ${getFormatMeta(slt.format).shortLabel.toUpperCase()}`;
-    }
-    if (!bugLive) {
-      return slot === 'main' ? 'SCOREBUG OFF AIR' : 'STANDBY · TRANSPARENT';
-    }
-    const parts = [];
-    if (bothWingsOpen) parts.push(`BUG + L:${leftWingFormatShort} · R:${rightWingFormatShort}`);
-    else if (leftLt.visible) parts.push(`BUG + AWAY WING: ${leftWingFormatShort}`);
-    else if (rightLt.visible) parts.push(`BUG + HOME WING: ${rightWingFormatShort}`);
-    else parts.push('SCOREBUG ON AIR');
-    if (isCenterTickerLive) parts.push(`TICKER (${(centerTicker.theme || 'away').toUpperCase()})`);
-    return parts.join(' · ');
-  };
+      if (slabLive && (!bugLive || replacedBySlab) && !sltLive) {
+        return `SIDE SLAB ON AIR (${(sideSlab.position || 'left').toUpperCase()})`;
+      }
+      if (sltLive && !bugLive) {
+        return `${slabLive ? 'SLAB + ' : ''}L3: ${getFormatMeta(slt.format).shortLabel.toUpperCase()} (${(slt.theme || 'away').toUpperCase()})`;
+      }
+      if (sltLive && replacedBySlt) {
+        return `${slabLive ? 'SLAB + ' : ''}L3 ON AIR: ${getFormatMeta(slt.format).shortLabel.toUpperCase()} (${(slt.theme || 'away').toUpperCase()})`;
+      }
+      if (sltLive && bugLive) {
+        return `${slabLive ? 'SLAB + ' : ''}BUG + L3: ${getFormatMeta(slt.format).shortLabel.toUpperCase()}`;
+      }
+      if (!bugLive) {
+        return slot === 'main' ? 'SCOREBUG OFF AIR' : 'STANDBY · TRANSPARENT';
+      }
+      const parts = [];
+      if (slabLive) parts.push('SIDE SLAB');
+      if (bothWingsOpen) parts.push(`BUG + L:${leftWingFormatShort} · R:${rightWingFormatShort}`);
+      else if (leftLt.visible) parts.push(`BUG + AWAY WING: ${leftWingFormatShort}`);
+      else if (rightLt.visible) parts.push(`BUG + HOME WING: ${rightWingFormatShort}`);
+      else parts.push('SCOREBUG ON AIR');
+      if (isCenterTickerLive) parts.push(`TICKER (${(centerTicker.theme || 'away').toUpperCase()})`);
+      return parts.join(' · ');
+    },
+    [
+      bg,
+      sideSlab,
+      bothWingsOpen,
+      leftWingFormatShort,
+      rightWingFormatShort,
+      leftLt.visible,
+      rightLt.visible,
+      isCenterTickerLive,
+      centerTicker.theme,
+    ],
+  );
 
-  // Dynamic live-game presets for the Center Bottom Ticker
+  // Dynamic live-game presets for Center Bottom Ticker
   const tickerPresets = useMemo(() => {
     const leader =
       awayScore > homeScore
@@ -1412,719 +1731,134 @@ export default function BroadcastPanel() {
     gameState.rightTeam?.fouls,
   ]);
 
-  const renderDualWingCard = (key, lt, sideLabel, teamData, flexWeight = 50) => {
-    const isRight = key === 'rightLowerThird';
-    const currentFmt = lt.format || 'player_card';
-    const extractedPayload = extractWingFormatPayload(lt);
+  const topbarTallies = useMemo(
+    () => ({
+      isMainSuperseded,
+      isMainActive: isMainOutputActive,
+      isOv2Active: isOv2OutputActive,
+      isOv3Active: isOv3OutputActive,
+      leftWing: Boolean(leftLt.visible),
+      rightWing: Boolean(rightLt.visible),
+      sideSlab: isAnySideSlabLive,
+      centerTicker: isCenterTickerLive,
+    }),
+    [
+      isMainSuperseded,
+      isMainOutputActive,
+      isOv2OutputActive,
+      isOv3OutputActive,
+      leftLt.visible,
+      rightLt.visible,
+      isAnySideSlabLive,
+      isCenterTickerLive,
+    ],
+  );
 
-    const handleWingFormatChange = (nextFmt) => {
-      const nextPayload =
-        nextFmt === currentFmt
-          ? extractedPayload
-          : formatDrafts[nextFmt] || DEFAULT_PAYLOAD_BY_FORMAT[nextFmt];
-      patchLowerThird(key, buildWingPatchFromFormat(nextFmt, nextPayload));
-    };
+  const handleFocusActiveLayer = useCallback(
+    (layer) => {
+      if (layer.kind === 'side_slab') setActiveTab('sideslab');
+      else if (layer.kind === 'ticker') setActiveTab('ticker');
+      else if (layer.kind === 'wing') loadWingIntoStudio(layer.side);
+      else if (layer.kind === 'standalone') loadSlotStandaloneIntoStudio(layer.slot);
+    },
+    [loadWingIntoStudio, loadSlotStandaloneIntoStudio],
+  );
 
-    const handleWingFieldUpdate = (partial) => {
-      const nextPayload = { ...extractedPayload, ...partial };
-      patchLowerThird(key, buildWingPatchFromFormat(currentFmt, nextPayload));
-    };
-
-    const handleWingSample = () => {
-      const sample = getFormatPayload(currentFmt, DEFAULT_PAYLOAD_BY_FORMAT[currentFmt]);
-      patchLowerThird(key, buildWingPatchFromFormat(currentFmt, sample));
-    };
-
-    return (
-      <div
-        className="po-wing-card"
-        style={{
-          '--po-team-accent': teamData?.colorMain || '#1d4ed8',
-          flex: `${flexWeight} 1 0`,
-        }}
-      >
-        <div className="po-wing-head">
-          <div className="po-wing-title">
-            <span className="po-swatch" />
-            <strong>
-              {sideLabel} · {teamData?.name || sideLabel} Wing
-            </strong>
-            <span className={`po-tally-chip ${lt.visible ? 'is-live' : ''}`}>
-              {lt.visible ? '● ON AIR' : 'OFF'}
-            </span>
-          </div>
-          <div className="po-toolbar-actions">
-            <button
-              type="button"
-              className="po-btn po-btn-xs"
-              onClick={() => loadWingIntoStudio(isRight ? 'right' : 'left')}
-              title="Open this wing in the Lower-Thirds Studio PVW"
-            >
-              ✎ Studio
-            </button>
-            <button
-              type="button"
-              className="po-btn po-btn-xs"
-              onClick={handleWingSample}
-              title="Load sample data for this format"
-            >
-              ↺ Sample
-            </button>
-            <button
-              type="button"
-              className={`po-btn po-btn-sm ${lt.visible ? 'po-btn-danger' : 'po-btn-primary'}`}
-              onClick={() => toggleSideAir(key, lt)}
-            >
-              {lt.visible ? '■ Slide Out' : '▶ Slide In'}
-            </button>
-          </div>
-        </div>
-
-        {/* Format Picker + Auto-Hide inside each wing card */}
-        <div className="po-wing-fmt-bar">
-          <div className="po-pill-group po-pill-wrap" role="group" aria-label={`${sideLabel} wing format`}>
-            {STANDALONE_LT_FORMATS.map((fmt) => (
-              <button
-                key={fmt.id}
-                type="button"
-                aria-pressed={currentFmt === fmt.id}
-                className={`po-pill-btn ${currentFmt === fmt.id ? 'is-active' : ''}`}
-                onClick={() => handleWingFormatChange(fmt.id)}
-              >
-                {fmt.shortLabel}
-              </button>
-            ))}
-          </div>
-          <label className="po-wing-autohide">
-            <span>Auto</span>
-            <select
-              className="po-input po-input-compact"
-              value={lt.autoHideSec || 0}
-              onChange={(e) => patchLowerThird(key, { autoHideSec: Number(e.target.value) })}
-            >
-              <option value={0}>Manual</option>
-              <option value={6}>6s</option>
-              <option value={8}>8s</option>
-              <option value={12}>12s</option>
-              <option value={18}>18s</option>
-            </select>
-          </label>
-        </div>
-
-        <LowerThirdFormatFields
-          format={currentFmt}
-          payload={extractedPayload}
-          onUpdate={handleWingFieldUpdate}
-          onUploadHeadshot={(file) => handleWingCardHeadshotUpload(key, lt, file)}
-          gameState={gameState}
-          isWingMode
-          compact
-        />
-      </div>
-    );
-  };
-
-  const renderPgmMonitor = (slotMeta, weightIdx) => {
-    const slot = slotMeta.id;
-    const view = getSlotView(slot);
-    const isLive = Boolean(view.scorebugVisible || view.standaloneLowerThird?.visible);
-    const isTargetedInStudio = activeTab === 'studio' && cueDestination === slot;
-    const mode = monitorModes[slot] || 'crop';
-    const isPrimary = slot === 'main';
-
-    return (
-      <article
-        className={`mv-card ${isPrimary ? 'mv-card-hero' : ''} ${isLive ? 'is-on-air' : ''} ${isTargetedInStudio ? 'is-studio-target' : ''}`}
-        style={{ flex: `${layout.mvWeights[weightIdx]} 1 0` }}
-        onClick={() => {
-          setCueDestination(slot);
-          if (activeTab !== 'routing') setActiveTab('studio');
-        }}
-        title={`Click to route Studio cue to ${slotMeta.route}`}
-      >
-        <div className="mv-bezel-top">
-          <div className="mv-id">
-            <span className={`mv-tally-dot ${isLive ? 'is-live' : ''}`} />
-            <strong>{slotMeta.label}</strong>
-            <span className="mv-route">{slotMeta.route} · 4K</span>
-          </div>
-          <div className="mv-bezel-tools" onClick={(e) => e.stopPropagation()}>
-            <div className="mv-seg">
-              <button
-                type="button"
-                aria-pressed={mode === 'crop'}
-                className={mode === 'crop' ? 'is-active' : ''}
-                onClick={() => setMonitorModes((prev) => ({ ...prev, [slot]: 'crop' }))}
-              >
-                {isPrimary ? 'L3 Crop' : 'Crop'}
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'full'}
-                className={mode === 'full' ? 'is-active' : ''}
-                onClick={() => setMonitorModes((prev) => ({ ...prev, [slot]: 'full' }))}
-              >
-                16:9
-              </button>
-            </div>
-            <button
-              type="button"
-              className="mv-mini-btn"
-              onClick={() => copyUrl(slot, slotMeta.route)}
-              title={`Copy ${slotMeta.route} URL`}
-            >
-              {copiedKey === slot ? '✓' : '⎘'}
-            </button>
-            <a
-              href={slotMeta.route}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mv-mini-btn"
-              title={`Open ${slotMeta.route}`}
-            >
-              ↗
-            </a>
-          </div>
-        </div>
-        <OverlayOutputMonitor
-          gameState={gameState}
-          outputSlot={slot}
-          cropMode={mode}
-          showStandby={!isPrimary}
-        />
-        <div className="mv-bezel-foot" onClick={(e) => e.stopPropagation()}>
-          <span className="mv-status-txt">{getOutputStatusText(slot)}</span>
-          <div className="mv-foot-btns">
-            {isPrimary && leftLt.visible && (
-              <button
-                type="button"
-                className="po-btn po-btn-xs po-btn-danger"
-                onClick={() => toggleSideAir('leftLowerThird', leftLt)}
-              >
-                L-Wing OUT
-              </button>
-            )}
-            {isPrimary && rightLt.visible && (
-              <button
-                type="button"
-                className="po-btn po-btn-xs po-btn-danger"
-                onClick={() => toggleSideAir('rightLowerThird', rightLt)}
-              >
-                R-Wing OUT
-              </button>
-            )}
-            {view.standaloneLowerThird?.visible && (
-              <button
-                type="button"
-                className="po-btn po-btn-xs po-btn-danger"
-                onClick={() => takeStandaloneOffAir(slot)}
-              >
-                L3 OUT
-              </button>
-            )}
-            <button
-              type="button"
-              className={`po-btn po-btn-xs ${view.scorebugVisible ? 'po-btn-danger' : 'po-btn-primary'}`}
-              onClick={() => toggleScorebugOnSlot(slot)}
-            >
-              {view.scorebugVisible ? 'Bug OUT' : 'Bug IN'}
-            </button>
-          </div>
-        </div>
-      </article>
-    );
-  };
+  const handleTakeOffActiveLayer = useCallback(
+    (layer) => {
+      if (layer.kind === 'side_slab') patchSlotSideSlab(layer.slot, false);
+      else if (layer.kind === 'ticker') pushCenterTicker(false);
+      else if (layer.kind === 'wing') {
+        clearTimer(layer.key);
+        patchLowerThird(layer.key, { visible: false });
+      } else if (layer.kind === 'standalone') {
+        takeStandaloneOffAir(layer.slot);
+      }
+    },
+    [patchSlotSideSlab, pushCenterTicker, clearTimer, patchLowerThird, takeStandaloneOffAir],
+  );
 
   return (
-    <div className="po-desk" data-resizing={resizingAxis || undefined}>
+    <div
+      className={`po-desk ${showMobileWarning ? 'is-mobile-warn' : ''}`}
+      data-resizing={resizingAxis || undefined}
+      data-mv-backdrop={prefs.backdrop}
+    >
       {/* Master Broadcast Playout Transport Bar */}
-      <header className="po-topbar">
-        <div className="po-brand">
-          <img src={mainLogoAsset} alt="KGJL Logo" className="po-logo" />
-          <div className="po-brand-text">
-            <h1 className="po-title">KGJL PLAYOUT</h1>
-            <span className="po-subtitle">BROADCAST GRAPHICS &amp; MULTIVIEWER</span>
-          </div>
-          <div className="po-telemetry-strip" aria-label="Live game status">
-            <span className="po-tel-team">
-              <i style={{ background: gameState.leftTeam?.colorMain || '#73110a' }} />
-              {awayName} <strong>{awayScore}</strong>
-            </span>
-            <span className="po-tel-sep">—</span>
-            <span className="po-tel-team">
-              <strong>{homeScore}</strong> {homeName}
-              <i style={{ background: gameState.rightTeam?.colorSecondary || '#0a285b' }} />
-            </span>
-            <span className="po-tel-clock">
-              {gameState.period} · {formatGameClock(gameState.gameTimeMs)}
-              {gameState.shotClockMs >= 0
-                ? ` · SC ${formatShotClock(gameState.shotClockMs, gameState.shotClockTenthsMode)}`
-                : ''}
-            </span>
-          </div>
-        </div>
-
-        {/* Live Broadcast Tally Lamp Rack */}
-        <div className="po-tally-rack" aria-label="Live channel tallies">
-          <span
-            className={`po-lamp ${isMainSuperseded ? 'is-amber' : isMainOutputActive ? 'is-live' : ''}`}
-            title="PGM 1 (/MainOverlay)"
-          >
-            O1
-          </span>
-          <span
-            className={`po-lamp ${isOv2OutputActive ? 'is-live' : ''}`}
-            title="PGM 2 (/Overlay2)"
-          >
-            O2
-          </span>
-          <span
-            className={`po-lamp ${isOv3OutputActive ? 'is-live' : ''}`}
-            title="PGM 3 (/Overlay3)"
-          >
-            O3
-          </span>
-          <span className={`po-lamp ${leftLt.visible ? 'is-live' : ''}`}>L-WING</span>
-          <span className={`po-lamp ${rightLt.visible ? 'is-live' : ''}`}>R-WING</span>
-          <span className={`po-lamp ${isCenterTickerLive ? 'is-live' : ''}`}>TICKER</span>
-        </div>
-
-        <div className="po-topbar-right">
-          <button
-            type="button"
-            className={`po-btn po-btn-master ${scorebugVisible ? 'is-on' : 'is-off'}`}
-            onClick={() => toggleScorebugOnSlot('main')}
-          >
-            <span className="po-led" />
-            {scorebugVisible ? 'O1 BUG: ON AIR' : 'O1 BUG: OFF AIR'}
-          </button>
-          <span className={`po-conn-pill is-${connectionStatus}`}>
-            {connectionStatus === 'connected' ? '● SYNC' : connectionStatus}
-          </span>
-          <button
-            type="button"
-            className="po-btn po-btn-sm"
-            onClick={resetAllLayout}
-            disabled={!isLayoutModified}
-            title="Reset all panel sizes to default (or double-click any divider)"
-          >
-            ↺ Layout
-          </button>
-          <a href="/" className="po-btn po-btn-sm">
-            ← Scorekeeper
-          </a>
-          <button
-            type="button"
-            className="po-btn po-btn-sm po-btn-panic"
-            onClick={clearAllGraphics}
-            disabled={!anyGraphicsLive}
-            title="Take all lower-thirds, wings, and stat ticker off air across all outputs"
-          >
-            ✕ CLEAR GFX
-          </button>
-        </div>
-      </header>
-
-      {/* Upper Multi-Viewer Output Wall (ALL 4 Broadcast Outputs Live, OBS-Resizable) */}
-      <section
-        ref={mvRef}
-        className="po-multiviewer"
-        style={{ height: `${layout.multiviewerHeight}px` }}
-        aria-label="Live Multi-Viewer Outputs"
-      >
-        {renderPgmMonitor(OVERLAY_OUTPUT_SLOTS[0], 0)}
-
-        <PanelSplitter
-          orientation="vertical"
-          label="Resize PGM 1 and PGM 2 monitor widths"
-          value={Math.round((layout.mvWeights[0] / mvTotalWeight) * 100)}
-          min={10}
-          max={80}
-          onDragStart={handleMvCardResizeStart}
-          onDragDelta={(delta, snap) => handleMvCardResizeDelta(0, delta, snap)}
-          onDragEnd={handleResizeEnd}
-          onKeyboardDelta={(delta) => handleMvCardKeyboardDelta(0, delta)}
-          onReset={resetMvWeights}
-        />
-
-        {renderPgmMonitor(OVERLAY_OUTPUT_SLOTS[1], 1)}
-
-        <PanelSplitter
-          orientation="vertical"
-          label="Resize PGM 2 and PGM 3 monitor widths"
-          value={Math.round((layout.mvWeights[1] / mvTotalWeight) * 100)}
-          min={10}
-          max={80}
-          onDragStart={handleMvCardResizeStart}
-          onDragDelta={(delta, snap) => handleMvCardResizeDelta(1, delta, snap)}
-          onDragEnd={handleResizeEnd}
-          onKeyboardDelta={(delta) => handleMvCardKeyboardDelta(1, delta)}
-          onReset={resetMvWeights}
-        />
-
-        {renderPgmMonitor(OVERLAY_OUTPUT_SLOTS[2], 2)}
-
-        <PanelSplitter
-          orientation="vertical"
-          label="Resize PGM 3 and AUX monitor widths"
-          value={Math.round((layout.mvWeights[2] / mvTotalWeight) * 100)}
-          min={10}
-          max={80}
-          onDragStart={handleMvCardResizeStart}
-          onDragDelta={(delta, snap) => handleMvCardResizeDelta(2, delta, snap)}
-          onDragEnd={handleResizeEnd}
-          onKeyboardDelta={(delta) => handleMvCardKeyboardDelta(2, delta)}
-          onReset={resetMvWeights}
-        />
-
-        {/* AUX: /TVScoreboard */}
-        <article
-          className="mv-card mv-card-aux"
-          style={{ flex: `${layout.mvWeights[3]} 1 0` }}
-        >
-          <div className="mv-bezel-top">
-            <div className="mv-id">
-              <span className="mv-tally-dot is-aux" />
-              <strong>AUX</strong>
-              <span className="mv-route">/TVScoreboard</span>
-            </div>
-            <div className="mv-bezel-tools">
-              <button
-                type="button"
-                className="mv-mini-btn"
-                onClick={() => copyUrl('tv', '/TVScoreboard')}
-              >
-                {copiedKey === 'tv' ? '✓' : '⎘'}
-              </button>
-              <a
-                href="/TVScoreboard"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mv-mini-btn"
-              >
-                ↗
-              </a>
-            </div>
-          </div>
-          <TvOutputMonitor gameState={gameState} />
-          <div className="mv-bezel-foot">
-            <span className="mv-status-txt">ARENA LED / HDMI DISPLAY</span>
-            <span className="mv-aux-pill">LIVE</span>
-          </div>
-        </article>
-      </section>
-
-      {/* OBS-Style Horizontal Divider between Multi-Viewer Wall and Workspace */}
-      <PanelSplitter
-        orientation="horizontal"
-        className="po-splitter-wall"
-        label="Resize Multi-Viewer wall height"
-        value={layout.multiviewerHeight}
-        min={PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min}
-        max={PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max}
-        onDragStart={() => {
-          setResizingAxis('row');
-          return layout.multiviewerHeight;
-        }}
-        onDragDelta={(delta, startH) => {
-          const nextH = Math.round(
-            clampNumber(
-              startH + delta,
-              PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min,
-              getMaxMvHeight(),
-            ),
-          );
-          setLayout((prev) =>
-            prev.multiviewerHeight === nextH ? prev : { ...prev, multiviewerHeight: nextH },
-          );
-        }}
-        onDragEnd={handleResizeEnd}
-        onKeyboardDelta={(delta) => {
-          const maxH = getMaxMvHeight();
-          setLayout((prev) => ({
-            ...prev,
-            multiviewerHeight: Math.round(
-              clampNumber(
-                prev.multiviewerHeight + delta,
-                PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min,
-                maxH,
-              ),
-            ),
-          }));
-        }}
-        onReset={() =>
-          setLayout((prev) => ({
-            ...prev,
-            multiviewerHeight: DEFAULT_PLAYOUT_LAYOUT.multiviewerHeight,
-          }))
-        }
+      <PlayoutTopbar
+        awayName={awayName}
+        homeName={homeName}
+        awayScore={awayScore}
+        homeScore={homeScore}
+        awayColor={awayColor}
+        homeColor={homeColor}
+        period={gameState.period}
+        gameTimeMs={gameState.gameTimeMs}
+        shotClockMs={gameState.shotClockMs}
+        shotClockTenthsMode={gameState.shotClockTenthsMode}
+        tallies={topbarTallies}
+        scorebugVisible={scorebugVisible}
+        connectionStatus={connectionStatus}
+        safeClearGuard={prefs.safeClearGuard}
+        anyGraphicsLive={anyGraphicsLive}
+        rosterCount={rosterCount}
+        onToggleO1Scorebug={() => toggleScorebugOnSlot('main')}
+        onJumpTab={setActiveTab}
+        onOpenRoster={() => setRosterOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onClearAllGraphics={clearAllGraphics}
       />
 
-      {/* Lower Playout Control Area: Left Rundown Cue Rail + Splitter + Right Tabbed Inspector */}
+      {/* Full-Height Split Workspace: Left Top-to-Bottom Rundown Rail | Right Stage (Multi-Viewer + Inspector) */}
       <div ref={workspaceRef} className="po-workspace">
-        {/* Left Playout Rundown Stack (1-Click Multi-Output Broadcast Triggers) */}
-        <aside
-          className="po-rundown"
-          style={{ width: `${layout.rundownWidth}px` }}
-          aria-label="Playout Cue Stack"
-        >
-          <div className="po-rundown-group">
-            <div className="po-group-label-row">
-              <span className="po-group-label">SCOREBUG &amp; LIVE WINGS</span>
-              <span className="po-group-hint">O1 · O2 · O3</span>
-            </div>
-            <div className={`po-cue-row ${isAnyScorebugVisible ? 'is-live' : ''}`}>
-              <button
-                type="button"
-                className="po-cue-info"
-                onClick={() => setActiveTab('routing')}
-                title="Open Overlay Routing Matrix"
-              >
-                <span className="po-cue-name">Scorebug Outputs</span>
-                <span className="po-cue-meta">
-                  {[
-                    scorebugVisible ? 'O1' : '',
-                    ov2View.scorebugVisible ? 'O2' : '',
-                    ov3View.scorebugVisible ? 'O3' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'All Outputs OFF'}
-                </span>
-              </button>
-              <div className="po-dest-triggers">
-                {OVERLAY_OUTPUT_SLOTS.map((slotMeta) => {
-                  const isOn = getSlotView(slotMeta.id).scorebugVisible;
-                  return (
-                    <button
-                      key={slotMeta.id}
-                      type="button"
-                      aria-pressed={isOn}
-                      className={`po-dest-btn is-ov ${isOn ? 'is-out' : ''}`}
-                      title={`Toggle Scorebug on ${slotMeta.route}`}
-                      onClick={() => toggleScorebugOnSlot(slotMeta.id)}
-                    >
-                      {slotMeta.short}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        <RundownRail
+          width={layout.rundownWidth}
+          gameState={gameState}
+          activeTab={activeTab}
+          cueFormat={cueFormat}
+          destDisplayName={destDisplayName}
+          timersRemaining={timersRemaining}
+          savedCues={savedCues}
+          upNextCueId={upNextCueId}
+          firedHistory={firedHistory}
+          onSelectTab={setActiveTab}
+          onSelectStudioFormat={(fmtId) => {
+            setActiveTab('studio');
+            setCueFormat(fmtId);
+          }}
+          onToggleScorebugOnSlot={toggleScorebugOnSlot}
+          onToggleSideAir={toggleSideAir}
+          onToggleBothWings={toggleBothWings}
+          onLoadWingIntoStudio={loadWingIntoStudio}
+          onToggleSideSlabOnSlot={toggleSideSlabOnSlot}
+          onPushCenterTicker={pushCenterTicker}
+          onTriggerTickerSweep={triggerTickerSweep}
+          onTakeFormatToDestination={(fmtId, dest) => {
+            setCueFormat(fmtId);
+            setCueDestination(dest);
+            takeFormatToDestination(fmtId, dest);
+          }}
+          onHoldTimer={clearTimer}
+          onSaveCurrentToPlaylist={(folder) => saveCurrentCue(folder)}
+          onFireSavedCue={fireSavedCue}
+          onFireNextCue={fireNextPlaylistCue}
+          onLoadSavedCue={loadSavedCueToPvw}
+          onSetUpNextCue={setUpNextCueId}
+          onReorderSavedCue={(id, dir) => setSavedCues((prev) => reorderCue(prev, id, dir))}
+          onDuplicateSavedCue={(id) => setSavedCues((prev) => duplicateCue(prev, id))}
+          onDeleteSavedCue={(id) =>
+            setSavedCues((prev) => prev.filter((c) => c.id !== id))
+          }
+          onExportGamePack={handleExportGamePack}
+          onImportGamePack={handleImportGamePack}
+          onRecallHistoryItem={recallHistoryItem}
+          onClearHistory={() => setFiredHistory([])}
+        />
 
-            <div className={`po-cue-row ${leftLt.visible ? 'is-live' : ''}`}>
-              <button
-                type="button"
-                className="po-cue-info"
-                onClick={() => loadWingIntoStudio('left')}
-                title="Load Away Wing into Studio PVW"
-              >
-                <span className="po-cue-name">Away Wing ({awayName})</span>
-                <span className="po-cue-meta">{getWingCueSummary(leftLt)}</span>
-              </button>
-              <button
-                type="button"
-                className={`po-take-btn ${leftLt.visible ? 'is-out' : 'is-in'}`}
-                onClick={() => toggleSideAir('leftLowerThird', leftLt)}
-              >
-                {leftLt.visible ? 'OUT' : 'TAKE'}
-              </button>
-            </div>
-
-            <div className={`po-cue-row ${rightLt.visible ? 'is-live' : ''}`}>
-              <button
-                type="button"
-                className="po-cue-info"
-                onClick={() => loadWingIntoStudio('right')}
-                title="Load Home Wing into Studio PVW"
-              >
-                <span className="po-cue-name">Home Wing ({homeName})</span>
-                <span className="po-cue-meta">{getWingCueSummary(rightLt)}</span>
-              </button>
-              <button
-                type="button"
-                className={`po-take-btn ${rightLt.visible ? 'is-out' : 'is-in'}`}
-                onClick={() => toggleSideAir('rightLowerThird', rightLt)}
-              >
-                {rightLt.visible ? 'OUT' : 'TAKE'}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="po-btn po-btn-sm po-btn-full"
-              onClick={toggleBothWings}
-            >
-              {bothWingsOpen ? '■ Slide Both Wings Out' : '⇄ Slide Both Wings In'}
-            </button>
-          </div>
-
-          <div className="po-rundown-group">
-            <div className="po-group-label">CENTER BOTTOM TICKER</div>
-            <div
-              className={`po-cue-row ${isCenterTickerLive ? 'is-live' : ''} ${activeTab === 'ticker' ? 'is-selected' : ''}`}
-            >
-              <button
-                type="button"
-                className="po-cue-info"
-                onClick={() => setActiveTab('ticker')}
-                title="Edit Center Bottom Ticker & Idle Banner"
-              >
-                <span className="po-cue-name">
-                  {isCenterTickerLive
-                    ? `${centerTicker.label ? `[${centerTicker.label}] ` : ''}${centerTicker.text || gameState.banner || 'LIVE TICKER'}`
-                    : 'Stat Alert / Bottom Ticker'}
-                </span>
-                <span className="po-cue-meta">
-                  {isCenterTickerLive
-                    ? `ON AIR · ${(centerTicker.theme || 'away').toUpperCase()} THEME`
-                    : `Banner: ${gameState.banner || '(empty)'}`}
-                </span>
-              </button>
-              <div className="po-dest-triggers">
-                {isCenterTickerLive && (
-                  <button
-                    type="button"
-                    className="po-dest-btn is-sweep"
-                    title="Trigger Gradient Sweep Now"
-                    onClick={triggerTickerSweep}
-                  >
-                    ✦
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`po-take-btn ${isCenterTickerLive ? 'is-out' : 'is-in'}`}
-                  onClick={() => pushCenterTicker(!isCenterTickerLive)}
-                >
-                  {isCenterTickerLive ? 'OUT' : 'TAKE'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="po-rundown-group">
-            <div className="po-group-label-row">
-              <span className="po-group-label">LOWER-THIRDS (6)</span>
-              <span className="po-group-hint">L·R | O1·O2·O3</span>
-            </div>
-            {STANDALONE_LT_FORMATS.map((fmt) => {
-              const isLiveLeft = Boolean(
-                leftLt.visible && (leftLt.format || 'player_card') === fmt.id,
-              );
-              const isLiveRight = Boolean(
-                rightLt.visible && (rightLt.format || 'player_card') === fmt.id,
-              );
-              const isLiveO1 = Boolean(
-                isMainStandaloneLive && mainView.standaloneLowerThird?.format === fmt.id,
-              );
-              const isLiveO2 = Boolean(
-                isOv2StandaloneLive && ov2View.standaloneLowerThird?.format === fmt.id,
-              );
-              const isLiveO3 = Boolean(
-                isOv3StandaloneLive && ov3View.standaloneLowerThird?.format === fmt.id,
-              );
-              const isAnyLive = isLiveLeft || isLiveRight || isLiveO1 || isLiveO2 || isLiveO3;
-              const isSelected = activeTab === 'studio' && cueFormat === fmt.id;
-
-              const liveBadges = [
-                isLiveLeft ? 'L' : '',
-                isLiveRight ? 'R' : '',
-                isLiveO1 ? 'O1' : '',
-                isLiveO2 ? 'O2' : '',
-                isLiveO3 ? 'O3' : '',
-              ].filter(Boolean);
-
-              return (
-                <div
-                  key={fmt.id}
-                  className={`po-cue-row ${isAnyLive ? 'is-live' : ''} ${isSelected ? 'is-selected' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="po-cue-info"
-                    onClick={() => {
-                      setActiveTab('studio');
-                      setCueFormat(fmt.id);
-                    }}
-                  >
-                    <span className="po-cue-name">{fmt.label}</span>
-                    <span className="po-cue-meta">
-                      {liveBadges.length > 0
-                        ? `ON AIR · ${liveBadges.join(' + ')}`
-                        : `Cue · ${destDisplayName}`}
-                    </span>
-                  </button>
-                  <div className="po-dest-triggers">
-                    <button
-                      type="button"
-                      className={`po-dest-btn ${isLiveLeft ? 'is-out' : ''}`}
-                      title={
-                        isLiveLeft
-                          ? `Slide ${fmt.shortLabel} out of Away Wing`
-                          : `Send ${fmt.shortLabel} to Away Wing`
-                      }
-                      onClick={() => {
-                        setCueFormat(fmt.id);
-                        setCueDestination('left_wing');
-                        takeFormatToDestination(fmt.id, 'left_wing');
-                      }}
-                    >
-                      L
-                    </button>
-                    <button
-                      type="button"
-                      className={`po-dest-btn ${isLiveRight ? 'is-out' : ''}`}
-                      title={
-                        isLiveRight
-                          ? `Slide ${fmt.shortLabel} out of Home Wing`
-                          : `Send ${fmt.shortLabel} to Home Wing`
-                      }
-                      onClick={() => {
-                        setCueFormat(fmt.id);
-                        setCueDestination('right_wing');
-                        takeFormatToDestination(fmt.id, 'right_wing');
-                      }}
-                    >
-                      R
-                    </button>
-                    <span className="po-dest-sep" aria-hidden="true" />
-                    {OVERLAY_OUTPUT_SLOTS.map((slotMeta) => {
-                      const isSlotLive =
-                        slotMeta.id === 'main'
-                          ? isLiveO1
-                          : slotMeta.id === 'overlay2'
-                            ? isLiveO2
-                            : isLiveO3;
-                      return (
-                        <button
-                          key={slotMeta.id}
-                          type="button"
-                          className={`po-dest-btn is-ov ${isSlotLive ? 'is-out' : ''}`}
-                          title={
-                            isSlotLive
-                              ? `Take ${fmt.shortLabel} OFF ${slotMeta.route}`
-                              : `Take ${fmt.shortLabel} to ${slotMeta.route}`
-                          }
-                          onClick={() => {
-                            setCueFormat(fmt.id);
-                            setCueDestination(slotMeta.id);
-                            takeFormatToDestination(fmt.id, slotMeta.id);
-                          }}
-                        >
-                          {slotMeta.short}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* OBS-Style Vertical Divider between Cue Rundown Rail and Graphic Inspector */}
+        {/* Full-Height Vertical Divider between Cue Rundown Rail and Right Playout Stage */}
         <PanelSplitter
           orientation="vertical"
-          label="Resize Cue Rundown and Graphic Inspector widths"
+          label="Resize Cue Rundown sidebar and Main Stage widths"
           value={layout.rundownWidth}
           min={PLAYOUT_LAYOUT_BOUNDS.rundownWidth.min}
           max={PLAYOUT_LAYOUT_BOUNDS.rundownWidth.max}
@@ -2166,11 +1900,101 @@ export default function BroadcastPanel() {
           }
         />
 
-        {/* Right Playout Graphic Inspector */}
-        <section className="po-inspector" aria-label="Graphic Inspector">
+        {/* Right Main Playout Stage: Multi-Viewer Wall (Top) + Graphic Inspector (Bottom) */}
+        <div ref={rightStageRef} className="po-main-stage">
+          <MultiViewerWall
+            mvRef={mvRef}
+            gameState={gameState}
+            layout={layout}
+            mvTotalWeight={mvTotalWeight}
+            prefs={prefs}
+            monitorModes={monitorModes}
+            copiedKey={copiedKey}
+            activeTab={activeTab}
+            cueDestination={cueDestination}
+            timersRemaining={timersRemaining}
+            onUpdatePrefs={updatePrefs}
+            onSetMonitorMode={(slot, mode) =>
+              setMonitorModes((prev) => ({ ...prev, [slot]: mode }))
+            }
+            onCopyUrl={copyUrl}
+            onSelectMonitorSlot={(slot) => {
+              setCueDestination(slot);
+              if (activeTab !== 'routing') setActiveTab('studio');
+            }}
+            onToggleScorebugOnSlot={toggleScorebugOnSlot}
+            onToggleSideAir={toggleSideAir}
+            onPatchSlotSideSlab={patchSlotSideSlab}
+            onTakeStandaloneOffAir={takeStandaloneOffAir}
+            onHoldTimer={clearTimer}
+            onMvCardResizeStart={handleMvCardResizeStart}
+            onMvCardResizeDelta={handleMvCardResizeDelta}
+            onMvCardKeyboardDelta={handleMvCardKeyboardDelta}
+            onStartProgramResize={() => setResizingAxis('col')}
+            onSetProgramSplit={(nextPct) =>
+              setLayout((prev) =>
+                prev.programSplit === nextPct ? prev : { ...prev, programSplit: nextPct },
+              )
+            }
+            onResizeEnd={handleResizeEnd}
+            onResetMvWeights={resetMvWeights}
+            getOutputStatusText={getOutputStatusText}
+          />
+
+          {/* Horizontal Divider between Multi-Viewer Wall and Graphic Inspector */}
+          {prefs.wallPreset !== 'hidden' && (
+            <PanelSplitter
+              orientation="horizontal"
+              className="po-splitter-wall"
+              label="Resize Multi-Viewer wall and Graphic Inspector heights"
+              value={layout.multiviewerHeight}
+              min={PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min}
+              max={PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.max}
+              onDragStart={() => {
+                setResizingAxis('row');
+                return layout.multiviewerHeight;
+              }}
+              onDragDelta={(delta, startH) => {
+                const nextH = Math.round(
+                  clampNumber(
+                    startH + delta,
+                    PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min,
+                    getMaxMvHeight(),
+                  ),
+                );
+                setLayout((prev) =>
+                  prev.multiviewerHeight === nextH ? prev : { ...prev, multiviewerHeight: nextH },
+                );
+              }}
+              onDragEnd={handleResizeEnd}
+              onKeyboardDelta={(delta) => {
+                const maxH = getMaxMvHeight();
+                setLayout((prev) => ({
+                  ...prev,
+                  multiviewerHeight: Math.round(
+                    clampNumber(
+                      prev.multiviewerHeight + delta,
+                      PLAYOUT_LAYOUT_BOUNDS.multiviewerHeight.min,
+                      maxH,
+                    ),
+                  ),
+                }));
+              }}
+              onReset={() =>
+                setLayout((prev) => ({
+                  ...prev,
+                  multiviewerHeight: DEFAULT_PLAYOUT_LAYOUT.multiviewerHeight,
+                }))
+              }
+            />
+          )}
+
+          {/* Lower-Right Playout Graphic Inspector */}
+          <section className="po-inspector" aria-label="Graphic Inspector">
           <div className="po-tablist" role="tablist" aria-label="Broadcast graphic decks">
             {INSPECTOR_TABS.map((tab, idx) => {
               const selected = activeTab === tab.id;
+              const isLiveTab = Boolean(tabTallies[tab.id]);
               return (
                 <button
                   key={tab.id}
@@ -2186,6 +2010,7 @@ export default function BroadcastPanel() {
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
+                  {isLiveTab && <span className="po-tab-live-dot" aria-hidden="true" />}
                   {tab.label}
                 </button>
               );
@@ -2198,644 +2023,281 @@ export default function BroadcastPanel() {
             aria-labelledby={`po-tab-${activeTab}`}
           >
             {activeTab === 'studio' && (
-              <div className="po-standalone-inspector">
-                {/* Live PVW Stage — dynamically shows Standalone L3 OR Integrated Scorebug Wing */}
-                <div
-                  className={`po-pvw-box ${isCurrentCueOnAir ? 'is-live' : ''}`}
-                  style={{ '--po-pvw-h': `${layout.pvwHeight}px` }}
-                >
-                  <div className="po-pvw-bar">
-                    <div className="po-pvw-id">
-                      <span className={`po-pvw-tag ${isCurrentCueOnAir ? 'is-pgm' : 'is-pvw'}`}>
-                        {isCurrentCueOnAir ? `● PGM · ${destDisplayName}` : `PVW · ${destDisplayName}`}
-                      </span>
-                      <strong>{getFormatMeta(cueFormat).label}</strong>
-                      <span className="po-pvw-desc">{getFormatMeta(cueFormat).description}</span>
-                    </div>
-                    <div className="po-pvw-actions">
-                      <button
-                        type="button"
-                        className="po-btn po-btn-xs"
-                        onClick={resetActiveDraftSample}
-                      >
-                        ↺ Sample Data
-                      </button>
-                      <button
-                        type="button"
-                        className={`po-btn po-btn-sm ${
-                          isCurrentCueOnAir ? 'po-btn-danger' : 'po-btn-primary'
-                        }`}
-                        onClick={() => takeFormatToDestination(cueFormat, cueDestination)}
-                      >
-                        {studioTakeLabel}
-                      </button>
-                    </div>
-                  </div>
-                  {isStandaloneDestination ? (
-                    <StandaloneLowerThirdPreview gameState={gameState} config={pvwStandaloneConfig} />
-                  ) : (
-                    <WingLowerThirdPreview
-                      gameState={gameState}
-                      side={cueDestination === 'right_wing' ? 'right' : 'left'}
-                      wingConfig={pvwWingConfig}
-                    />
-                  )}
-                  <PanelSplitter
-                    orientation="horizontal"
-                    className="po-splitter-pvw"
-                    label="Resize Live Preview stage height"
-                    value={layout.pvwHeight}
-                    min={PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min}
-                    max={PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max}
-                    onDragStart={() => {
-                      setResizingAxis('row');
-                      return layout.pvwHeight;
-                    }}
-                    onDragDelta={(delta, startH) => {
-                      const nextH = Math.round(
-                        clampNumber(
-                          startH + delta,
-                          PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min,
-                          PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max,
-                        ),
-                      );
-                      setLayout((prev) =>
-                        prev.pvwHeight === nextH ? prev : { ...prev, pvwHeight: nextH },
-                      );
-                    }}
-                    onDragEnd={handleResizeEnd}
-                    onKeyboardDelta={(delta) => {
-                      setLayout((prev) => ({
-                        ...prev,
-                        pvwHeight: Math.round(
-                          clampNumber(
-                            prev.pvwHeight + delta,
-                            PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min,
-                            PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max,
-                          ),
-                        ),
-                      }));
-                    }}
-                    onReset={() =>
-                      setLayout((prev) => ({
-                        ...prev,
-                        pvwHeight: DEFAULT_PLAYOUT_LAYOUT.pvwHeight,
-                      }))
-                    }
-                  />
-                </div>
-
-                {/* Unified Format + Multi-Output Destination Routing Bar */}
-                <div className="po-routing-bar">
-                  <div className="po-route-group">
-                    <span className="po-route-label">FORMAT</span>
-                    <div className="po-pill-group" role="group" aria-label="Lower-third format">
-                      {STANDALONE_LT_FORMATS.map((fmt) => (
-                        <button
-                          key={fmt.id}
-                          type="button"
-                          aria-pressed={cueFormat === fmt.id}
-                          className={`po-pill-btn ${cueFormat === fmt.id ? 'is-active' : ''}`}
-                          onClick={() => setCueFormat(fmt.id)}
-                        >
-                          {fmt.shortLabel}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="po-route-group">
-                    <span className="po-route-label">DESTINATION</span>
-                    <div className="po-pill-group po-pill-wrap" role="group" aria-label="Output destination">
-                      {LOWER_THIRD_DESTINATIONS.map((dest) => {
-                        const isActive = cueDestination === dest.id;
-                        const label =
-                          dest.id === 'left_wing'
-                            ? `◀ ${awayName} Wing`
-                            : dest.id === 'right_wing'
-                              ? `${homeName} Wing ▶`
-                              : dest.label;
-                        const dotColor =
-                          dest.id === 'left_wing'
-                            ? gameState.leftTeam?.colorMain || '#73110a'
-                            : dest.id === 'right_wing'
-                              ? gameState.rightTeam?.colorSecondary || '#0a285b'
-                              : null;
-                        return (
-                          <button
-                            key={dest.id}
-                            type="button"
-                            aria-pressed={isActive}
-                            className={`po-pill-btn po-pill-dest ${isActive ? 'is-active' : ''}`}
-                            onClick={() => setCueDestination(dest.id)}
-                          >
-                            {dotColor && <i className="po-pill-dot" style={{ background: dotColor }} />}
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {isStandaloneDestination ? (
-                    <>
-                      <div className="po-route-group">
-                        <span className="po-route-label">THEME</span>
-                        <div className="po-pill-group" role="group" aria-label="Standalone theme">
-                          {STANDALONE_LT_THEMES.map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              aria-pressed={cueTheme === t.id}
-                              className={`po-pill-btn ${cueTheme === t.id ? 'is-active' : ''}`}
-                              onClick={() => {
-                                if (t.id === 'neutral') {
-                                  updateCueMeta({ theme: 'neutral', position: 'center' });
-                                } else {
-                                  updateCueMeta({ theme: t.id });
-                                }
-                              }}
-                            >
-                              {t.id === 'away' ? awayName : t.id === 'home' ? homeName : 'Neutral'}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="po-route-group">
-                        <span className="po-route-label">POSITION</span>
-                        <div className="po-pill-group" role="group" aria-label="Standalone position">
-                          {STANDALONE_LT_POSITIONS.map((pos) => (
-                            <button
-                              key={pos.id}
-                              type="button"
-                              aria-pressed={cuePosition === pos.id}
-                              className={`po-pill-btn ${cuePosition === pos.id ? 'is-active' : ''}`}
-                              onClick={() => updateCueMeta({ position: pos.id })}
-                            >
-                              {pos.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="po-route-group">
-                        <span className="po-route-label">SCOREBUG</span>
-                        <button
-                          type="button"
-                          aria-pressed={cueReplaceBug}
-                          className={`po-pill-btn ${cueReplaceBug ? 'is-active' : ''}`}
-                          onClick={() => updateCueMeta({ replaceScorebug: !cueReplaceBug })}
-                          title="Fade out scorebug automatically while this lower-third is on air"
-                        >
-                          {cueReplaceBug ? '✓ Replace Bug' : 'Stack Above Bug'}
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="po-route-group">
-                      <span className="po-route-label">WING BINDING</span>
-                      <span className="po-wing-bind-badge">
-                        Integrated Scorebug Wing ·{' '}
-                        {cueDestination === 'left_wing' ? `${awayName} Colors` : `${homeName} Colors`}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="po-route-group">
-                    <span className="po-route-label">AUTO-HIDE</span>
-                    <select
-                      className="po-input po-input-compact"
-                      value={cueAutoHide}
-                      onChange={(e) => updateCueMeta({ autoHideSec: Number(e.target.value) })}
-                    >
-                      <option value={0}>Manual</option>
-                      <option value={6}>6s</option>
-                      <option value={8}>8s</option>
-                      <option value={12}>12s</option>
-                      <option value={18}>18s</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Active Format Content Fields */}
-                <div className="po-fields-panel">
-                  <LowerThirdFormatFields
-                    format={cueFormat}
-                    payload={activeDraftPayload}
-                    onUpdate={updateActiveDraft}
-                    onUploadHeadshot={handleStudioHeadshotUpload}
-                    gameState={gameState}
-                    isWingMode={isWingDestination}
-                  />
-                </div>
-              </div>
+              <StudioLowerThirdDeck
+                gameState={gameState}
+                awayName={awayName}
+                homeName={homeName}
+                awayColor={awayColor}
+                homeColor={homeColor}
+                pvwHeight={layout.pvwHeight}
+                safeGuides={prefs.safeGuides}
+                stagingMode={prefs.stagingMode}
+                isDirtyAgainstPgm={isDirtyAgainstPgm}
+                isCurrentCueOnAir={isCurrentCueOnAir}
+                isStandaloneDestination={isStandaloneDestination}
+                cueFormat={cueFormat}
+                cueDestination={cueDestination}
+                cueTheme={cueTheme}
+                cuePosition={cuePosition}
+                cueReplaceBug={cueReplaceBug}
+                cueAutoHide={cueAutoHide}
+                destDisplayName={destDisplayName}
+                studioTakeLabel={studioTakeLabel}
+                activeDraftPayload={activeDraftPayload}
+                pvwStandaloneConfig={pvwStandaloneConfig}
+                pvwWingConfig={pvwWingConfig}
+                countdownSec={timersRemaining[activeStudioTimerKey] ?? null}
+                roster={roster}
+                onSetStagingMode={(mode) => updatePrefs({ stagingMode: mode })}
+                onUpdatePgmFromPvw={updatePgmFromPvw}
+                onPullFromPgm={pullFromPgm}
+                onSaveCueToPlaylist={() => saveCurrentCue('Custom', 'lower_third')}
+                onResetSample={resetActiveDraftSample}
+                onTakeCue={() => takeFormatToDestination(cueFormat, cueDestination)}
+                onHoldTimer={() => clearTimer(activeStudioTimerKey)}
+                onSelectFormat={setCueFormat}
+                onSelectDestination={setCueDestination}
+                onUpdateCueMeta={updateCueMeta}
+                onUpdateDraft={updateActiveDraft}
+                onUploadHeadshot={handleStudioHeadshotUpload}
+                onOpenRoster={() => setRosterOpen(true)}
+                onStartPvwResize={() => {
+                  setResizingAxis('row');
+                  return layout.pvwHeight;
+                }}
+                onDeltaPvwResize={(delta, startH) => {
+                  const nextH = Math.round(
+                    clampNumber(
+                      startH + delta,
+                      PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min,
+                      PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max,
+                    ),
+                  );
+                  setLayout((prev) =>
+                    prev.pvwHeight === nextH ? prev : { ...prev, pvwHeight: nextH },
+                  );
+                }}
+                onEndResize={handleResizeEnd}
+                onKeyboardPvwResize={(delta) =>
+                  setLayout((prev) => ({
+                    ...prev,
+                    pvwHeight: Math.round(
+                      clampNumber(
+                        prev.pvwHeight + delta,
+                        PLAYOUT_LAYOUT_BOUNDS.pvwHeight.min,
+                        PLAYOUT_LAYOUT_BOUNDS.pvwHeight.max,
+                      ),
+                    ),
+                  }))
+                }
+                onResetPvwHeight={(h) => setLayout((prev) => ({ ...prev, pvwHeight: h }))}
+              />
             )}
 
             {activeTab === 'wings' && (
-              <div ref={wingsRef} className="po-wings-grid">
-                {renderDualWingCard(
-                  'leftLowerThird',
-                  leftLt,
-                  'Away',
-                  gameState.leftTeam,
-                  layout.wingsSplit,
-                )}
-                <PanelSplitter
-                  orientation="vertical"
-                  label="Resize Away and Home Wing Deck split"
-                  value={layout.wingsSplit}
-                  min={PLAYOUT_LAYOUT_BOUNDS.wingsSplit.min}
-                  max={PLAYOUT_LAYOUT_BOUNDS.wingsSplit.max}
-                  step={2}
-                  onDragStart={() => {
-                    setResizingAxis('col');
-                    return {
-                      split: layout.wingsSplit,
-                      trackPx: Math.max(300, (wingsRef.current?.clientWidth || 900) - 10),
-                    };
-                  }}
-                  onDragDelta={(delta, snap) => {
-                    const nextSplit =
-                      Math.round(
-                        clampNumber(
-                          snap.split + (delta / snap.trackPx) * 100,
-                          PLAYOUT_LAYOUT_BOUNDS.wingsSplit.min,
-                          PLAYOUT_LAYOUT_BOUNDS.wingsSplit.max,
-                        ) * 10,
-                      ) / 10;
-                    setLayout((prev) =>
-                      prev.wingsSplit === nextSplit ? prev : { ...prev, wingsSplit: nextSplit },
-                    );
-                  }}
-                  onDragEnd={handleResizeEnd}
-                  onKeyboardDelta={(delta) => {
-                    setLayout((prev) => ({
-                      ...prev,
-                      wingsSplit:
-                        Math.round(
-                          clampNumber(
-                            prev.wingsSplit + delta,
-                            PLAYOUT_LAYOUT_BOUNDS.wingsSplit.min,
-                            PLAYOUT_LAYOUT_BOUNDS.wingsSplit.max,
-                          ) * 10,
-                        ) / 10,
-                    }));
-                  }}
-                  onReset={() =>
-                    setLayout((prev) => ({
-                      ...prev,
-                      wingsSplit: DEFAULT_PLAYOUT_LAYOUT.wingsSplit,
-                    }))
-                  }
-                />
-                {renderDualWingCard(
-                  'rightLowerThird',
-                  rightLt,
-                  'Home',
-                  gameState.rightTeam,
-                  100 - layout.wingsSplit,
-                )}
-              </div>
+              <DualWingsDeck
+                leftLt={leftLt}
+                rightLt={rightLt}
+                awayName={awayName}
+                homeName={homeName}
+                awayColor={awayColor}
+                homeColor={homeColor}
+                wingsSplit={layout.wingsSplit}
+                formatDrafts={formatDrafts}
+                roster={roster}
+                timersRemaining={timersRemaining}
+                onPatchLowerThird={patchLowerThird}
+                onToggleSideAir={toggleSideAir}
+                onLoadWingIntoStudio={loadWingIntoStudio}
+                onUploadWingHeadshot={handleWingCardHeadshotUpload}
+                onHoldTimer={clearTimer}
+                onOpenRoster={() => setRosterOpen(true)}
+                onStartResize={setResizingAxis}
+                onSetWingsSplit={(nextSplit) =>
+                  setLayout((prev) =>
+                    prev.wingsSplit === nextSplit ? prev : { ...prev, wingsSplit: nextSplit },
+                  )
+                }
+                onEndResize={handleResizeEnd}
+              />
+            )}
+
+            {activeTab === 'sideslab' && (
+              <SideSlabDeck
+                gameState={gameState}
+                sideSlab={sideSlab}
+                slabProfiles={slabProfiles}
+                slabUploadError={slabUploadError}
+                safeGuides={prefs.safeGuides}
+                replayKey={slabReplayKey}
+                onPatchSideSlab={patchSideSlab}
+                onToggleSideSlabOnSlot={toggleSideSlabOnSlot}
+                onReplaySideSlab={handleReplaySideSlab}
+                onUploadSideSlabAsset={handleSideSlabAssetFile}
+                onApplyProfile={(prof) => patchSideSlab(prof.sideSlab)}
+                onSaveProfile={(name) => {
+                  const id = `custom-${Date.now().toString(36)}`;
+                  setSlabProfiles((prev) => [
+                    ...prev,
+                    { id, name, sideSlab: sanitizeSideSlabConfig(sideSlab) },
+                  ]);
+                }}
+                onDeleteProfile={(id) =>
+                  setSlabProfiles((prev) => prev.filter((p) => p.id !== id))
+                }
+                onSaveToPlaylist={() => saveCurrentCue('Halftime', 'side_slab')}
+              />
             )}
 
             {activeTab === 'ticker' && (
-              <div className="po-ticker-deck">
-                {/* Live WYSIWYG Center Bottom Ticker Preview */}
-                <div className={`po-pvw-box ${isCenterTickerLive ? 'is-live' : ''}`}>
-                  <div className="po-pvw-bar">
-                    <div className="po-pvw-id">
-                      <span className={`po-pvw-tag ${isCenterTickerLive ? 'is-pgm' : 'is-pvw'}`}>
-                        {isCenterTickerLive ? '● ON AIR · CENTER TICKER' : 'PVW · CENTER TICKER'}
-                      </span>
-                      <strong>Broadcast Gradient Bar</strong>
-                      <span className="po-pvw-desc">
-                        Morphs center &amp; wing bottom ticker seamlessly to selected team color
-                      </span>
-                    </div>
-                    <div className="po-pvw-actions">
-                      <button
-                        type="button"
-                        className="po-btn po-btn-xs"
-                        onClick={triggerTickerSweep}
-                        title="Replay luminous gradient sweep animation"
-                      >
-                        ✦ Re-Sweep
-                      </button>
-                      {isCenterTickerLive && (
-                        <button
-                          type="button"
-                          className="po-btn po-btn-sm po-btn-primary"
-                          onClick={() => pushCenterTicker(true)}
-                          title="Push edited text live and trigger sweep"
-                        >
-                          ↻ Update &amp; Sweep
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className={`po-btn po-btn-sm ${isCenterTickerLive ? 'po-btn-danger' : 'po-btn-primary'}`}
-                        onClick={() => pushCenterTicker(!isCenterTickerLive)}
-                      >
-                        {isCenterTickerLive ? '■ RETURN TO BANNER' : '▶ TAKE TICKER ON AIR'}
-                      </button>
-                    </div>
-                  </div>
-                  <CenterTickerPreview
-                    gameState={gameState}
-                    tickerConfig={pvwTickerConfig}
-                    bannerText={gameState.banner}
-                  />
-                </div>
-
-                <div className="po-ticker-grid">
-                  {/* Live Stat / Alert Broadcast Ticker Controls */}
-                  <div className="po-ticker-card">
-                    <div className="po-ticker-card-head">
-                      <strong>Live Stat / Alert Center Ticker</strong>
-                      <span className={`po-tally-chip ${isCenterTickerLive ? 'is-live' : ''}`}>
-                        {isCenterTickerLive ? '● ON AIR' : 'IDLE (BANNER)'}
-                      </span>
-                    </div>
-
-                    <div className="po-routing-bar">
-                      <div className="po-route-group">
-                        <span className="po-route-label">BAR COLOR</span>
-                        <div className="po-pill-group" role="group" aria-label="Bottom ticker team color">
-                          {[
-                            {
-                              id: 'away',
-                              label: awayName,
-                              dot: gameState.leftTeam?.colorMain || '#73110a',
-                            },
-                            {
-                              id: 'home',
-                              label: homeName,
-                              dot: gameState.rightTeam?.colorSecondary || '#0a285b',
-                            },
-                            { id: 'neutral', label: 'Neutral Studio', dot: '#f0cb69' },
-                          ].map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              aria-pressed={tickerDraft.theme === opt.id}
-                              className={`po-pill-btn po-pill-dest ${tickerDraft.theme === opt.id ? 'is-active' : ''}`}
-                              onClick={() => updateTickerDraft({ theme: opt.id }, true)}
-                            >
-                              <i className="po-pill-dot" style={{ background: opt.dot }} />
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="po-route-group">
-                        <span className="po-route-label">SWEEP FX</span>
-                        <button
-                          type="button"
-                          aria-pressed={tickerDraft.gradientSweep}
-                          className={`po-pill-btn ${tickerDraft.gradientSweep ? 'is-active' : ''}`}
-                          onClick={() =>
-                            updateTickerDraft({ gradientSweep: !tickerDraft.gradientSweep }, true)
-                          }
-                        >
-                          {tickerDraft.gradientSweep ? '✦ Gradient Sweep ON' : 'Static Bar'}
-                        </button>
-                      </div>
-
-                      <div className="po-route-group">
-                        <span className="po-route-label">AUTO-HIDE</span>
-                        <select
-                          className="po-input po-input-compact"
-                          value={tickerDraft.autoHideSec}
-                          onChange={(e) =>
-                            updateTickerDraft({ autoHideSec: Number(e.target.value) }, false)
-                          }
-                        >
-                          <option value={0}>Manual</option>
-                          <option value={6}>6s</option>
-                          <option value={8}>8s</option>
-                          <option value={12}>12s</option>
-                          <option value={18}>18s</option>
-                          <option value={30}>30s</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="po-grid-6">
-                      <label className="po-field po-span-2">
-                        <span>Lead Tag (Optional)</span>
-                        <input
-                          className="po-input"
-                          maxLength={24}
-                          placeholder="STAT ALERT (blank hides)"
-                          value={tickerDraft.label}
-                          onChange={(e) => updateTickerDraft({ label: e.target.value })}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') pushCenterTicker(true);
-                          }}
-                        />
-                      </label>
-                      <label className="po-field po-span-4">
-                        <span>Center Ticker Stat / Message (Press Enter to Push &amp; Sweep)</span>
-                        <input
-                          className="po-input"
-                          maxLength={140}
-                          placeholder="e.g. REYES 22 PTS ON 8-10 FG · 4-5 FROM 3PT"
-                          value={tickerDraft.text}
-                          onChange={(e) => updateTickerDraft({ text: e.target.value })}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') pushCenterTicker(true);
-                          }}
-                        />
-                      </label>
-                    </div>
-
-                    <div className="po-field">
-                      <span>Quick Live-Game Presets</span>
-                      <div className="po-preset-list">
-                        {tickerPresets.map((preset, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            className="po-preset-chip"
-                            onClick={() => {
-                              const next = {
-                                ...tickerDraft,
-                                theme: preset.theme,
-                                label: preset.label,
-                                text: preset.text,
-                              };
-                              setTickerDraft(next);
-                              setTickerPvwPulse((n) => n + 1);
-                              if (isCenterTickerLive) {
-                                pushCenterTicker(true, next);
-                              }
-                            }}
-                          >
-                            <span className="po-preset-tag">{preset.label}</span>
-                            <span>{preset.text}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Static Idle Bottom Banner Text (moved from Main Control Panel) */}
-                  <div className="po-ticker-card">
-                    <div className="po-ticker-card-head">
-                      <strong>Idle Bottom Banner Text</strong>
-                      <span className="po-tally-chip">DEFAULT BAR</span>
-                    </div>
-                    <p className="po-ticker-hint">
-                      Displayed in the center of the bottom ticker whenever the Live Stat/Alert
-                      Ticker is off air (moved here from the Main Control Panel).
-                    </p>
-                    <label className="po-field">
-                      <span>Bottom Banner Text</span>
-                      <div className="po-banner-row">
-                        <input
-                          type="text"
-                          className="po-input"
-                          maxLength={200}
-                          placeholder="e.g. KGJL BASKETBALL LEAGUE"
-                          value={gameState.banner || ''}
-                          onChange={(e) => sendPatch({ banner: e.target.value })}
-                        />
-                        <button
-                          type="button"
-                          className="po-btn po-btn-sm"
-                          disabled={!gameState.banner}
-                          onClick={() => sendPatch({ banner: '' })}
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    </label>
-                    <p className="po-ticker-hint">
-                      Tip: When wings are open, the wing bottom ticker bars automatically match the
-                      center bar color for a seamless edge-to-edge broadcast graphic.
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <BottomTickerDeck
+                gameState={gameState}
+                awayName={awayName}
+                homeName={homeName}
+                awayColor={awayColor}
+                homeColor={homeColor}
+                isCenterTickerLive={isCenterTickerLive}
+                tickerDraft={tickerDraft}
+                pvwTickerConfig={pvwTickerConfig}
+                tickerPresets={tickerPresets}
+                countdownSec={timersRemaining.centerTicker ?? null}
+                onTriggerSweep={triggerTickerSweep}
+                onPushCenterTicker={pushCenterTicker}
+                onUpdateTickerDraft={updateTickerDraft}
+                onApplyPreset={(preset) => {
+                  const next = {
+                    ...tickerDraft,
+                    theme: preset.theme,
+                    label: preset.label,
+                    text: preset.text,
+                  };
+                  setTickerDraft(next);
+                  setTickerPvwPulse((n) => n + 1);
+                  if (isCenterTickerLive) {
+                    pushCenterTicker(true, next);
+                  }
+                }}
+                onHoldTimer={() => clearTimer('centerTicker')}
+                onSaveToPlaylist={() => saveCurrentCue('Custom', 'ticker')}
+                onUpdateBanner={(val) => sendPatch({ banner: val })}
+                onToggleTimeoutsAndFouls={(checked) =>
+                  sendPatch({ showTimeoutsAndFouls: checked })
+                }
+              />
             )}
 
             {activeTab === 'routing' && (
-              <div className="po-routing-matrix">
-                {OVERLAY_OUTPUT_SLOTS.map((slotMeta) => {
-                  const slot = slotMeta.id;
-                  const view = getSlotView(slot);
-                  const slt = view.standaloneLowerThird || {};
-                  const isSltLive = Boolean(slt.visible);
-                  const isBugLive = Boolean(view.scorebugVisible);
-                  const isAnyLive = isBugLive || isSltLive;
-
-                  return (
-                    <div key={slot} className={`po-route-card ${isAnyLive ? 'is-live' : ''}`}>
-                      <div className="po-route-card-head">
-                        <div className="po-route-card-title">
-                          <span className={`mv-tally-dot ${isAnyLive ? 'is-live' : ''}`} />
-                          <strong>
-                            {slotMeta.label} ({slotMeta.short})
-                          </strong>
-                          <span className="mv-route">{slotMeta.route}</span>
-                        </div>
-                        <div className="po-toolbar-actions">
-                          <button
-                            type="button"
-                            className="po-btn po-btn-xs"
-                            onClick={() => copyUrl(`route-${slot}`, slotMeta.route)}
-                          >
-                            {copiedKey === `route-${slot}` ? '✓ Copied' : '⎘ Copy URL'}
-                          </button>
-                          <a
-                            href={slotMeta.route}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="po-btn po-btn-xs"
-                          >
-                            ↗ Open
-                          </a>
-                        </div>
-                      </div>
-
-                      <div className="po-route-layer">
-                        <div className="po-route-layer-row">
-                          <span className="po-route-layer-lbl">Scorebug Layer (+ Wings &amp; Ticker)</span>
-                          <span className={`po-tally-chip ${isBugLive ? 'is-live' : ''}`}>
-                            {isBugLive ? '● ON AIR' : 'OFF'}
-                          </span>
-                        </div>
-                        <div className="po-route-actions">
-                          <button
-                            type="button"
-                            className={`po-btn po-btn-sm ${isBugLive ? 'po-btn-danger' : 'po-btn-primary'}`}
-                            onClick={() => toggleScorebugOnSlot(slot)}
-                          >
-                            {isBugLive ? '■ Scorebug OUT' : '▶ Scorebug IN'}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="po-route-layer">
-                        <div className="po-route-layer-row">
-                          <span className="po-route-layer-lbl">Standalone Lower-Third Layer</span>
-                          <span className={`po-tally-chip ${isSltLive ? 'is-live' : ''}`}>
-                            {isSltLive ? '● ON AIR' : 'STANDBY'}
-                          </span>
-                        </div>
-                        <span className="po-route-layer-val">
-                          {isSltLive
-                            ? `${getFormatMeta(slt.format).label} · ${(slt.theme || 'away').toUpperCase()} (${(slt.position || 'center').toUpperCase()})`
-                            : 'None active — ready for any of the 6 formats'}
-                        </span>
-                        <div className="po-route-actions">
-                          <button
-                            type="button"
-                            className="po-btn po-btn-xs po-btn-primary"
-                            onClick={() => {
-                              setCueDestination(slot);
-                              takeFormatToDestination(cueFormat, slot, true);
-                            }}
-                          >
-                            ▶ Push Studio Cue ({getFormatMeta(cueFormat).shortLabel})
-                          </button>
-                          <button
-                            type="button"
-                            className="po-btn po-btn-xs"
-                            onClick={() => loadSlotStandaloneIntoStudio(slot)}
-                          >
-                            ✎ Edit in Studio
-                          </button>
-                          {isSltLive && (
-                            <button
-                              type="button"
-                              className="po-btn po-btn-xs po-btn-danger"
-                              onClick={() => takeStandaloneOffAir(slot)}
-                            >
-                              ■ L3 OUT
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="po-btn po-btn-xs po-btn-danger po-btn-full"
-                        disabled={!isAnyLive}
-                        onClick={() => clearSingleOutput(slot)}
-                      >
-                        ✕ Clear {slotMeta.route} (Transparent Standby)
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+              <OverlayRoutingDeck
+                gameState={gameState}
+                cueFormat={cueFormat}
+                copiedKey={copiedKey}
+                onCopyUrl={copyUrl}
+                onToggleScorebugOnSlot={toggleScorebugOnSlot}
+                onToggleSideSlabOnSlot={toggleSideSlabOnSlot}
+                onPushStudioCueToSlot={(slot) => {
+                  setCueDestination(slot);
+                  takeFormatToDestination(cueFormat, slot, true);
+                }}
+                onLoadSlotStandaloneIntoStudio={loadSlotStandaloneIntoStudio}
+                onTakeStandaloneOffAir={takeStandaloneOffAir}
+                onClearSingleOutput={clearSingleOutput}
+                onOpenSideSlabTab={() => setActiveTab('sideslab')}
+                onPatchScorebugFlag={sendPatch}
+              />
             )}
           </div>
-        </section>
+          </section>
+        </div>
       </div>
+
+      {/* Smart Live Moments Operator-Confirmed Cue Suggestions (#7) */}
+      <LiveMomentsBar
+        moments={liveMoments}
+        onLoadTicker={(act) => {
+          setTickerDraft((prev) => ({
+            ...prev,
+            theme: act.theme,
+            label: act.label,
+            text: act.text,
+          }));
+          setTickerPvwPulse((n) => n + 1);
+          setActiveTab('ticker');
+        }}
+        onLoadStudio={(act) => {
+          setFormatDrafts((prev) => ({
+            ...prev,
+            [act.format]: getFormatPayload(act.format, act.payload),
+          }));
+          setCueFormat(act.format);
+          if (act.theme) setCueTheme(act.theme);
+          setActiveTab('studio');
+        }}
+        onLoadSlab={(act) => {
+          patchSideSlab({
+            titleImage: null,
+            titleLine1: act.titleLine1,
+            titleLine2: act.titleLine2,
+          });
+          setActiveTab('sideslab');
+        }}
+        onDismiss={(id) =>
+          setDismissedMoments((prev) => {
+            const next = new Set(prev);
+            next.add(id);
+            return next;
+          })
+        }
+      />
+
+      {/* Permanent Bottom Broadcast Status, Active On-Air Layers & Quick Utility Dock */}
+      <ActiveLayersBar
+        layers={activeLayers}
+        isAnyScorebugVisible={isAnyScorebugVisible}
+        lastFiredItem={firedHistory[0] || null}
+        upNextCue={savedCues.find((c) => c.id === upNextCueId) || savedCues[0] || null}
+        showTimeoutsAndFouls={gameState.showTimeoutsAndFouls !== false}
+        showTeamRecords={Boolean(gameState.showTeamRecords)}
+        hotkeysEnabled={prefs.hotkeysEnabled}
+        safeClearGuard={prefs.safeClearGuard}
+        isLayoutModified={isLayoutModified}
+        onFocusLayer={handleFocusActiveLayer}
+        onTakeOffLayer={handleTakeOffActiveLayer}
+        onHoldTimer={clearTimer}
+        onRecallLast={recallHistoryItem}
+        onFireNextCue={fireNextPlaylistCue}
+        onPatchScorebugFlag={sendPatch}
+        onToggleHotkeys={(v) => updatePrefs({ hotkeysEnabled: v })}
+        onToggleSafeClearGuard={(v) => updatePrefs({ safeClearGuard: v })}
+        onResetLayout={resetAllLayout}
+      />
+
+      <RosterManagerModal
+        open={rosterOpen}
+        onClose={handleCloseRoster}
+        roster={roster}
+        onChangeRoster={setRoster}
+        awayName={awayName}
+        homeName={homeName}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={handleCloseSettings}
+        gameState={gameState}
+        onFieldChange={handleFieldChange}
+        onPatch={sendPatch}
+        onSwapTeams={handleSwapTeams}
+        onShotClockTenthsModeChange={handleShotClockTenthsModeChange}
+        onLogoUpload={handleLogoUpload}
+        onLogoReset={handleLogoReset}
+      />
+
+      <MobileWarningDialog
+        open={showMobileWarning}
+        viewportWidth={viewportSize.width}
+        viewportHeight={viewportSize.height}
+        onContinueAnyway={handleDismissMobileWarning}
+      />
     </div>
   );
 }

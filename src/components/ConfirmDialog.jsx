@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import './SettingsModal.css';
 
 const ConfirmDialog = React.memo(function ConfirmDialog({
   open,

@@ -1,0 +1,564 @@
+/* ==========================================================================
+   KGJL Scorebug — 4K Broadcast Side Slab Overlay (3840×2160 native canvas)
+   Semi-transparent dark frosted glass slab + protruding brushed-silver
+   metallic score plaque + staggered GPU-composited IN/OUT choreography.
+   Strictly isolated from operator UI themes.
+   ========================================================================== */
+
+.ss-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 68;
+  contain: layout style;
+}
+
+.ss-anchor {
+  position: absolute;
+  bottom: 70px;
+}
+
+.ss-anchor.is-left {
+  left: 40px;
+}
+
+.ss-anchor.is-right {
+  right: 40px;
+}
+
+/* ==========================================================================
+   Main Semi-Transparent Frosted Glass Slab
+   ========================================================================== */
+.ss-slab {
+  position: relative;
+  width: 632px;
+  padding: 26px 0 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  font-family: var(--font-sports, 'Google Sans Flex Variable', system-ui, sans-serif);
+  will-change: transform, opacity;
+  transition:
+    transform 460ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ss-slab.is-left.is-out {
+  transform: translate3d(-118%, 0, 0) scale(0.95);
+  opacity: 0;
+  transition:
+    transform 360ms cubic-bezier(0.55, 0, 0.85, 0.35) 110ms,
+    opacity 260ms ease-in 140ms;
+}
+
+.ss-slab.is-right.is-out {
+  transform: translate3d(118%, 0, 0) scale(0.95);
+  opacity: 0;
+  transition:
+    transform 360ms cubic-bezier(0.55, 0, 0.85, 0.35) 110ms,
+    opacity 260ms ease-in 140ms;
+}
+
+.ss-slab.is-in {
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+}
+
+/* Clipped frosted glass layer (separate from content so metallic score plaque overhangs!) */
+.ss-glass-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  overflow: hidden;
+  z-index: 0;
+  background:
+    radial-gradient(
+      115% 58% at 88% 4%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.06) 34%,
+      transparent 64%
+    ),
+    radial-gradient(
+      85% 50% at 14% 12%,
+      rgba(255, 255, 255, 0.14) 0%,
+      transparent 56%
+    ),
+    linear-gradient(
+      172deg,
+      rgba(24, 28, 38, var(--ss-glass-alpha, 0.78)) 0%,
+      rgba(12, 14, 20, calc(var(--ss-glass-alpha, 0.78) + 0.03)) 48%,
+      rgba(7, 9, 14, calc(var(--ss-glass-alpha, 0.78) + 0.07)) 100%
+    );
+  backdrop-filter: blur(18px) saturate(1.18);
+  -webkit-backdrop-filter: blur(18px) saturate(1.18);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 28px 66px rgba(0, 0, 0, 0.56),
+    0 8px 20px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1.5px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Subtle diagonal glass reflection streaks in header area */
+.ss-glass-sheen {
+  position: absolute;
+  inset: -12% -20% auto;
+  height: 460px;
+  background:
+    linear-gradient(
+      118deg,
+      transparent 16%,
+      rgba(255, 255, 255, 0.09) 29%,
+      rgba(255, 255, 255, 0.15) 34%,
+      transparent 44%,
+      transparent 62%,
+      rgba(255, 255, 255, 0.11) 72%,
+      transparent 84%
+    );
+  pointer-events: none;
+}
+
+/* Luminous glass sweep on entry */
+.ss-glass-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    108deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.22) 48%,
+    rgba(255, 255, 255, 0.06) 56%,
+    transparent 74%
+  );
+  transform: translate3d(-125%, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ss-slab.is-in .ss-glass-sweep {
+  animation: ssGlassSweepIn 920ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+}
+
+@keyframes ssGlassSweepIn {
+  0% {
+    transform: translate3d(-125%, 0, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(130%, 0, 0);
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   Upper Event Title / Custom PNG-SVG Artwork & Sponsor Lockup
+   ========================================================================== */
+.ss-header {
+  position: relative;
+  z-index: 2;
+  padding: 0 26px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.ss-league-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  transition:
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1) 90ms,
+    opacity 280ms ease-out 90ms;
+}
+
+.ss-slab.is-out .ss-league-wrap {
+  transform: translate3d(0, -18px, 0) scale(0.9);
+  opacity: 0;
+  transition: transform 200ms ease-in, opacity 160ms ease-in;
+}
+
+.ss-league-logo {
+  height: 76px;
+  max-width: 170px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.48));
+}
+
+.ss-title-art-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0 6px;
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 110ms,
+    opacity 320ms ease-out 110ms;
+}
+
+.ss-slab.is-out .ss-title-art-wrap {
+  transform: translate3d(0, 26px, 0) scale(0.95);
+  opacity: 0;
+  transition: transform 220ms ease-in, opacity 180ms ease-in;
+}
+
+.ss-title-art {
+  max-width: 100%;
+  max-height: 270px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.48));
+}
+
+.ss-title-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.ss-title-line-clip {
+  width: 100%;
+  overflow: hidden;
+  padding: 2px 0;
+}
+
+.ss-title-line {
+  font-weight: 900;
+  font-stretch: 56%;
+  line-height: 0.9;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  color: #ffffff;
+  text-shadow: 0 5px 18px rgba(0, 0, 0, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  will-change: transform, opacity;
+}
+
+.ss-title-line-1 {
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 105ms,
+    opacity 300ms ease-out 105ms;
+}
+
+.ss-title-line-2 {
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 155ms,
+    opacity 300ms ease-out 155ms;
+}
+
+.ss-slab.is-out .ss-title-line {
+  transform: translate3d(0, 108%, 0);
+  opacity: 0;
+  transition: transform 210ms ease-in, opacity 160ms ease-in;
+}
+
+.ss-presenter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding-bottom: 4px;
+  transition:
+    transform 380ms cubic-bezier(0.16, 1, 0.3, 1) 195ms,
+    opacity 280ms ease-out 195ms;
+}
+
+.ss-slab.is-out .ss-presenter {
+  transform: translate3d(0, 16px, 0);
+  opacity: 0;
+  transition: transform 180ms ease-in, opacity 140ms ease-in;
+}
+
+.ss-presenter-label {
+  font-size: 24px;
+  font-style: italic;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+}
+
+.ss-sponsor-img {
+  max-height: 54px;
+  max-width: 310px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.45));
+}
+
+.ss-sponsor-text {
+  font-size: 40px;
+  font-weight: 900;
+  font-stretch: 76%;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* ==========================================================================
+   Protruding Brushed-Silver Metallic Score Plaque
+   ========================================================================== */
+.ss-score-plaque {
+  position: relative;
+  z-index: 4;
+  width: calc(100% + 34px);
+  margin: 22px 0 18px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background:
+    linear-gradient(
+      180deg,
+      #f6f8fb 0%,
+      #e8ecf3 48%,
+      #d4dae4 100%
+    );
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.56),
+    0 6px 14px rgba(0, 0, 0, 0.36),
+    inset 0 2px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -2px 0 rgba(110, 120, 138, 0.36);
+  will-change: transform, opacity;
+  transition:
+    transform 480ms cubic-bezier(0.16, 1, 0.3, 1) 130ms,
+    opacity 320ms ease-out 130ms;
+}
+
+.ss-slab.is-left .ss-score-plaque {
+  margin-left: -6px;
+}
+
+.ss-slab.is-right .ss-score-plaque {
+  margin-left: -28px;
+}
+
+.ss-slab.is-left.is-out .ss-score-plaque {
+  transform: translate3d(-44px, 0, 0) scale(0.95);
+  opacity: 0;
+  transition:
+    transform 260ms cubic-bezier(0.55, 0, 0.85, 0.35) 50ms,
+    opacity 200ms ease-in 50ms;
+}
+
+.ss-slab.is-right.is-out .ss-score-plaque {
+  transform: translate3d(44px, 0, 0) scale(0.95);
+  opacity: 0;
+  transition:
+    transform 260ms cubic-bezier(0.55, 0, 0.85, 0.35) 50ms,
+    opacity 200ms ease-in 50ms;
+}
+
+.ss-team-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 158px;
+  will-change: transform, opacity;
+}
+
+.ss-team-row.is-away {
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 190ms,
+    opacity 300ms ease-out 190ms;
+}
+
+.ss-team-row.is-home {
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1) 245ms,
+    opacity 300ms ease-out 245ms;
+}
+
+.ss-slab.is-left.is-out .ss-team-row {
+  transform: translate3d(-24px, 0, 0);
+  opacity: 0;
+  transition: transform 190ms ease-in, opacity 150ms ease-in;
+}
+
+.ss-slab.is-right.is-out .ss-team-row {
+  transform: translate3d(24px, 0, 0);
+  opacity: 0;
+  transition: transform 190ms ease-in, opacity 150ms ease-in;
+}
+
+/* Colored Left Team Badge (Rotated Vertical Code + Logo Plate) */
+.ss-team-badge {
+  width: 306px;
+  height: 158px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  background: linear-gradient(150deg, var(--ss-badge-bg, #1e293b) 0%, var(--ss-badge-bg-end, #0f172a) 100%);
+  box-shadow:
+    0 5px 14px rgba(15, 23, 42, 0.24),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.24);
+}
+
+.ss-team-abbr-col {
+  width: 82px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 2px solid rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+}
+
+.ss-team-abbr {
+  display: inline-block;
+  transform: rotate(-90deg);
+  font-size: 56px;
+  font-weight: 900;
+  font-stretch: 62%;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: var(--ss-abbr-ink, #ffffff);
+  white-space: nowrap;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.ss-team-abbr.is-compact {
+  font-size: 46px;
+  font-stretch: 56%;
+}
+
+.ss-team-logo-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+}
+
+.ss-team-logo-plate {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.14), transparent 72%);
+}
+
+.ss-team-logo {
+  max-width: 100%;
+  max-height: 100%;
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.26));
+}
+
+/* Giant High-Impact Score Numerals */
+.ss-team-score {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 162px;
+  font-weight: 860;
+  font-stretch: 60%;
+  line-height: 0.88;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.72);
+}
+
+.ss-team-score.is-triple {
+  font-size: 148px;
+  font-stretch: 56%;
+}
+
+/* ==========================================================================
+   Bottom Period & Live Clock Footer
+   ========================================================================== */
+.ss-footer {
+  position: relative;
+  z-index: 2;
+  padding: 2px 26px 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+}
+
+.ss-footer-track {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 28px;
+  font-size: 62px;
+  font-weight: 860;
+  font-stretch: 72%;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 14px rgba(0, 0, 0, 0.56);
+  white-space: nowrap;
+  will-change: transform, opacity;
+  transition:
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1) 270ms,
+    opacity 280ms ease-out 270ms;
+}
+
+.ss-slab.is-out .ss-footer-track {
+  transform: translate3d(0, 110%, 0);
+  opacity: 0;
+  transition: transform 200ms ease-in, opacity 150ms ease-in;
+}
+
+.ss-footer-period {
+  display: inline-flex;
+  align-items: flex-start;
+  letter-spacing: 0.015em;
+}
+
+.ss-footer-ord {
+  font-size: 0.52em;
+  font-weight: 860;
+  line-height: 1;
+  margin-left: 2px;
+  transform: translateY(0.12em);
+}
+
+.ss-footer-clock {
+  letter-spacing: 0.01em;
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .ss-slab,
+  .ss-league-wrap,
+  .ss-title-art-wrap,
+  .ss-title-line,
+  .ss-presenter,
+  .ss-score-plaque,
+  .ss-team-row,
+  .ss-footer-track {
+    transition: opacity 150ms ease !important;
+    transform: none !important;
+  }
+
+  .ss-glass-sweep {
+    animation: none !important;
+    display: none;
+  }
+}

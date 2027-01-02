@@ -428,7 +428,7 @@ const APP_WINDOW_SPECS: &[(&str, AppWindowSpec)] = &[
         "control",
         AppWindowSpec {
             label: "app-control-panel",
-            path: "/",
+            path: "/ControlPanel",
             title: "KGJL Scorebug — Control Panel",
             width: 1380.0,
             height: 860.0,
@@ -1008,7 +1008,7 @@ mod tests {
     #[test]
     fn test_resolve_app_window_spec_all_views() {
         for (key, expected_path) in [
-            ("control", "/"),
+            ("control", "/ControlPanel"),
             ("broadcast", "/BroadcastPanel"),
             ("stats", "/StatsPanel"),
             ("scoreboard", "/TVScoreboard"),
